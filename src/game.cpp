@@ -73,7 +73,7 @@ static Mat4 capsuleXform(const Vec3& a, const Vec3& b, float r) {
 // Orient a Blender part mesh (origin at proximal joint, extends toward -Y)
 // along the bone a->b. ref hints the twist (skater forward/right). Y-scale
 // stretches the part to the actual bone length relative to its modeled length.
-static Mat4 partXform(const Vec3& a, const Vec3& b, const Vec3& ref, float modelLen) {
+static Mat4 partXform(const Vec3& a, const Vec3& b, const Vec3& ref, float modelLen, float widthScale = 1.1f) {
     Vec3 dir = (b - a);
     float len = std::max(dir.len(), 0.02f);
     dir = dir / len;
@@ -83,7 +83,7 @@ static Mat4 partXform(const Vec3& a, const Vec3& b, const Vec3& ref, float model
     xc = xc.normalized();
     Vec3 zc = xc.cross(yc).normalized();
     Mat4 basis = Mat4::fromBasis(xc, yc, zc, a);
-    return Mat4::mul(basis, Mat4::scale({1.4f, len / modelLen * 1.14f, 1.4f}));
+    return Mat4::mul(basis, Mat4::scale({widthScale, len / modelLen * 1.08f, widthScale}));
 }
 
 static const char* bestPath() {
@@ -915,6 +915,13 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     // ---- pose ----
     Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
     Vec3 rgt(-std::sin(s.yaw), 0, std::cos(s.yaw));
+    // Skaters ride sideways: the torso/shoulder line is rotated most of the
+    // way across the board while the head turns back toward the direction of
+    // travel. Using the board forward vector for the whole body is what made
+    // the rider read as a forward-facing mannequin.
+    Vec3 torsoF = (f * 0.28f + rgt * 0.96f).normalized();
+    Vec3 torsoR(-torsoF.z, 0, torsoF.x);
+    Vec3 headF = (f * 0.78f + rgt * 0.30f).normalized();
     float cr = s.crouchVis;
     bool air = (s.state == S_AIR);
     bool bail_ = (s.state == S_BAIL);
@@ -956,7 +963,7 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     }
 
     // legs via IK
-    Vec3 hipL = hipPos - rgt * 0.10f, hipR = hipPos + rgt * 0.10f;
+    Vec3 hipL = hipPos - torsoR * 0.10f, hipR = hipPos + torsoR * 0.10f;
     Vec3 ankL = footL + Vec3(0, 0.085f, 0), ankR = footR + Vec3(0, 0.085f, 0);
     Vec3 kneeL = twoBoneIK(hipL, ankL, 0.42f, 0.42f, f * 0.7f - rgt * 0.15f);
     Vec3 kneeR = twoBoneIK(hipR, ankR, 0.42f, 0.42f, f * 0.7f + rgt * 0.15f);
@@ -996,20 +1003,20 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
         out.push_back({&mBox, Mat4::mul(sm, Mat4::scale({0.27f, 0.075f, 0.105f})), shoe});
     }
     // hips (denim) so the shirt reads as a shirt over pants
-    if (hasSkaterMesh) out.push_back({&skaterParts.at("pelvis"), partXform(hipPos + Vec3(0, 0.07f, 0), hipPos - Vec3(0, 0.10f, 0), f, 0.24f), denim});
+    if (hasSkaterMesh) out.push_back({&skaterParts.at("pelvis"), partXform(hipPos + Vec3(0, 0.07f, 0), hipPos - Vec3(0, 0.10f, 0), torsoF, 0.24f, 1.14f), denim});
     else out.push_back({&mCapsule, capsuleXform(hipPos - Vec3(0, 0.10f, 0), hipPos + Vec3(0, 0.07f, 0), 0.115f), denim});
     // torso + head + cap
     if (hasSkaterMesh) {
-        out.push_back({&skaterParts.at("torso"), partXform(neck, hipPos + Vec3(0, 0.05f, 0), f, 0.42f), shirt});
-        out.push_back({&skaterParts.at("neck"), partXform(neck + Vec3(0, 0.09f, 0), neck - Vec3(0, 0.02f, 0), f, 0.12f), skin});
-        out.push_back({&skaterParts.at("head"), partXform(head + Vec3(0, 0.11f, 0), head - Vec3(0, 0.10f, 0), f, 0.22f), skin});
+        out.push_back({&skaterParts.at("torso"), partXform(neck, hipPos + Vec3(0, 0.05f, 0), torsoF, 0.42f, 1.15f), shirt});
+        out.push_back({&skaterParts.at("neck"), partXform(neck + Vec3(0, 0.09f, 0), neck - Vec3(0, 0.02f, 0), headF, 0.12f, 1.15f), skin});
+        out.push_back({&skaterParts.at("head"), partXform(head + Vec3(0, 0.11f, 0), head - Vec3(0, 0.10f, 0), headF, 0.22f, 1.34f), skin});
     } else {
         out.push_back({&mCapsule, capsuleXform(hipPos + Vec3(0, 0.05f, 0), neck, 0.125f), shirt});
         out.push_back({&mSphere, Mat4::mul(Mat4::translation(head),
                        Mat4::scale({0.115f, 0.125f, 0.115f})), skin});
     }
     if (hasSkaterMesh) {
-        Mat4 capm = Mat4::translation(head + Vec3(0, 0.16f, 0)) * Mat4::rotateY(s.yaw);
+        Mat4 capm = Mat4::translation(head + Vec3(0, 0.16f, 0)) * Mat4::rotateY(std::atan2(headF.z, headF.x));
         out.push_back({&skaterParts.at("cap"), Mat4::mul(capm, Mat4::scale({1.05f, 1.05f, 1.05f})), cap});
     } else {
         Mat4 capm = Mat4::translation(head + Vec3(0, 0.10f, 0)) * Mat4::rotateY(s.yaw);
@@ -1019,8 +1026,8 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     }
 
     // arms
-    Vec3 shoL = neck - rgt * 0.15f + Vec3(0, -0.02f, 0);
-    Vec3 shoR = neck + rgt * 0.15f + Vec3(0, -0.02f, 0);
+    Vec3 shoL = neck - torsoR * 0.15f + Vec3(0, -0.02f, 0);
+    Vec3 shoR = neck + torsoR * 0.15f + Vec3(0, -0.02f, 0);
     Vec3 handL, handR;
     if (bail_) {
         unsigned sd = s.flailSeed + 5;
@@ -1038,14 +1045,17 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
         handL = shoL + Vec3(-0.25f, -0.28f, 0.15f) + f * 0.1f;
     } else {
         float swing = s.pushAnim > 0 ? std::sin((1 - s.pushAnim / 0.75f) * 6.28f) * 0.3f : 0;
-        float outAmt = 0.22f + std::abs(s.lean) * 0.35f +
-                       (air ? 0.16f + std::min(std::abs(s.spinAmt) * 0.1f, 0.15f) : 0.f) +
-                       (s.state == S_GRIND ? 0.15f : 0) + (s.state == S_MANUAL ? 0.22f : 0);
+        float outAmt = 0.13f + std::abs(s.lean) * 0.20f +
+                       (air ? 0.13f + std::min(std::abs(s.spinAmt) * 0.1f, 0.15f) : 0.f) +
+                       (s.state == S_GRIND ? 0.13f : 0) + (s.state == S_MANUAL ? 0.18f : 0);
         // asymmetric counter-rotation: skaters wind the trailing arm back and the
         // leading arm forward — the symmetric scarecrow pose was the mannequin tell
         float lean = clampf(s.lean, -1.f, 1.f);
-        handL = shoL + (rgt * -outAmt) + Vec3(0, -0.38f + cr * -0.02f, 0) + f * (0.02f + swing - lean * 0.16f);
-        handR = shoR + (rgt * outAmt) + Vec3(0, -0.38f + cr * -0.02f, 0) + f * (0.0f - swing + lean * 0.10f);
+        // One arm leads and one trails along the direction of travel, with only
+        // modest lateral flare. This sideways counter-rotation is the readable
+        // skate stance; symmetric wide arms read as a rigid T-pose even when bent.
+        handL = shoL + (torsoR * -outAmt) + Vec3(0, -0.35f + cr * -0.02f, 0) + f * (0.24f + swing - lean * 0.12f);
+        handR = shoR + (torsoR * outAmt) + Vec3(0, -0.36f + cr * -0.02f, 0) + f * (-0.22f - swing + lean * 0.10f);
         handL.y += lean * 0.05f;
         handR.y -= lean * 0.03f;
         if (s.state == S_GRIND) {
@@ -1058,8 +1068,8 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
             handR = handR.lerp(kneeR + Vec3(0, 0.05f, 0), 0.35f);
         }
     }
-    Vec3 elbL = twoBoneIK(shoL, handL, 0.30f, 0.27f, Vec3(0, -1, 0) - f * 0.4f - rgt * 0.4f);
-    Vec3 elbR = twoBoneIK(shoR, handR, 0.30f, 0.27f, Vec3(0, -1, 0) - f * 0.4f + rgt * 0.4f);
+    Vec3 elbL = twoBoneIK(shoL, handL, 0.30f, 0.27f, Vec3(0, -1, 0) + f * 0.20f - torsoR * 0.42f);
+    Vec3 elbR = twoBoneIK(shoR, handR, 0.30f, 0.27f, Vec3(0, -1, 0) - f * 0.24f + torsoR * 0.42f);
     if (hasSkaterMesh) {
         out.push_back({&skaterParts.at("upperarm"), partXform(shoL, elbL, f, 0.31f), shirt});
         out.push_back({&skaterParts.at("forearm"),  partXform(elbL, handL, f, 0.29f), skin});
