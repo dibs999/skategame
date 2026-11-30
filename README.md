@@ -7,14 +7,16 @@ and every texture is generated procedurally at startup.
 ## Features
 
 - **Skate 3-era visuals**: HDR pipeline with bloom, sun glare, filmic tonemap,
-  chromatic aberration + film grain, barrel-distortion "filmer" lens, vignette,
-  distance fog, 2048² PCF dynamic shadows, Blinn-Phong + hemisphere-ambient
-  lighting, and a golden-hour mode (N) with low warm sun and haze.
-- **Procedural park**: concrete plaza with expansion joints and waxed ledges,
-  5-stair with handrails and grindable hubbas, sunken bowl with coping,
-  funbox, flatbar, picnic table, kicker ramp, mini ramp, parking lot with
-  painted lines, planters, trees, barriers, a wooden/concrete **Mega Ramp**
-  with a real gap, plus a coastal-city skyline and harbor backdrop.
+  chromatic aberration + film grain, vignette, distance fog, 2048² PCF dynamic
+  shadows, Blinn-Phong + hemisphere-ambient lighting, and a golden-hour mode (N)
+  with low warm sun and haze.
+- **Procedural Port Carverton**: concrete plaza with expansion joints and waxed
+  ledges, 5-stair with handrails and grindable hubbas, sunken bowl with coping,
+  funbox, flatbars, picnic table, kicker ramp, mini ramp, parking lot, industrial
+  loading dock, perimeter quarter pipes, downtown street with parked cars,
+  planters, trees and palms, barriers, a wooden/concrete **Mega Ramp** with a
+  real gap, plus a parking-garage/warehouse/storefront city edge and a harbor
+  promenade with pier, beach, water and skyline.
 - **Physics**: push to build speed, real carving (velocity follows the deck),
   fakie after 180s, friction, slope physics (bomb the Mega Ramp roll-in),
   transition pumping, powerslides, wallrides, and a board that flips/spins

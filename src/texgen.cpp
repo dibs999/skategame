@@ -360,6 +360,37 @@ static GLuint genCurbPaint(int w) {
     return finish(img, w, w);
 }
 
+static GLuint genBrick(int w) {
+    // weathered industrial brick: staggered courses, pale mortar, grime at the base
+    auto img = base(w, w, 132, 72, 55);
+    int rowH = w / 14, brickW = w / 4;
+    for (int y = 0; y < w; y++) {
+        int row = y / rowH;
+        int xoff = (row % 2) * brickW / 2;
+        for (int x = 0; x < w; x++) {
+            int bx = (x + xoff) % brickW;
+            int by = y % rowH;
+            float u = x / (float)w, v = y / (float)w;
+            float n = fbm2(u * 18, v * 18, 18, 4) - 0.5f;
+            float brickTone = 0.78f + hash2((x + xoff) / brickW, row) * 0.42f + n * 0.16f;
+            Vec3 c{142 * brickTone, 72 * brickTone, 54 * brickTone};
+            // subtle blue-grey soot variation in some bricks
+            if (hash2(row * 3, (x + xoff) / brickW) > 0.78f) c = c.lerp({82, 66, 60}, 0.35f);
+            if (bx < 2 || by < 2) c = {112, 105, 96};       // worn mortar
+            float grime = smoothstepf(0.72f, 1.0f, v) * 0.35f;
+            c = c.lerp({54, 48, 43}, grime);
+            unsigned char* p = &img[(y * w + x) * 4];
+            p[0] = (unsigned char)clampf(c.x, 0, 255);
+            p[1] = (unsigned char)clampf(c.y, 0, 255);
+            p[2] = (unsigned char)clampf(c.z, 0, 255);
+        }
+    }
+    unsigned seed = 61;
+    speckle(img, w, w, 500, 60, 48, 42, 45, seed);
+    strokes(img, w, w, 28, 70, 62, 55, 50, seed, 34, false);
+    return finish(img, w, w);
+}
+
 static GLuint genBuilding(int w) {
     // concrete frame + window grid: mostly dark glass, a few lit
     auto img = base(w, w, 188, 184, 178);
@@ -549,6 +580,7 @@ void generateAllTextures(TexSet& t) {
     t.bark = genBark(128);
     t.leaf = genLeaf(256);
     t.curbPaint = genCurbPaint(256);
+    t.brick = genBrick(512);
     t.building = genBuilding(256);
 
     t.water = genWater(256);
