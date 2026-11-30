@@ -975,6 +975,10 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     Material shoe{0, 1.f, {0.9f, 0.9f, 0.88f}, 0.3f, 40.f, 0.9f, 0.05f, 0.f};
     Material sole{0, 1.f, {0.22f, 0.18f, 0.15f}, 0.2f, 30.f, 0.9f, 0.f, 0.f};
     Material cap{0, 1.f, {0.12f, 0.14f, 0.18f}, 0.2f, 30.f, 0.9f, 0.f, 0.f};
+    Material faceDark{0, 1.f, {0.035f, 0.025f, 0.020f}, 0.08f, 12.f, 0.9f, 0.f, 0.f};
+    Material hairMat{0, 1.f, {0.09f, 0.045f, 0.018f}, 0.10f, 14.f, 0.9f, 0.f, 0.f};
+    Material logoMat{0, 1.f, {0.92f, 0.90f, 0.84f}, 0.10f, 18.f, 0.9f, 0.f, 0.f};
+    auto hasPart = [&](const char* n) { return hasSkaterMesh && skaterParts.count(n) != 0; };
 
     // thighs + shins + shoes
     if (hasSkaterMesh) {
@@ -994,7 +998,10 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
         if (hasSkaterMesh) {
             // mesh shoe: origin at ankle top, toe +z — orient along foot yaw
             Mat4 base = Mat4::translation(fp + Vec3(0, 0.09f, 0)) * Mat4::rotateY(ry + 1.5708f);
-            out.push_back({&skaterParts.at("shoe"), Mat4::mul(base, Mat4::scale({1.15f, 1.15f, 1.15f})), shoe});
+            Mat4 shoeX = Mat4::mul(base, Mat4::scale({1.15f, 1.15f, 1.15f}));
+            out.push_back({&skaterParts.at("shoe"), shoeX, shoe});
+            if (hasPart("sole")) out.push_back({&skaterParts.at("sole"), shoeX, sole});
+            if (hasPart("laces")) out.push_back({&skaterParts.at("laces"), shoeX, faceDark});
             continue;
         }
         // gum sole + white upper
@@ -1008,9 +1015,14 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     else out.push_back({&mCapsule, capsuleXform(hipPos - Vec3(0, 0.10f, 0), hipPos + Vec3(0, 0.07f, 0), 0.115f), denim});
     // torso + head + cap
     if (hasSkaterMesh) {
-        out.push_back({&skaterParts.at("torso"), partXform(neck, hipPos + Vec3(0, 0.05f, 0), torsoF, 0.42f, 1.15f), shirt});
+        Mat4 torsoX = partXform(neck, hipPos + Vec3(0, 0.05f, 0), torsoF, 0.42f, 1.15f);
+        Mat4 headX = partXform(head + Vec3(0, 0.11f, 0), head - Vec3(0, 0.10f, 0), headF, 0.22f, 1.34f);
+        out.push_back({&skaterParts.at("torso"), torsoX, shirt});
+        if (hasPart("shirtlogo")) out.push_back({&skaterParts.at("shirtlogo"), torsoX, logoMat});
         out.push_back({&skaterParts.at("neck"), partXform(neck + Vec3(0, 0.09f, 0), neck - Vec3(0, 0.02f, 0), headF, 0.12f, 1.15f), skin});
-        out.push_back({&skaterParts.at("head"), partXform(head + Vec3(0, 0.11f, 0), head - Vec3(0, 0.10f, 0), headF, 0.22f, 1.34f), skin});
+        out.push_back({&skaterParts.at("head"), headX, skin});
+        if (hasPart("face")) out.push_back({&skaterParts.at("face"), headX, faceDark});
+        if (hasPart("hair")) out.push_back({&skaterParts.at("hair"), headX, hairMat});
     } else {
         out.push_back({&mCapsule, capsuleXform(hipPos + Vec3(0, 0.05f, 0), neck, 0.125f), shirt});
         out.push_back({&mSphere, Mat4::mul(Mat4::translation(head),
@@ -1075,9 +1087,12 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     Vec3 elbL = twoBoneIK(shoL, handL, 0.30f, 0.27f, Vec3(0, -1, 0) + f * 0.20f - torsoR * 0.42f);
     Vec3 elbR = twoBoneIK(shoR, handR, 0.30f, 0.27f, Vec3(0, -1, 0) - f * 0.24f + torsoR * 0.42f);
     if (hasSkaterMesh) {
-        out.push_back({&skaterParts.at("upperarm"), partXform(shoL, elbL, f, 0.31f), shirt});
+        Mat4 uaL = partXform(shoL, elbL, f, 0.31f), uaR = partXform(shoR, elbR, f, 0.31f);
+        out.push_back({&skaterParts.at("upperarm"), uaL, shirt});
+        if (hasPart("sleevestripe")) out.push_back({&skaterParts.at("sleevestripe"), uaL, logoMat});
         out.push_back({&skaterParts.at("forearm"),  partXform(elbL, handL, f, 0.29f), skin});
-        out.push_back({&skaterParts.at("upperarm"), partXform(shoR, elbR, f, 0.31f), shirt});
+        out.push_back({&skaterParts.at("upperarm"), uaR, shirt});
+        if (hasPart("sleevestripe")) out.push_back({&skaterParts.at("sleevestripe"), uaR, logoMat});
         out.push_back({&skaterParts.at("forearm"),  partXform(elbR, handR, f, 0.29f), skin});
     } else {
         out.push_back({&mCapsule, capsuleXform(shoL, elbL, 0.055f), shirt});
