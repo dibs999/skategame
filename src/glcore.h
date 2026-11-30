@@ -3,6 +3,7 @@
 #include <GL/glew.h>
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <vector>
 #include <string>
 #include "math3d.h"
@@ -129,6 +130,11 @@ inline GLuint makeTexture(int w, int h, const unsigned char* rgba, bool mipmaps 
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
         glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, -0.4f);
+#ifdef GL_TEXTURE_MAX_ANISOTROPY_EXT
+        float aniso = 1.f;
+        glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &aniso);
+        glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, std::min(8.f, aniso));
+#endif
     } else {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
