@@ -300,6 +300,8 @@ void World::build(const TexSet& tex) {
     solids.push_back({{-41.1f, 0, 8.9f}, {-38.9f, 0.55f, 11.1f}});         // planter
     solids.push_back({{38.9f, 0, -21.1f}, {41.1f, 0.55f, -18.9f}});        // planter
     solids.push_back({{-9.1f, 0, 34.9f}, {-6.9f, 0.55f, 37.1f}});          // planter
+    solids.push_back({{-29.1f, 0, -3.1f}, {-26.9f, 0.55f, -0.9f}});        // plaza planter
+    solids.push_back({{22.9f, 0, 12.9f}, {25.1f, 0.55f, 15.1f}});          // plaza planter
     solids.push_back({{-49, 0, -9}, {-47, 0.8f, -7.6f}});                  // barrier
     solids.push_back({{19, 0, 35.4f}, {21, 0.8f, 36.8f}});                 // barrier
     solids.push_back({{-21, 0, 37.4f}, {-19, 0.8f, 38.8f}});               // barrier
@@ -307,6 +309,8 @@ void World::build(const TexSet& tex) {
     solids.push_back({{-5, 0, 42}, {15, 0.45f, 44}});                      // south promenade ledge
     solids.push_back({{44, 0, -4}, {56, 0.45f, -2}});                      // east street ledge
     solids.push_back({{-44, 0, -15}, {-34, 0.42f, -13}});                  // industrial ledge
+    solids.push_back({{-6.4f, 0, 20.95f}, {0.4f, 2.4f, 21.35f}});          // plaza mural wallride
+    solids.push_back({{-14.35f, 0, 6.8f}, {-13.95f, 2.5f, 13.2f}});        // west mural wallride
     solids.push_back({{50, 0, MEGA_Z0}, {56, 8, MEGA_Z1}});                // mega tower
     solids.push_back({{98, 0, MEGA_Z0}, {106, 7, MEGA_Z1}});               // mega deck
     solids.push_back({{39, 0, -38}, {42, 2.5f, -30}});                     // mini ramp west deck
@@ -415,7 +419,7 @@ void World::build(const TexSet& tex) {
                 unsigned d = m.vert({x, 0.018f, z + st}, {0, 1, 0}, x * 0.07f, (z + st) * 0.07f);
                 m.tri(a, c, b); m.tri(a, d, c);
             }
-        cx.add(m, {tex.asphalt, 1.1f, {0.9f,0.92f,0.96f}, 0.13f, 18.f, 1.f, 0.f, 0.f}, false);
+        cx.add(m, {tex.asphalt, 1.1f, {0.48f,0.52f,0.58f}, 0.16f, 22.f, 1.f, 0.f, 0.f}, false);
     }
     // Blender bowl asset replaces the procedural shell when present
     std::map<std::string, Mesh> bowlParts;
@@ -562,6 +566,9 @@ void World::build(const TexSet& tex) {
             m.box({-20.1f, 0.21f, 20}, {1.1f, 0.21f, 0.4f});
             m.box({8.1f, 0.21f, 30}, {1.1f, 0.21f, 0.4f});
         }
+        // mural wallrides: real concrete backing for the large plaza tags
+        m.box({-3, 1.2f, 21.15f}, {3.4f, 1.2f, 0.20f});
+        m.box({-14.15f, 1.25f, 10}, {0.20f, 1.25f, 3.2f});
         // manual pads: low wide platforms filling the empty midfield
         m.box({-16, 0.12f, -14}, {2.6f, 0.12f, 1.2f});
         m.box({14, 0.12f, -24}, {2.6f, 0.12f, 1.2f});
@@ -576,7 +583,7 @@ void World::build(const TexSet& tex) {
         // terracotta planters: warm color accents against the grey concrete
         auto& pl = cx.mb();
         pl.setColor({1, 1, 1});
-        for (auto& p : {Vec2(-40, 10), Vec2(40, -20), Vec2(-8, 36), Vec2(36, 26), Vec2(62, 4), Vec2(78, 20)})
+        for (auto& p : {Vec2(-40, 10), Vec2(40, -20), Vec2(-8, 36), Vec2(36, 26), Vec2(62, 4), Vec2(78, 20), Vec2(-28, -2), Vec2(24, 14)})
             pl.cylinder({p.x, 0, p.y}, {p.x, 0.55f, p.y}, 1.1f, 20);
         cx.add(pl, {tex.concrete, 0.5f, {0.72f, 0.38f, 0.25f}, 0.15f, 24.f, 1.f, 0.f, 0.f});
         // metal coping strips on ledge + manual pad edges — the defining Skate 3
@@ -907,9 +914,11 @@ void World::build(const TexSet& tex) {
             float bh = 12 + randf(sd) * 30, bs = 8 + randf(sd) * 10;
             addTower(bx, bz, bh, bs, i % 3);
         }
-        for (int i = 0; i < 10; i++) {
-            float bx = -80 + randf(sd) * 200, bz = 78 + randf(sd) * 40;
-            float bh = 10 + randf(sd) * 26, bs = 8 + randf(sd) * 10;
+        // southern skyline belongs across the harbor: keep it distant so the
+        // beach, pier and open water remain visible instead of plugging the horizon
+        for (int i = 0; i < 8; i++) {
+            float bx = -110 + randf(sd) * 220, bz = 235 + randf(sd) * 55;
+            float bh = 8 + randf(sd) * 20, bs = 8 + randf(sd) * 10;
             addTower(bx, bz, bh, bs, (i + 1) % 3);
         }
         // east + west flanks: close the ring so no horizon direction is empty
@@ -924,7 +933,7 @@ void World::build(const TexSet& tex) {
         cx.add(groups[2], {tex.building, 1.3f, {0.72f,0.74f,0.80f}, 0.05f, 8.f, 1.f, 0.f, 0.f}, false);   // plain massing
         auto& oc = cx.mb();
         oc.setColor({0.15f, 0.4f, 0.62f});
-        oc.quad({-200, -0.5f, 120}, {200, -0.5f, 120}, {200, -0.5f, 300}, {-200, -0.5f, 300}, {0, 1, 0}, 10, 10);
+        oc.quad({-200, -0.5f, 96}, {200, -0.5f, 96}, {200, -0.5f, 300}, {-200, -0.5f, 300}, {0, 1, 0}, 10, 10);
         cx.add(oc, {tex.water, 14.f, {1.15f,1.25f,1.45f}, 0.85f, 120.f, 1.f, 0.6f, 0.f}, false);
         // Built edges instead of blank boundary walls: a parking-garage north edge,
         // brick warehouse west edge, downtown storefronts east, and an open harbor
@@ -995,9 +1004,16 @@ void World::build(const TexSet& tex) {
                 unsigned d = prom.vert({x0, y, z1}, {0, 1, 0}, x0 * 0.25f, z1 * 0.25f);
                 prom.tri(a, c, b); prom.tri(a, d, c);
             };
-            strip(-74, 64, 106, 78, 0.0f);       // promenade
-            strip(-74, 78, 106, 118, -0.04f);    // beach/sand transition to the water
-            cx.add(prom, {tex.concrete, 1.2f, {1.05f,0.96f,0.78f}, 0.12f, 18.f, 1.f, 0.f, 0.f}, false);
+            strip(-74, 64, 106, 78, 0.0f);       // pale concrete promenade
+            cx.add(prom, {tex.concrete, 1.2f, {0.82f,0.80f,0.74f}, 0.12f, 18.f, 1.f, 0.f, 0.f}, false);
+            auto& sand = cx.mb();
+            sand.setColor({1, 1, 1});
+            unsigned sa = sand.vert({-74, -0.04f, 78}, {0, 1, 0}, -74 * 0.25f, 78 * 0.25f);
+            unsigned sb = sand.vert({106, -0.04f, 78}, {0, 1, 0}, 106 * 0.25f, 78 * 0.25f);
+            unsigned sc = sand.vert({106, -0.04f, 98}, {0, 1, 0}, 106 * 0.25f, 98 * 0.25f);
+            unsigned sdq = sand.vert({-74, -0.04f, 98}, {0, 1, 0}, -74 * 0.25f, 98 * 0.25f);
+            sand.tri(sa, sc, sb); sand.tri(sa, sdq, sc);
+            cx.add(sand, {tex.concrete, 1.5f, {1.16f,1.00f,0.70f}, 0.08f, 14.f, 1.f, 0.f, 0.f}, false);
 
             auto& boards = cx.mb();
             boards.setColor({1, 1, 1});
@@ -1156,14 +1172,18 @@ void World::build(const TexSet& tex) {
             Vec3 b = n.cross(t).normalized();
             Vec3 p0 = ct - t * (wdt/2) - b * (hgt/2), p1 = ct + t * (wdt/2) - b * (hgt/2);
             Vec3 p2 = ct + t * (wdt/2) + b * (hgt/2), p3 = ct - t * (wdt/2) + b * (hgt/2);
-            gq.quad(p0, p1, p2, p3, n, 1.f, 1.f);
+            // GL treats the first generated texture row as v=0 even though the
+            // text painter writes row 0 as the visual top; flip v here rather
+            // than vertically flipping every procedural texture in texgen.
+            unsigned i0 = gq.vert(p0, n, 0, 1), i1 = gq.vert(p1, n, 1, 1);
+            unsigned i2 = gq.vert(p2, n, 1, 0), i3 = gq.vert(p3, n, 0, 0);
+            gq.tri(i0, i1, i2); gq.tri(i0, i2, i3);
         };
         decal({49.97f, 3.4f, 40}, 9.f, 5.f, {-1, 0, 0});      // mega tower west face
         decal({53, 3.2f, 50.03f}, 5.f, 4.5f, {0, 0, 1});      // tower south face
         decal({97.97f, 3.0f, 40}, 8.f, 4.5f, {-1, 0, 0});     // mega deck west face
-        decal({-3, 1.4f, 21.03f}, 6.f, 2.4f, {0, 0, 1});      // plateau wall behind ledges
-        decal({14, 1.6f, -8.03f}, 5.f, 2.6f, {0, 0, -1});     // bank wall face
-        decal({-14.03f, 1.5f, 10}, 5.5f, 2.6f, {-1, 0, 0});   // plaza west wall
+        decal({-3, 1.2f, 20.93f}, 6.6f, 2.35f, {0, 0, -1});   // plaza mural wallride
+        decal({-13.93f, 1.25f, 10}, 6.2f, 2.45f, {1, 0, 0});  // west mural wallride
         decal({-73.36f, 2.2f, -20}, 8.f, 3.4f, {1, 0, 0});    // warehouse brick tag
         decal({-73.36f, 2.0f, 34}, 7.f, 3.0f, {1, 0, 0});     // warehouse south tag
         decal({20, 2.3f, -48.62f}, 9.f, 3.4f, {0, 0, 1});     // parking garage throw-up

@@ -114,7 +114,7 @@ def palm(x, z, h, seed):
 
 random.seed(7)
 # original planter trees
-for k, (x, z) in enumerate([(-40, 10), (40, -20), (-8, 36)]):
+for k, (x, z) in enumerate([(-40, 10), (40, -20), (-8, 36), (-28, -2), (24, 14)]):
     tree(x, z, 2.6, 3.6, 100 + k, 1.0)
 # established free-standing plaza trees
 for k, (x, z) in enumerate([(-60, 30), (-58, -18), (60, 10), (56, -30), (-30, 50), (20, 48),
