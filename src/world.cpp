@@ -1027,7 +1027,7 @@ void World::build(const TexSet& tex) {
         auto& paint = cx.mb();
         paint.setColor({1, 1, 1});
         auto stripe = [&](float x0, float z0, float x1, float z1) {
-            sheet(paint, x0, z0, x1, z1, 0.060f, 0.5f);
+            sheet(paint, x0, z0, x1, z1, 0.110f, 0.5f);
         };
         for (float x = 108; x < 166; x += 8) stripe(x, -0.12f, x + 4, 0.12f);
         for (int i = 0; i < 7; i++) stripe(104.5f, -7 + i * 2.0f, 107.0f, -6.1f + i * 2.0f);
