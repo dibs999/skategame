@@ -144,10 +144,10 @@ bool World::collideWalls(Vec3& pos, Vec3& vel) const {
             hit = true;
         }
     }
-    if (pos.x < -72) { pos.x = -72; if (vel.x < 0) vel.x = 0; hit = true; }
-    if (pos.x > 104) { pos.x = 104; if (vel.x > 0) vel.x = 0; hit = true; }
-    if (pos.z < -47) { pos.z = -47; if (vel.z < 0) vel.z = 0; hit = true; }
-    if (pos.z > 62) { pos.z = 62; if (vel.z > 0) vel.z = 0; hit = true; }
+    if (pos.x < -128) { pos.x = -128; if (vel.x < 0) vel.x = 0; hit = true; }
+    if (pos.x > 168) { pos.x = 168; if (vel.x > 0) vel.x = 0; hit = true; }
+    if (pos.z < -106) { pos.z = -106; if (vel.z < 0) vel.z = 0; hit = true; }
+    if (pos.z > 77) { pos.z = 77; if (vel.z > 0) vel.z = 0; hit = true; }
     return hit;
 }
 
@@ -277,6 +277,15 @@ void World::build(const TexSet& tex) {
     addHF(-20, -45, 35, -42, 4, -42, 2.8f);      // north wall quarter pipe
     addHF(-66, 55, -26, 58, 3, 55, 2.4f);        // waterfront quarter pipe
     addHF(-58, -4, -54, 12, 1, 0.7f, 0.0f);      // loading-dock access bank
+    // Outer-district rideable terrain: the map now continues into a western
+    // industrial yard, a northern schoolyard/terrace and an eastern downtown
+    // extension instead of ending at the original plaza walls.
+    addHF(-126, -20, -122, 20, 2, -122, 4.0f);   // west wall quarter pipe
+    addHF(-124, 30, -110, 44, 1, 0.0f, 1.0f);    // dock access bank west
+    addHF(-60, -106, 70, -102, 4, -102, 4.0f);   // north wall quarter pipe
+    addHF(-20, -92, 36, -72, 5, 1.2f, 0.0f);     // schoolyard terrace bank
+    addHF(162, -10, 167, 42, 0, 162, 5.0f);      // east wall quarter pipe
+    addHF(120, 18, 138, 34, 1, 1.4f, 0.0f);      // downtown bank
 
     // ---- solids ----
     solids.push_back({{PLAT_X0, 0, PLAT_Z0}, {PLAT_X1, PLAT_H, PLAT_Z1}}); // plateau
@@ -317,9 +326,28 @@ void World::build(const TexSet& tex) {
     solids.push_back({{52, 0, -38}, {55, 2.5f, -30}});                     // mini ramp east deck
     solids.push_back({{-30, 0, 18.4f}, {30, 0.14f, 19.0f}});               // curb
     solids.push_back({{-30, 0, -8.6f}, {10, 0.14f, -8.0f}});               // curb
-    solids.push_back({{-73.5f, 0, -48}, {-72.5f, 1, 64}});                 // west wall
-    solids.push_back({{-74, 0, -48.5f}, {106, 1, -47.5f}});                // north wall
-    solids.push_back({{-74, 0, 62.5f}, {106, 1, 63.5f}});                  // south wall
+    solids.push_back({{-129.5f, 0, -108}, {-128.5f, 1, 78}});               // west perimeter wall
+    solids.push_back({{168.5f, 0, -108}, {169.5f, 1, 78}});                 // east perimeter wall
+    solids.push_back({{-130, 0, -108.5f}, {170, 1, -107.5f}});              // north perimeter wall
+    solids.push_back({{-130, 0, 77.5f}, {170, 1, 78.5f}});                  // south promenade rail line
+    // West industrial yard obstacles.
+    solids.push_back({{-118, 0, 30}, {-104, 0.55f, 31.6f}});
+    solids.push_back({{-96, 0, -24}, {-82, 0.5f, -22.4f}});
+    solids.push_back({{-112, 0, -2}, {-104, 2.35f, 8}});                    // shipping container
+    solids.push_back({{-126, 0, 32}, {-110, 1.0f, 44}});                    // outer loading dock
+    // North schoolyard terrace, stair set and furniture.
+    solids.push_back({{-20, 0, -106}, {36, 1.2f, -92}});                    // terrace platform
+    for (int i = 0; i < 5; i++) {
+        float zA = -92 + i * 3.6f;
+        solids.push_back({{40, 0, zA}, {52, 1.2f - (i + 1) * 0.24f, zA + 3.6f}});
+    }
+    solids.push_back({{-8, 0, -82}, {8, 0.5f, -80.4f}});
+    solids.push_back({{18, 0, -64}, {30, 0.45f, -62.4f}});
+    // East downtown extension obstacles.
+    solids.push_back({{118, 0, -4}, {132, 0.5f, -2.4f}});
+    solids.push_back({{138, 0, -4}, {152, 0.5f, -2.4f}});
+    solids.push_back({{122, 0, 38}, {134, 0.55f, 39.6f}});
+    solids.push_back({{146, 0, 16}, {158, 0.55f, 17.6f}});
 
     // ---- grind edges ----
     edges.push_back({{18, 2.15f, -6.4f}, {18, 0.85f, 4.2f}, true});        // handrail mid
@@ -353,6 +381,24 @@ void World::build(const TexSet& tex) {
     edges.push_back({{-56, 0.55f, 20}, {-50, 0.55f, 20}, true});           // dock rail
     edges.push_back({{32, 0.55f, 34}, {38, 0.55f, 34}, true});             // promenade rail
     edges.push_back({{62, 0.55f, -16}, {68, 0.55f, -16}, true});           // downtown rail
+    cx.ledgeEdges(-118, 30, -104, 31.6f, 0.55f);
+    cx.ledgeEdges(-96, -24, -82, -22.4f, 0.5f);
+    cx.ledgeEdges(-126, 32, -110, 44, 1.0f);
+    cx.ledgeEdges(-20, -106, 36, -92, 1.2f);
+    cx.ledgeEdges(-8, -82, 8, -80.4f, 0.5f);
+    cx.ledgeEdges(18, -64, 30, -62.4f, 0.45f);
+    cx.ledgeEdges(118, -4, 132, -2.4f, 0.5f);
+    cx.ledgeEdges(138, -4, 152, -2.4f, 0.5f);
+    cx.ledgeEdges(122, 38, 134, 39.6f, 0.55f);
+    cx.ledgeEdges(146, 16, 158, 17.6f, 0.55f);
+    edges.push_back({{-124, 4.04f, -20}, {-124, 4.04f, 20}, false});       // west QP coping
+    edges.push_back({{-60, 4.04f, -104}, {70, 4.04f, -104}, false});       // north QP coping
+    edges.push_back({{166.2f, 5.04f, -10}, {166.2f, 5.04f, 42}, false});   // east QP coping
+    edges.push_back({{-104, 0.55f, 12}, {-96, 0.55f, 12}, true});          // industrial flatbar
+    edges.push_back({{12, 0.55f, -76}, {22, 0.55f, -76}, true});           // schoolyard flatbar
+    edges.push_back({{136, 0.55f, 8}, {146, 0.55f, 8}, true});             // downtown flatbar
+    edges.push_back({{40, 1.45f, -92}, {40, 0.25f, -74}, true});           // school handrail
+    edges.push_back({{52, 1.45f, -92}, {52, 0.25f, -74}, true});
     addHF(-26, -14, -22, -10, 1, 0.f, 0.8f);                               // kicker ramp
     // mini ramp coping (grindable lips)
     edges.push_back({{42, 2.52f, -38}, {42, 2.52f, -30}, false});
@@ -371,7 +417,7 @@ void World::build(const TexSet& tex) {
     // ---- ground + asphalt lot ----
     {
         auto& m = cx.mb();
-        const float x0 = -74, x1 = 106, z0 = -48, z1 = 64, st = 2.f;
+        const float x0 = -130, x1 = 170, z0 = -108, z1 = 78, st = 3.f;
         const float holeR = BOWL_R + 1.6f;
         for (float x = x0; x < x1; x += st)
             for (float z = z0; z < z1; z += st) {
@@ -893,6 +939,117 @@ void World::build(const TexSet& tex) {
         }
     }
     }
+    // ---- outer districts: rideable city fabric instead of empty boundary ----
+    {
+        auto sheet = [](MeshBuilder& m, float x0, float z0, float x1, float z1, float y, float sc) {
+            unsigned a = m.vert({x0, y, z0}, {0, 1, 0}, x0 * sc, z0 * sc);
+            unsigned b = m.vert({x1, y, z0}, {0, 1, 0}, x1 * sc, z0 * sc);
+            unsigned c = m.vert({x1, y, z1}, {0, 1, 0}, x1 * sc, z1 * sc);
+            unsigned d = m.vert({x0, y, z1}, {0, 1, 0}, x0 * sc, z1 * sc);
+            m.tri(a, c, b); m.tri(a, d, c);
+        };
+        // Asphalt roads/yards overlay the continuous concrete terrain. They are
+        // flat visual sheets; the physics ground is already the enlarged terrain.
+        auto& asphalt = cx.mb();
+        asphalt.setColor({0.72f, 0.76f, 0.82f});
+        sheet(asphalt, -128, -36, -74, 44, 0.022f, 0.07f);   // industrial yard
+        sheet(asphalt, -64, -106, 70, -48, 0.021f, 0.07f);   // north schoolyard
+        sheet(asphalt, 106, -8, 168, 8, 0.024f, 0.07f);      // east through-street
+        sheet(asphalt, 142, 8, 168, 48, 0.022f, 0.07f);      // downtown side lot
+        cx.add(asphalt, {tex.asphalt, 1.15f, {0.55f,0.58f,0.64f}, 0.14f, 20.f, 1.f, 0.f, 0.f}, false);
+
+        // Transition surfaces matching the analytic height fields exactly enough
+        // that what the player sees is what the wheels ride on.
+        auto& tr = cx.mb();
+        tr.setColor({1, 1, 1});
+        tr.quarterPipe({-122, 0, 0}, {-1, 0, 0}, 40, 4.0f, 16);
+        tr.bank({-124, 0, 37}, {1, 0, 0}, 14, 14, 1.0f);
+        tr.quarterPipe({5, 0, -102}, {0, 0, -1}, 130, 4.0f, 18);
+        tr.bank({8, 0, -72}, {0, 0, -1}, 56, 20, 1.2f);
+        tr.quarterPipe({162, 0, 16}, {1, 0, 0}, 52, 5.0f, 16);
+        tr.bank({120, 0, 26}, {1, 0, 0}, 16, 18, 1.4f);
+        cx.add(tr, {tex.concreteBowl, 1.25f, {0.92f,0.92f,0.90f}, 0.19f, 26.f, 1.f, 0.f, 0.f});
+
+        // Concrete platforms, ledges and stair masses in the new districts.
+        auto& conc = cx.mb();
+        conc.setColor({1, 1, 1});
+        auto solidBox = [&](float x0, float z0, float x1, float z1, float h) {
+            conc.box({(x0+x1)/2, h/2, (z0+z1)/2}, {(x1-x0)/2, h/2, (z1-z0)/2});
+        };
+        solidBox(-118, 30, -104, 31.6f, 0.55f);
+        solidBox(-96, -24, -82, -22.4f, 0.5f);
+        solidBox(-126, 32, -110, 44, 1.0f);
+        solidBox(-20, -106, 36, -92, 1.2f);
+        for (int i = 0; i < 5; i++) {
+            float zA = -92 + i * 3.6f, h = 1.2f - (i + 1) * 0.24f;
+            solidBox(40, zA, 52, zA + 3.6f, h);
+        }
+        solidBox(-8, -82, 8, -80.4f, 0.5f);
+        solidBox(18, -64, 30, -62.4f, 0.45f);
+        solidBox(118, -4, 132, -2.4f, 0.5f);
+        solidBox(138, -4, 152, -2.4f, 0.5f);
+        solidBox(122, 38, 134, 39.6f, 0.55f);
+        solidBox(146, 16, 158, 17.6f, 0.55f);
+        cx.add(conc, {tex.concrete, 0.8f, {0.86f,0.85f,0.82f}, 0.16f, 22.f, 1.f, 0.f, 0.f});
+
+        // Shipping containers and industrial massing: large colorful obstacles
+        // that make the west yard feel like a working harbor district.
+        auto& cont = cx.mb();
+        cont.setColor({1, 1, 1});
+        cont.box({-108, 1.175f, 3}, {4, 1.175f, 5});
+        cont.box({-108, 3.55f, 3}, {4, 1.175f, 5});
+        for (float x : {-111.8f, -104.2f})
+            for (float z : {-1.7f, 7.7f}) cont.box({x, 1.2f, z}, {0.12f, 1.2f, 0.16f});
+        cx.add(cont, {tex.metal, 0.7f, {0.55f,0.12f,0.07f}, 0.38f, 42.f, 1.f, 0.2f, 0.f});
+
+        // Rails in the new areas, matching the grind edges.
+        auto& rm = cx.mb();
+        rm.setColor({1, 1, 1});
+        auto flatbar = [&](float x0, float z0, float x1, float z1) {
+            rm.cylinder({x0, 0.55f, z0}, {x1, 0.55f, z1}, 0.04f, 12);
+            rm.cylinder({x0, 0, z0}, {x0, 0.55f, z0}, 0.03f, 8);
+            rm.cylinder({x1, 0, z1}, {x1, 0.55f, z1}, 0.03f, 8);
+        };
+        flatbar(-104, 12, -96, 12);
+        flatbar(12, -76, 22, -76);
+        flatbar(136, 8, 146, 8);
+        rm.cylinder({40, 1.45f, -92}, {40, 0.25f, -74}, 0.04f, 12);
+        rm.cylinder({52, 1.45f, -92}, {52, 0.25f, -74}, 0.04f, 12);
+        for (float z : {-90.f, -82.f, -76.f}) {
+            rm.cylinder({40, 0, z}, {40, 1.1f, z}, 0.03f, 8);
+            rm.cylinder({52, 0, z}, {52, 1.1f, z}, 0.03f, 8);
+        }
+        cx.add(rm, {tex.metal, 1.f, {0.42f,0.46f,0.50f}, 0.75f, 85.f, 1.f, 0.6f, 0.f});
+
+        // Painted flat detail: road centerlines, crosswalks, schoolyard court
+        // markings and industrial safety stripes. These cost almost nothing but
+        // make the added areas read as distinct city districts at speed.
+        auto& paint = cx.mb();
+        paint.setColor({1, 1, 1});
+        auto stripe = [&](float x0, float z0, float x1, float z1) {
+            sheet(paint, x0, z0, x1, z1, 0.034f, 0.5f);
+        };
+        for (float x = 108; x < 166; x += 8) stripe(x, -0.12f, x + 4, 0.12f);
+        for (int i = 0; i < 7; i++) stripe(104.5f, -7 + i * 2.0f, 107.0f, -6.1f + i * 2.0f);
+        stripe(-126, 21, -76, 21.45f);
+        stripe(-126, 22.2f, -76, 22.65f);
+        stripe(-18, -76, 34, -75.55f);
+        stripe(-18, -58, 34, -57.55f);
+        stripe(-18, -76, -17.55f, -58);
+        stripe(34, -76, 34.45f, -58);
+        stripe(7.8f, -76, 8.25f, -58);
+        cx.add(paint, {0, 1.f, {1.15f,1.12f,0.82f}, 0.03f, 8.f, 1.f, 0.f, 0.f}, false);
+
+        // School facade beyond the north perimeter and small pieces of street
+        // furniture in the extension. Large background masses sit outside the
+        // collision boundary, while flat/low furniture is placed out of lines.
+        auto& school = cx.mb();
+        school.setColor({1, 1, 1});
+        school.box({8, 4.2f, -115}, {46, 4.2f, 4});
+        for (float x = -28; x <= 44; x += 9) school.box({x, 2.2f, -110.8f}, {2.6f, 1.1f, 0.10f});
+        school.box({8, 7.7f, -115}, {47, 0.35f, 4.3f});
+        cx.add(school, {tex.brick, 0.9f, {0.92f,0.72f,0.55f}, 0.09f, 16.f, 1.f, 0.f, 0.f}, false);
+    }
     // backdrop: distant city blocks + ocean
     {
         // backdrop towers in three material groups for skyline variety
@@ -942,40 +1099,40 @@ void World::build(const TexSet& tex) {
             // north parking garage: concrete frame with deep dark deck openings
             auto& pg = cx.mb();
             pg.setColor({1, 1, 1});
-            for (float x = -72; x <= 102; x += 12)
-                pg.box({x, 4.1f, -52}, {0.55f, 4.1f, 3.2f});
+            for (float x = -126; x <= 166; x += 12)
+                pg.box({x, 4.1f, -112}, {0.55f, 4.1f, 3.2f});
             for (float y : {0.25f, 3.05f, 5.85f, 8.35f})
-                pg.box({16, y, -52}, {90, 0.22f, 3.2f});
-            pg.box({16, 8.85f, -52}, {90, 0.45f, 3.2f});       // parapet
+                pg.box({20, y, -112}, {150, 0.22f, 3.2f});
+            pg.box({20, 8.85f, -112}, {150, 0.45f, 3.2f});       // parapet
             cx.add(pg, {tex.concrete, 0.7f, {0.78f,0.77f,0.74f}, 0.14f, 22.f, 1.f, 0.f, 0.f}, false);
             auto& openings = cx.mb();
             openings.setColor({1, 1, 1});
             for (float y : {1.55f, 4.35f, 7.15f})
-                for (float x = -66; x <= 96; x += 12)
-                    openings.box({x, y, -48.73f}, {4.8f, 1.08f, 0.08f});
+                for (float x = -120; x <= 160; x += 12)
+                    openings.box({x, y, -108.73f}, {4.8f, 1.08f, 0.08f});
             cx.add(openings, {0, 1.f, {0.025f,0.035f,0.045f}, 0.02f, 8.f, 0.65f, 0.f, 0.f}, false);
             // stair/elevator towers break the long garage slab
             auto& stairwell = cx.mb();
             stairwell.setColor({1, 1, 1});
-            stairwell.box({-30, 5.3f, -53.5f}, {5, 5.3f, 4});
-            stairwell.box({58, 5.8f, -53.5f}, {6, 5.8f, 4});
+            stairwell.box({-52, 5.3f, -113.5f}, {5, 5.3f, 4});
+            stairwell.box({82, 5.8f, -113.5f}, {6, 5.8f, 4});
             cx.add(stairwell, {tex.building, 1.0f, {0.62f,0.66f,0.72f}, 0.10f, 18.f, 1.f, 0.1f, 0.f}, false);
         }
         {
             // west brick warehouse: pilasters, roll-up doors, high windows, metal awnings
             auto& wh = cx.mb();
             wh.setColor({1, 1, 1});
-            wh.box({-75.8f, 4.0f, 8}, {2.2f, 4.0f, 56});
-            for (float z = -42; z <= 58; z += 12.5f)
-                wh.box({-73.65f, 4.15f, z}, {0.34f, 4.15f, 0.55f});
-            wh.box({-75.8f, 8.25f, 8}, {2.35f, 0.32f, 56.5f});  // parapet cap
+            wh.box({-131.8f, 4.0f, -8}, {2.2f, 4.0f, 82});
+            for (float z = -82; z <= 66; z += 12.5f)
+                wh.box({-129.65f, 4.15f, z}, {0.34f, 4.15f, 0.55f});
+            wh.box({-131.8f, 8.25f, -8}, {2.35f, 0.32f, 82.5f});  // parapet cap
             cx.add(wh, {tex.brick, 1.1f, {1,1,1}, 0.08f, 14.f, 1.f, 0.f, 0.f}, false);
             auto& doors = cx.mb();
             doors.setColor({1, 1, 1});
             for (float z : {-34.f, -8.f, 18.f, 44.f}) {
-                doors.box({-73.48f, 1.55f, z}, {0.09f, 1.55f, 2.35f});
-                doors.box({-73.38f, 3.25f, z}, {0.35f, 0.12f, 2.65f});      // awning lip
-                doors.box({-73.47f, 5.9f, z}, {0.08f, 0.65f, 1.8f});        // high window
+                doors.box({-129.48f, 1.55f, z}, {0.09f, 1.55f, 2.35f});
+                doors.box({-129.38f, 3.25f, z}, {0.35f, 0.12f, 2.65f});      // awning lip
+                doors.box({-129.47f, 5.9f, z}, {0.08f, 0.65f, 1.8f});        // high window
             }
             cx.add(doors, {tex.metal, 0.9f, {0.20f,0.23f,0.26f}, 0.42f, 55.f, 1.f, 0.35f, 0.f}, false);
         }
@@ -986,9 +1143,9 @@ void World::build(const TexSet& tex) {
             for (int i = 0; i < 5; i++) {
                 float z = -36 + i * 22;
                 float h = 5.5f + (i % 3) * 1.8f;
-                shops.box({110, h / 2, z}, {4.5f, h / 2, 8.5f});
-                shops.box({105.35f, 2.1f, z}, {0.20f, 1.3f, 6.6f});          // glass shopfront band
-                shops.box({105.0f, 3.15f, z}, {0.65f, 0.16f, 7.2f});         // awning
+                shops.box({174, h / 2, z}, {4.5f, h / 2, 8.5f});
+                shops.box({169.35f, 2.1f, z}, {0.20f, 1.3f, 6.6f});          // glass shopfront band
+                shops.box({169.0f, 3.15f, z}, {0.65f, 0.16f, 7.2f});         // awning
             }
             cx.add(shops, {tex.building, 0.9f, {0.72f,0.68f,0.60f}, 0.13f, 20.f, 1.f, 0.1f, 0.f}, false);
         }
@@ -1004,7 +1161,7 @@ void World::build(const TexSet& tex) {
                 unsigned d = prom.vert({x0, y, z1}, {0, 1, 0}, x0 * 0.25f, z1 * 0.25f);
                 prom.tri(a, c, b); prom.tri(a, d, c);
             };
-            strip(-74, 64, 106, 78, 0.0f);       // pale concrete promenade
+            strip(-130, 64, 170, 78, 0.0f);       // pale concrete promenade
             cx.add(prom, {tex.concrete, 1.2f, {0.82f,0.80f,0.74f}, 0.12f, 18.f, 1.f, 0.f, 0.f}, false);
             auto& sand = cx.mb();
             sand.setColor({1, 1, 1});
@@ -1031,10 +1188,10 @@ void World::build(const TexSet& tex) {
 
             auto& railm = cx.mb();
             railm.setColor({1, 1, 1});
-            railm.cylinder({-72, 0.55f, 63.2f}, {102, 0.55f, 63.2f}, 0.035f, 8);
-            railm.cylinder({-72, 1.02f, 63.2f}, {102, 1.02f, 63.2f}, 0.045f, 10);
-            for (float x = -72; x <= 102; x += 4)
-                railm.cylinder({x, 0, 63.2f}, {x, 1.05f, 63.2f}, 0.035f, 8);
+            railm.cylinder({-128, 0.55f, 77.2f}, {168, 0.55f, 77.2f}, 0.035f, 8);
+            railm.cylinder({-128, 1.02f, 77.2f}, {168, 1.02f, 77.2f}, 0.045f, 10);
+            for (float x = -128; x <= 168; x += 4)
+                railm.cylinder({x, 0, 77.2f}, {x, 1.05f, 77.2f}, 0.035f, 8);
             // pier posts + railings
             for (float z = 70; z <= 116; z += 7.5f) {
                 railm.cylinder({-15.2f, -0.8f, z}, {-15.2f, 0.2f, z}, 0.09f, 8);
