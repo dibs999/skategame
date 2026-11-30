@@ -333,7 +333,7 @@ void World::build(const TexSet& tex) {
     // West industrial yard obstacles.
     solids.push_back({{-118, 0, 30}, {-104, 0.55f, 31.6f}});
     solids.push_back({{-96, 0, -24}, {-82, 0.5f, -22.4f}});
-    solids.push_back({{-112, 0, -2}, {-104, 2.35f, 8}});                    // shipping container
+    solids.push_back({{-112, 0, 10}, {-109, 4.7f, 20}});                   // shipping container stack
     solids.push_back({{-126, 0, 32}, {-110, 1.0f, 44}});                    // outer loading dock
     // North schoolyard terrace, stair set and furniture.
     solids.push_back({{-20, 0, -106}, {36, 1.2f, -92}});                    // terrace platform
@@ -996,10 +996,10 @@ void World::build(const TexSet& tex) {
         // that make the west yard feel like a working harbor district.
         auto& cont = cx.mb();
         cont.setColor({1, 1, 1});
-        cont.box({-108, 1.175f, 3}, {4, 1.175f, 5});
-        cont.box({-108, 3.55f, 3}, {4, 1.175f, 5});
-        for (float x : {-111.8f, -104.2f})
-            for (float z : {-1.7f, 7.7f}) cont.box({x, 1.2f, z}, {0.12f, 1.2f, 0.16f});
+        cont.box({-110.5f, 1.175f, 15}, {1.5f, 1.175f, 5});
+        cont.box({-110.5f, 3.55f, 15}, {1.5f, 1.175f, 5});
+        for (float x : {-111.8f, -109.2f})
+            for (float z : {10.3f, 19.7f}) cont.box({x, 1.2f, z}, {0.12f, 1.2f, 0.16f});
         cx.add(cont, {tex.metal, 0.7f, {0.55f,0.12f,0.07f}, 0.38f, 42.f, 1.f, 0.2f, 0.f});
 
         // Rails in the new areas, matching the grind edges.
@@ -1027,7 +1027,7 @@ void World::build(const TexSet& tex) {
         auto& paint = cx.mb();
         paint.setColor({1, 1, 1});
         auto stripe = [&](float x0, float z0, float x1, float z1) {
-            sheet(paint, x0, z0, x1, z1, 0.034f, 0.5f);
+            sheet(paint, x0, z0, x1, z1, 0.060f, 0.5f);
         };
         for (float x = 108; x < 166; x += 8) stripe(x, -0.12f, x + 4, 0.12f);
         for (int i = 0; i < 7; i++) stripe(104.5f, -7 + i * 2.0f, 107.0f, -6.1f + i * 2.0f);
@@ -1067,7 +1067,7 @@ void World::build(const TexSet& tex) {
             groups[grp].box({bx, bh + 0.35f, bz}, {s3 * 0.3f, 0.35f, s3 * 0.3f});  // penthouse cap
         };
         for (int i = 0; i < 14; i++) {
-            float bx = -80 + randf(sd) * 200, bz = -80 - randf(sd) * 40;
+            float bx = -110 + randf(sd) * 260, bz = -150 - randf(sd) * 55;
             float bh = 12 + randf(sd) * 30, bs = 8 + randf(sd) * 10;
             addTower(bx, bz, bh, bs, i % 3);
         }
@@ -1082,8 +1082,8 @@ void World::build(const TexSet& tex) {
         for (int i = 0; i < 8; i++) {
             float bz = -60 + randf(sd) * 120;
             float bh = 11 + randf(sd) * 24, bs = 9 + randf(sd) * 9;
-            addTower(-105 - randf(sd) * 35, bz, bh, bs, i % 3);
-            addTower(105 + randf(sd) * 35, bz, bh * (0.8f + randf(sd) * 0.5f), bs, (i + 2) % 3);
+            addTower(-195 - randf(sd) * 45, bz, bh, bs, i % 3);
+            addTower(195 + randf(sd) * 45, bz, bh * (0.8f + randf(sd) * 0.5f), bs, (i + 2) % 3);
         }
         cx.add(groups[0], {tex.building, 0.10f, {0.75f,0.82f,0.95f}, 0.15f, 24.f, 1.f, 0.25f, 0.f}, false); // glass towers
         cx.add(groups[1], {tex.building, 0.085f, {1.0f,0.92f,0.80f}, 0.08f, 16.f, 1.f, 0.f, 0.f}, false);   // warm concrete
@@ -1213,6 +1213,8 @@ void World::build(const TexSet& tex) {
         };
         lamp(-20, -14); lamp(-20, 18); lamp(6, -18); lamp(6, 20);
         lamp(28, -14); lamp(28, 18); lamp(-44, 0); lamp(48, 24);
+        lamp(-102, -24); lamp(-88, 34); lamp(-34, -78); lamp(24, -58);
+        lamp(118, 12); lamp(152, -12); lamp(142, 36);
         cx.add(lp, {tex.metal, 1.f, {0.28f, 0.30f, 0.33f}, 0.7f, 70.f, 1.f, 0.5f, 0.f});
     }
     // grass verges beyond the boundary walls: green contrast that frames the concrete
