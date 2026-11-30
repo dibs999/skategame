@@ -925,6 +925,7 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     float cr = s.crouchVis;
     bool air = (s.state == S_AIR);
     bool bail_ = (s.state == S_BAIL);
+    if (!bail_ && !air) cr = std::max(cr, 0.16f);  // athletic knees-soft riding stance
     float tuck = air ? clampf(s.airTime * 3.f, 0, 1) * 0.55f : 0;
     if (s.flip != F_NONE) tuck = 0.7f;
     float hipH = (0.95f - cr * 0.32f) + (air ? 0.15f : 0.f) - tuck * 0.10f;
@@ -935,7 +936,7 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
         hipPos = s.pos + Vec3(0, 0.3f + 0.1f * std::sin(sp * 2.f), 0);
     }
     Vec3 bodyUp(0, 1, 0);
-    Vec3 leanF = f * (cr * 0.10f + (air ? 0.02f : 0.f)) + rgt * (s.lean * 0.21f);
+    Vec3 leanF = f * (0.055f + cr * 0.12f + (air ? 0.02f : 0.f)) + rgt * (s.lean * 0.21f);
     if (s.state == S_GRIND) leanF = leanF + rgt * (s.balance * 0.1f);
     if (s.state == S_MANUAL) leanF = leanF - f * (0.14f * s.manualDir) + rgt * (s.balance * 0.06f);
     if (bail_) leanF = f * 0.6f + rgt * 0.3f;
@@ -1016,7 +1017,10 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
                        Mat4::scale({0.115f, 0.125f, 0.115f})), skin});
     }
     if (hasSkaterMesh) {
-        Mat4 capm = Mat4::translation(head + Vec3(0, 0.16f, 0)) * Mat4::rotateY(std::atan2(headF.z, headF.x));
+        // rotateY's local +Z does not use the same angle convention as the
+        // gameplay forward vector; the pi/2 phase shift keeps the brim aimed
+        // where the head is looking.
+        Mat4 capm = Mat4::translation(head + Vec3(0, 0.16f, 0)) * Mat4::rotateY(1.5708f - std::atan2(headF.z, headF.x));
         out.push_back({&skaterParts.at("cap"), Mat4::mul(capm, Mat4::scale({1.05f, 1.05f, 1.05f})), cap});
     } else {
         Mat4 capm = Mat4::translation(head + Vec3(0, 0.10f, 0)) * Mat4::rotateY(s.yaw);
@@ -1045,17 +1049,17 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
         handL = shoL + Vec3(-0.25f, -0.28f, 0.15f) + f * 0.1f;
     } else {
         float swing = s.pushAnim > 0 ? std::sin((1 - s.pushAnim / 0.75f) * 6.28f) * 0.3f : 0;
-        float outAmt = 0.13f + std::abs(s.lean) * 0.20f +
-                       (air ? 0.13f + std::min(std::abs(s.spinAmt) * 0.1f, 0.15f) : 0.f) +
+        float outAmt = 0.17f + std::abs(s.lean) * 0.20f +
+                       (air ? 0.14f + std::min(std::abs(s.spinAmt) * 0.1f, 0.15f) : 0.f) +
                        (s.state == S_GRIND ? 0.13f : 0) + (s.state == S_MANUAL ? 0.18f : 0);
-        // asymmetric counter-rotation: skaters wind the trailing arm back and the
-        // leading arm forward — the symmetric scarecrow pose was the mannequin tell
         float lean = clampf(s.lean, -1.f, 1.f);
         // One arm leads and one trails along the direction of travel, with only
         // modest lateral flare. This sideways counter-rotation is the readable
         // skate stance; symmetric wide arms read as a rigid T-pose even when bent.
-        handL = shoL + (torsoR * -outAmt) + Vec3(0, -0.35f + cr * -0.02f, 0) + f * (0.24f + swing - lean * 0.12f);
-        handR = shoR + (torsoR * outAmt) + Vec3(0, -0.36f + cr * -0.02f, 0) + f * (-0.22f - swing + lean * 0.10f);
+        float armDown = -0.46f + cr * -0.02f + (air ? 0.11f : 0.f)
+                      + (s.state == S_GRIND ? 0.10f : 0) + (s.state == S_MANUAL ? 0.07f : 0);
+        handL = shoL + (rgt * -outAmt) + Vec3(0, armDown, 0) + f * (0.19f + swing - lean * 0.12f);
+        handR = shoR + (rgt * outAmt) + Vec3(0, armDown - 0.01f, 0) + f * (-0.18f - swing + lean * 0.10f);
         handL.y += lean * 0.05f;
         handR.y -= lean * 0.03f;
         if (s.state == S_GRIND) {
