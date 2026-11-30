@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
     };
 
     FBO shadowFbo, sceneFbo, bloomA, bloomB;
-    shadowFbo.create(2048, 2048, true, false);
+    shadowFbo.create(4096, 4096, true, false);
     sceneFbo.create(W, H, false, true);
     bloomA.create(W / 4, H / 4, false, true);
     bloomB.create(W / 4, H / 4, false, true);
@@ -230,7 +230,7 @@ int main(int argc, char** argv) {
             Vec3 c = game.s.pos;
             Vec3 eye = c + sunDir * 45.f;
             Mat4 lv = Mat4::lookAt(eye, c, {0, 1, 0});
-            Mat4 lp = Mat4::ortho(-18, 18, -18, 18, 5, 90);
+            Mat4 lp = Mat4::ortho(-16, 16, -16, 16, 5, 90);
             shadowVP = Mat4::mul(lp, lv);
         }
 

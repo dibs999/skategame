@@ -58,13 +58,13 @@ float shadowPCF(vec4 sc){
     if(p.z > 1.0 || p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 1.0;
     float bias = max(0.0026, 0.006 * (1.0 - abs(vNormal.y)));
     float sum = 0.0;
-    vec2 ts = vec2(1.0/2048.0);
-    for(int x=-1;x<=1;x++)
-    for(int y=-1;y<=1;y++){
-        float d = texture(uShadowMap, p.xy + vec2(x,y)*ts*1.6).r;
+    vec2 ts = vec2(1.0/4096.0);
+    for(int x=-2;x<=2;x++)
+    for(int y=-2;y<=2;y++){
+        float d = texture(uShadowMap, p.xy + vec2(x,y)*ts*1.15).r;
         sum += (p.z - bias) > d ? 0.0 : 1.0;
     }
-    return sum / 9.0;
+    return sum / 25.0;
 }
 
 void main(){
@@ -252,11 +252,11 @@ void main(){
     }
     // filmic-ish tonemap
     col = vec3(1.0) - exp(-col * uExposure);
-    col = pow(col, vec3(0.85));
+    col = pow(col, vec3(0.90));
     // skate-video grade: contrast curve, saturation, slight warmth
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
-    col = mix(vec3(lum), col, 1.18);
-    col = mix(col, col * col * (3.0 - 2.0 * col), 0.35);
+    col = mix(vec3(lum), col, 1.24);
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.43);
     col *= vec3(1.02, 1.0, 0.97);
     // vignette
     float vg = 1.0 - uVignette*smoothstep(0.3, 1.6, r2);
