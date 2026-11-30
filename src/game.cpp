@@ -920,8 +920,9 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     // travel. Using the board forward vector for the whole body is what made
     // the rider read as a forward-facing mannequin.
     Vec3 torsoF = (f * 0.28f + rgt * 0.96f).normalized();
-    Vec3 torsoR(-torsoF.z, 0, torsoF.x);
+    Vec3 torsoR(torsoF.z, 0, -torsoF.x);
     Vec3 headF = (f * 0.78f + rgt * 0.30f).normalized();
+    Vec3 headR = Vec3(0, 1, 0).cross(headF).normalized();
     float cr = s.crouchVis;
     bool air = (s.state == S_AIR);
     bool bail_ = (s.state == S_BAIL);
@@ -1011,12 +1012,12 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
         out.push_back({&mBox, Mat4::mul(sm, Mat4::scale({0.27f, 0.075f, 0.105f})), shoe});
     }
     // hips (denim) so the shirt reads as a shirt over pants
-    if (hasSkaterMesh) out.push_back({&skaterParts.at("pelvis"), partXform(hipPos + Vec3(0, 0.07f, 0), hipPos - Vec3(0, 0.10f, 0), torsoF, 0.24f, 1.14f), denim});
+    if (hasSkaterMesh) out.push_back({&skaterParts.at("pelvis"), partXform(hipPos + Vec3(0, 0.07f, 0), hipPos - Vec3(0, 0.10f, 0), torsoR, 0.24f, 1.14f), denim});
     else out.push_back({&mCapsule, capsuleXform(hipPos - Vec3(0, 0.10f, 0), hipPos + Vec3(0, 0.07f, 0), 0.115f), denim});
     // torso + head + cap
     if (hasSkaterMesh) {
-        Mat4 torsoX = partXform(neck, hipPos + Vec3(0, 0.05f, 0), torsoF, 0.42f, 1.15f);
-        Mat4 headX = partXform(head + Vec3(0, 0.11f, 0), head - Vec3(0, 0.10f, 0), headF, 0.22f, 1.34f);
+        Mat4 torsoX = partXform(neck, hipPos + Vec3(0, 0.05f, 0), torsoR, 0.42f, 1.15f);
+        Mat4 headX = partXform(head + Vec3(0, 0.11f, 0), head - Vec3(0, 0.10f, 0), headR, 0.22f, 1.34f);
         out.push_back({&skaterParts.at("torso"), torsoX, shirt});
         if (hasPart("shirtlogo")) out.push_back({&skaterParts.at("shirtlogo"), torsoX, logoMat});
         out.push_back({&skaterParts.at("neck"), partXform(neck + Vec3(0, 0.09f, 0), neck - Vec3(0, 0.02f, 0), headF, 0.12f, 1.15f), skin});
