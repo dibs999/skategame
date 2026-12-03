@@ -57,6 +57,8 @@ struct World {
     // Highest support surface at (x,z) not above refY+STEP.
     float supportHeight(float x, float z, float refY) const;
     Vec3 supportNormal(float x, float z, float refY) const;
+    // True if p is inside any solid box, whatever its height (used by the camera).
+    bool insideSolid(const Vec3& p, float margin) const;
     // Push a position out of solid box walls horizontally; returns true if collided.
     bool collideWalls(Vec3& pos, Vec3& vel) const;
     // Find grind edge near point; returns edge index or -1.

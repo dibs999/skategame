@@ -321,6 +321,8 @@ void Game::teleportMarker() {
     s.yaw = markerYaw;
     s.vel = {0, 0, 0};
     s.state = S_GROUND;
+    s.flip = F_NONE; s.flipPhase = 0; s.boardRoll = 0; s.boardSpin = 0;
+    s.grab = G_NONE; s.grindT = 0; s.bailT = 0; s.popTimer = 0;
     s.lineScore = 0; s.mult = 1;
     flash = 0.25f;
 }

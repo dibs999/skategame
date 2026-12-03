@@ -244,7 +244,8 @@ void World::buildCollision() {
     l.edge(-100, 0.14f, 53, -30, 0.14f, 53, false);
     l.edge(-24, 0.14f, 53, 29.4f, 0.14f, 53, false);
     l.edge(38.6f, 0.14f, 53, 112, 0.14f, 53, false);
-    l.edge(-54, 0.14f, 61, 40, 0.14f, 61, false);
+    l.edge(-100, 0.14f, 61, -60, 0.14f, 61, false);
+    l.edge(-54, 0.14f, 61, 112, 0.14f, 61, false);
     // cross street x 30..38
     l.solid(29.4f, 0, 20, 30, 0.14f, 52.4f);
     l.solid(38, 0, 20, 38.6f, 0.14f, 52.4f);
@@ -291,6 +292,13 @@ void World::buildCollision() {
         auto& p = l.prop(P_WALL, 111.5f, z0 + 7, 0.5f, 1.5f, 7.f);
         p.style = i;
         l.solid(111, 0, z0, 112, 3.f, z0 + 14);
+    }
+    // close the east edge south of the graffiti wall (z 44..76)
+    for (int i = 0; i < 2; i++) {
+        float z0 = 44 + i * 16.f;
+        auto& p = l.prop(P_WALL, 111.5f, z0 + 8, 0.5f, 1.5f, 8.f);
+        p.style = 7 + i;
+        l.solid(111, 0, z0, 112, 3.f, z0 + 16);
     }
 
     // ================= building rows =================

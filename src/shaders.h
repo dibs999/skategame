@@ -80,6 +80,9 @@ float shadowFactor(vec4 sc, float ndl){
     vec3 p = sc.xyz / sc.w * 0.5 + 0.5;
     if(p.z > 1.0 || p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 1.0;
     float bias = max(0.0006, 0.0018 * (1.0 - ndl));
+    // fade the shadow out over the outer 10% of the shadow box
+    vec2 e = min(p.xy, 1.0 - p.xy);
+    float fade = smoothstep(0.0, 0.1, min(e.x, e.y));
     float sum = 0.0;
     if(uShadowQuality < 1.5){
         for(int x=-1;x<=1;x++)
@@ -87,7 +90,7 @@ float shadowFactor(vec4 sc, float ndl){
             float d = texture(uShadowMap, p.xy + vec2(x,y)*uShadowTexel).r;
             sum += (p.z - bias) > d ? 0.0 : 1.0;
         }
-        return sum / 9.0;
+        return mix(1.0, sum / 9.0, fade);
     }
     float ang = hash12(gl_FragCoord.xy) * 6.2831853;
     float cs = cos(ang), sn = sin(ang);
@@ -97,7 +100,7 @@ float shadowFactor(vec4 sc, float ndl){
         float d = texture(uShadowMap, p.xy + o).r;
         sum += (p.z - bias) > d ? 0.0 : 1.0;
     }
-    return sum / 12.0;
+    return mix(1.0, sum / 12.0, fade);
 }
 
 void main(){

@@ -232,8 +232,17 @@ int main(int argc, char** argv) {
                 for (int i = 1; i <= steps; i++) {
                     Vec3 p = pivot + (desired - pivot) * (i / (float)steps);
                     float g = game.world.supportHeight(p.x, p.z, p.y + 2.f);
-                    if (p.y < g + 0.25f && g > game.s.pos.y + 0.3f) { desired = last; break; }
+                    bool blocked = game.world.insideSolid(p, 0.3f) ||
+                                   (p.y < g + 0.25f && g > game.s.pos.y + 0.3f);
+                    if (blocked) { desired = last; break; }
                     last = p;
+                }
+                // never end up inside the skater: keep at least 0.8 m from the pivot
+                Vec3 off = desired - pivot;
+                float ol = std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z);
+                if (ol < 0.8f) {
+                    Vec3 dir = ol > 1e-4f ? off * (1.f / ol) : Vec3(-f.x, 0.2f, -f.z);
+                    desired = pivot + dir * 0.8f;
                 }
             }
             // keep camera above ground
@@ -297,6 +306,7 @@ int main(int argc, char** argv) {
         game.collectDraws(draws);
 
         // ---------- shadow pass ----------
+        glEnable(GL_PROGRAM_POINT_SIZE);
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
         shadowFbo.bind();

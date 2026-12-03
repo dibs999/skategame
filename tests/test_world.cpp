@@ -158,6 +158,27 @@ int main() {
         assert(b.mn.z >= World::WZ0 - 1e-3f && b.mx.z <= World::WZ1 + 1e-3f);
         assert(b.mn.x < b.mx.x && b.mn.z < b.mx.z && b.mn.y < b.mx.y);
     }
+    // camera query: tall solids block, open air does not
+    {
+        const SolidBox& b = m.solids.front();
+        Vec3 c = (b.mn + b.mx) * 0.5f;
+        assert(m.insideSolid(c, 0.f));
+        assert(!m.insideSolid({0, 40.f, 0}, 0.3f));
+        for (auto& sb : m.solids)
+            if (sb.mx.y - sb.mn.y > 8.f) {                        // buildings are caught at any height
+                Vec3 q = (sb.mn + sb.mx) * 0.5f;
+                assert(m.insideSolid(q, 0.f));
+                break;
+            }
+    }
+    // east edge is closed for z 44..76: a skater riding east is stopped by a wall
+    for (float z : {46.f, 60.f, 74.f}) {
+        Vec3 p(100, 0, z), v(20, 0, 0);
+        for (int i = 0; i < 400; i++) { p = p + v * 0.01f; m.collideWalls(p, v); }
+        assert(p.x < World::WX1 - 0.2f);
+    }
+    // the south kerb is grindable along its whole length
+    assert(railAt(-80, 0.14f, 61, false) && railAt(80, 0.14f, 61, false));
     // building the layout twice gives the same data (no accumulation)
     size_t ns = m.solids.size(), ne = m.edges.size(), np = m.props.size();
     m.buildCollision();

@@ -61,6 +61,14 @@ Vec3 World::supportNormal(float x, float z, float refY) const {
     return Vec3(-dhdx, 1, -dhdz).normalized();
 }
 
+bool World::insideSolid(const Vec3& p, float margin) const {
+    for (auto& b : solids)
+        if (p.x > b.mn.x - margin && p.x < b.mx.x + margin &&
+            p.y > b.mn.y - margin && p.y < b.mx.y + margin &&
+            p.z > b.mn.z - margin && p.z < b.mx.z + margin) return true;
+    return false;
+}
+
 bool World::collideWalls(Vec3& pos, Vec3& vel) const {
     bool hit = false;
     const float r = 0.26f;
