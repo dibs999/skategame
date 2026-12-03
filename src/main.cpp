@@ -16,6 +16,7 @@
 #include "hud.h"
 #include "gfx_settings.h"
 #include "audio.h"
+#include "camera.h"
 
 // Audio output: the SDL callback mixes the synth. main() changes the synth only while
 // holding SDL_LockAudioDevice, so the callback never sees a half-updated state.
@@ -462,29 +463,9 @@ int main(int argc, char** argv) {
             if (game.s.state == S_AIR) desired.y += 0.12f;
             if (game.s.state == S_WALLRIDE) desired = desired + game.s.wallN * 0.8f + Vec3(0, 0.25f, 0); // step off the wall
             if (game.s.state == S_MANUAL || game.s.powerslide) desired.y -= 0.12f;               // lower filmer angle
-            // collision-free pull-in: march from the pivot to the desired spot, stop before geometry
-            {
-                Vec3 last = pivot;
-                const int steps = 10;
-                for (int i = 1; i <= steps; i++) {
-                    Vec3 p = pivot + (desired - pivot) * (i / (float)steps);
-                    float g = game.world.supportHeight(p.x, p.z, p.y + 2.f);
-                    bool blocked = game.world.insideSolid(p, 0.3f) ||
-                                   (p.y < g + 0.25f && g > game.s.pos.y + 0.3f);
-                    if (blocked) { desired = last; break; }
-                    last = p;
-                }
-                // never end up inside the skater: keep at least 0.8 m from the pivot
-                Vec3 off = desired - pivot;
-                float ol = std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z);
-                if (ol < 0.8f) {
-                    Vec3 dir = ol > 1e-4f ? off * (1.f / ol) : Vec3(-f.x, 0.2f, -f.z);
-                    desired = pivot + dir * 0.8f;
-                }
-            }
-            // keep camera above ground
-            float gy = game.world.supportHeight(desired.x, desired.z, desired.y + 2.f);
-            if (desired.y < gy + 0.35f) desired.y = gy + 0.35f;
+            // collision-safe placement (src/camera.cpp): pull in before geometry, keep the
+            // minimum distance, stay above ground, fall back to free spots around the pivot
+            desired = resolveCamera(game.world, pivot, desired, camPos, game.s.pos.y);
             desired.y -= camDip;
             camPos = dampv(camPos, desired, 7.5f, frameDt);
             // look ahead along the velocity so the camera anticipates the line

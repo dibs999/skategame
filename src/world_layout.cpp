@@ -7,7 +7,8 @@
 //   centre : downtown plaza (stairs, hubbas, gap, manual pad), bowl, pool, funbox
 //   west   : rooftop podium, parking lot
 //   south  : main street with kerb cuts, boardwalk with rails and sea wall
-//   east   : mega ramp, graffiti wall
+//   east   : mega ramp, graffiti wall, Floodway Ditch, Kicker Wall
+//   north centre: Backlot DIY (wooden quarter, kinked rail, bank to wall)
 #include "world.h"
 #include "world_fields.h"
 #include <cmath>
@@ -192,10 +193,25 @@ void World::buildCollision() {
     }
 
     // ================= skatepark band (north) =================
-    // pyramid: bank up, flat top with ledges, bank down into the quarter pipe
-    l.ledgeBox(-54, -54, -48, -46, 1.0f);
-    l.hf(-58, -54, -54, -46, 1, 0.0f, 1.0f);
-    l.hf(-48, -54, -44, -46, 1, 1.0f, 0.0f);
+    // pyramid: four banks (two along x, two along z) around a flat top with ledges,
+    // hip corners between them; the east bank runs out toward the quarter pipe
+    {
+        const float H = 1.0f, tx0 = -54, tx1 = -48, tz0 = -53, tz1 = -47;   // top
+        const float bx0 = -58, bx1 = -44, bz0 = -56.5f, bz1 = -43.5f;     // base
+        l.ledgeBox(tx0, tz0, tx1, tz1, H);
+        l.hf(bx0, tz0, tx0, tz1, 1, 0.0f, H);                             // west bank
+        l.hf(tx1, tz0, bx1, tz1, 1, H, 0.0f);                             // east bank
+        l.hf(tx0, bz0, tx1, tz0, 3, 0.0f, H);                             // north bank
+        l.hf(tx0, tz1, tx1, bz1, 3, H, 0.0f);                             // south bank
+        l.hf(bx0, bz0, tx0, tz0, 6, H, 3);                                // hips: NW
+        l.hf(tx1, bz0, bx1, tz0, 6, H, 2);                                //       NE
+        l.hf(bx0, tz1, tx0, bz1, 6, H, 1);                                //       SW
+        l.hf(tx1, tz1, bx1, bz1, 6, H, 0);                                //       SE
+        l.edge(bx0, 0, bz0, tx0, H, tz0, false);                          // hip lines
+        l.edge(bx1, 0, bz0, tx1, H, tz0, false);
+        l.edge(bx0, 0, bz1, tx0, H, tz1, false);
+        l.edge(bx1, 0, bz1, tx1, H, tz1, false);
+    }
     // quarter pipe with deck and coping
     l.hf(-43, -54, -40.8f, -46, 0, -43, 2.2f);
     l.solid(-40.8f, 0, -54, -39.5f, 2.2f, -46);
@@ -290,15 +306,59 @@ void World::buildCollision() {
     for (int i = 0; i < 7; i++) {
         float z0 = -54 + i * 14.f;
         auto& p = l.prop(P_WALL, 111.5f, z0 + 7, 0.5f, 1.5f, 7.f);
-        p.style = i;
+        p.style = i; p.face = 1;
         l.solid(111, 0, z0, 112, 3.f, z0 + 14);
     }
     // close the east edge south of the graffiti wall (z 44..76)
     for (int i = 0; i < 2; i++) {
         float z0 = 44 + i * 16.f;
         auto& p = l.prop(P_WALL, 111.5f, z0 + 8, 0.5f, 1.5f, 8.f);
-        p.style = 7 + i;
+        p.style = 7 + i; p.face = 1;
         l.solid(111, 0, z0, 112, 3.f, z0 + 16);
+    }
+
+    // ================= Floodway Ditch (east, sunken channel in terrainHeight) =================
+    {
+        const float zN = DITCH_Z - DITCH_RW, zS = DITCH_Z + DITCH_RW;
+        const float xa = DITCH_X0 + DITCH_END, xb = DITCH_X1 - DITCH_END;
+        l.edge(xa, 0.02f, zN, xb, 0.02f, zN, false);                                  // concrete lips
+        l.edge(xa, 0.02f, zS, xb, 0.02f, zS, false);
+        l.ledgeBox(74, zN - 1.8f, 92, zN - 1.0f, 0.45f);                              // lip ledge
+        l.trash(70, zN - 2.2f); l.trash(96, zS + 1.6f);
+        l.lamp(66, zS + 1.8f); l.lamp(100, zN - 1.6f);
+        l.fenceX(70, 98, zS + 2.6f, 1.6f);                                            // south fence
+        l.planter(60, zN - 2.f, true);
+    }
+
+    // ================= Backlot DIY (north centre, between bowl and plaza) =================
+    {
+        // rough wooden quarter facing south with a deck and metal coping
+        l.hf(-14, -38.8f, -6, -37.0f, 5, -37.0f, 1.8f);
+        l.solid(-14, 0, -40.2f, -6, 1.8f, -38.8f);
+        l.edge(-14, 1.8f, -38.8f, -6, 1.8f, -38.8f, true);
+        // kinked rail: flat, down, flat
+        l.edge(-10, 0.9f, -30, -10, 0.9f, -27, true);
+        l.edge(-10, 0.9f, -27, -10, 0.5f, -24.5f, true);
+        l.edge(-10, 0.5f, -24.5f, -10, 0.5f, -21.5f, true);
+        // small bank up to a painted wall (wallride or bonk)
+        l.hf(-2, -32, 1.5f, -24, 1, 0.0f, 0.9f);
+        l.solid(1.5f, 0, -32, 2.1f, 3.0f, -24);
+        l.prop(P_WALL, 1.8f, -28, 0.3f, 1.5f, 4.f).style = 3;
+        // poured hump block
+        l.ledgeBox(3, -20, 7, -17, 0.3f);
+        l.dumpster(4, -36, false);
+        l.trash(-16, -18);
+        l.fenceX(-16, -2, -42, 2.0f);
+    }
+
+    // ================= Kicker Wall (east): kicker aimed at a tall painted wall =================
+    {
+        l.hf(74, -14, 76.5f, -9, 1, 0.0f, 0.9f);                                       // wooden kicker
+        l.solid(75, 0, -7.6f, 93, 3.4f, -7.0f);                                        // wall
+        l.prop(P_WALL, 84, -7.3f, 9.f, 1.7f, 0.3f).style = 5;
+        l.bench(68, -4, true);
+        l.trash(64, -8);
+        l.lamp(94.5f, -5.5f);
     }
 
     // ================= building rows =================
@@ -321,4 +381,7 @@ void World::buildCollision() {
     l.spot("MAIN STREET", -60, 0, 57, 0);
     l.spot("PARKING LOT", -48, 0, 36, 0);
     l.spot("BOARDWALK", -70, 0, 68, 0);
+    l.spot("FLOODWAY DITCH", 58, 0, DITCH_Z, 0);
+    l.spot("BACKLOT DIY", -10, 0, -14, -PI / 2);
+    l.spot("KICKER WALL", 56, 0, -18.8f, 0.42f);
 }

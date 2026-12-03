@@ -1,0 +1,97 @@
+// Chase camera collision (see camera.h). No GL calls, unit tested.
+#include "camera.h"
+#include <cmath>
+
+bool cameraBlocked(const World& w, const Vec3& p, float riderY) {
+    float g = w.supportHeight(p.x, p.z, p.y + 2.f);
+    return w.insideSolid(p, 0.3f) || (p.y < g + 0.25f && g > riderY + 0.3f);
+}
+
+namespace {
+
+// keep the camera 0.35 m above whatever surface is under it
+Vec3 liftAboveGround(const World& w, Vec3 p) {
+    float gy = w.supportHeight(p.x, p.z, p.y + 2.f);
+    if (p.y < gy + 0.35f) p.y = gy + 0.35f;
+    return p;
+}
+
+// No solid between the pivot and c (the pivot itself may touch a wall, so the
+// samples use a small margin; the end point is checked with cameraBlocked).
+bool visibleFromPivot(const World& w, const Vec3& pivot, const Vec3& c) {
+    const int steps = 8;
+    for (int i = 1; i <= steps; i++) {
+        Vec3 p = pivot + (c - pivot) * (i / (float)steps);
+        if (w.insideSolid(p, 0.05f)) return false;
+    }
+    return true;
+}
+
+bool usable(const World& w, const Vec3& pivot, const Vec3& c, float riderY) {
+    return !cameraBlocked(w, c, riderY) && visibleFromPivot(w, pivot, c);
+}
+
+} // namespace
+
+Vec3 resolveCamera(const World& w, const Vec3& pivot, const Vec3& desired,
+                   const Vec3& prevCam, float riderY) {
+    // horizontal "behind the rider" direction
+    Vec3 back(desired.x - pivot.x, 0, desired.z - pivot.z);
+    if (back.len() < 1e-3f) back = Vec3(prevCam.x - pivot.x, 0, prevCam.z - pivot.z);
+    if (back.len() < 1e-3f) back = Vec3(-1, 0, 0);
+    back = back.normalized();
+    const Vec3 up(0, 1, 0), right(-back.z, 0, back.x);
+
+    // 1) march from the pivot to the desired spot and stop before geometry, then back
+    //    off toward the pivot until the 0.3 m clearance holds. The march itself uses a
+    //    small margin, so a rider leaning on a wall does not collapse the camera.
+    Vec3 cam = pivot;
+    {
+        const int steps = 10;
+        int last = 0;
+        for (int i = 1; i <= steps; i++) {
+            Vec3 p = pivot + (desired - pivot) * (i / (float)steps);
+            float g = w.supportHeight(p.x, p.z, p.y + 2.f);
+            if (w.insideSolid(p, 0.05f) || (p.y < g + 0.25f && g > riderY + 0.3f)) break;
+            last = i;
+        }
+        for (; last > 0; last--) {
+            Vec3 p = pivot + (desired - pivot) * (last / (float)steps);
+            if (!cameraBlocked(w, p, riderY)) { cam = p; break; }
+        }
+    }
+    // 2) never end up inside the rider: keep CAM_MIN_DIST from the pivot
+    Vec3 off = cam - pivot;
+    float ol = off.len();
+    if (ol < CAM_MIN_DIST) {
+        Vec3 dir = ol > 1e-4f ? off * (1.f / ol) : (back + Vec3(0, 0.2f, 0)).normalized();
+        cam = pivot + dir * CAM_MIN_DIST;
+    }
+    // 3) above the ground
+    cam = liftAboveGround(w, cam);
+    if (usable(w, pivot, cam, riderY)) return cam;
+
+    // 4) fallbacks: straight up, left / right of the pivot, then a ring around it
+    Vec3 cands[] = {
+        pivot + up * 1.0f,
+        pivot + right * 0.8f + up * 0.3f, pivot - right * 0.8f + up * 0.3f,
+        pivot + right * 1.2f + up * 0.3f, pivot - right * 1.2f + up * 0.3f,
+    };
+    for (const Vec3& c0 : cands) {
+        Vec3 c = liftAboveGround(w, c0);
+        if (usable(w, pivot, c, riderY)) return c;
+    }
+    const float PI = 3.14159265f;
+    float a0 = std::atan2(back.z, back.x);
+    for (float r : {1.0f, 1.6f})
+        for (int k = 0; k <= 6; k++)                    // 0, +-30, +-60 ... 180 degrees off "back"
+            for (int sgn : {1, -1}) {
+                if ((k == 0 || k == 6) && sgn < 0) continue;
+                float a = a0 + sgn * k * (PI / 6.f);
+                Vec3 c = liftAboveGround(w, pivot + Vec3(std::cos(a) * r, 0.35f, std::sin(a) * r));
+                if (usable(w, pivot, c, riderY)) return c;
+            }
+    // 5) nothing free: stay where the camera was, if that is still free
+    if (!cameraBlocked(w, prevCam, riderY)) return prevCam;
+    return pivot;
+}

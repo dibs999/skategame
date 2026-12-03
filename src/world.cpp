@@ -18,7 +18,7 @@ namespace {
 enum MatId {
     M_GROUND, M_CONCRETE, M_BRICK, M_PAINT, M_METAL, M_WOOD, M_BARK, M_LEAF,
     M_GLASS, M_GLASS_LIT, M_PLAIN, M_SIGN, M_GLOW, M_ASPHALT, M_GRAFFITI, M_GRASS,
-    M_COUNT
+    M_STICKER, M_COUNT
 };
 
 struct Ctx {
@@ -45,10 +45,14 @@ struct Ctx {
         case M_ASPHALT:  return {tex.asphalt, 1.f, {1,1,1}, 0.15f, 20.f, 1.f, 0.f, 0.f, 0.f};
         case M_GRAFFITI: return {tex.graffiti, 1.f, {1,1,1}, 0.12f, 16.f, 1.f, 0.f, 0.f, 0.4f};
         case M_GRASS:    return {tex.grass, 1.f, {1,1,1}, 0.05f, 8.f, 1.f, 0.f, 0.f, 0.f};
+        case M_STICKER:  return {tex.stickers, 1.f, {1,1,1}, 0.35f, 40.f, 1.f, 0.f, 0.f, 0.f};
         }
         return {};
     }
-    bool castsShadow(int m) const { return m != M_GROUND && m != M_ASPHALT && m != M_GRASS; }
+    // decals sit 1 cm off their surface, as casters they would only add shadow acne
+    bool castsShadow(int m) const {
+        return m != M_GROUND && m != M_ASPHALT && m != M_GRASS && m != M_STICKER;
+    }
 
     // Builder for material m in the map cell containing (x, z).
     MeshBuilder& get(int m, float x, float z) {
@@ -101,6 +105,40 @@ void groundQuad(MeshBuilder& m, float x0, float z0, float x1, float z1, float y,
     m.tri(a, c, b); m.tri(a, d, c);
 }
 
+// Ground hole of the Floodway Ditch (whole 2 m ground cells), filled by zoneDitch.
+constexpr float kDitchX0 = World::DITCH_X0, kDitchX1 = World::DITCH_X1;
+constexpr float kDitchZ0 = World::DITCH_Z - 6.f, kDitchZ1 = World::DITCH_Z + 6.f;
+
+// Pyramid hip corner: planar triangles O-P-I and O-Q-I where O is the outer corner
+// (height 0), I the inner corner (height H) and P, Q the other two corners (height 0).
+// Matches HeightField type 6, code bit 0 = top at x1, bit 1 = top at z1.
+void hipCorner(MeshBuilder& m, float x0, float z0, float x1, float z1, float H, int code) {
+    float ix = (code & 1) ? x1 : x0, iz = (code & 2) ? z1 : z0;
+    float ox = (code & 1) ? x0 : x1, oz = (code & 2) ? z0 : z1;
+    Vec3 O(ox, 0, oz), I(ix, H, iz), P(ix, 0, oz), Q(ox, 0, iz);
+    for (const Vec3& S : {P, Q}) {
+        Vec3 n = (S - O).cross(I - O).normalized();
+        if (n.y < 0) n = -n;
+        m.tri(m.vert(O, n, O.x * 0.5f, O.z * 0.5f), m.vert(S, n, S.x * 0.5f, S.z * 0.5f),
+              m.vert(I, n, I.x * 0.5f, I.z * 0.5f));
+    }
+}
+
+// Sticker decal on a vertical surface: quad of half size hw x hh centred at c, facing n
+// (horizontal), lifted 1 cm off the surface. cell picks one of the 4x4 atlas stickers.
+void sticker(MeshBuilder& m, Vec3 c, const Vec3& n, float hw, float hh, int cell) {
+    Vec3 t = Vec3(0, 1, 0).cross(n).normalized();
+    c = c + n * 0.01f;
+    cell &= 15;
+    const float in = 0.012f;                       // inset against mip bleeding
+    float u0 = (cell % 4) * 0.25f + in, v0 = (cell / 4) * 0.25f + in;
+    float u1 = u0 + 0.25f - 2 * in, v1 = v0 + 0.25f - 2 * in;
+    Vec3 up(0, hh, 0), sd = t * hw;
+    unsigned a = m.vert(c - sd - up, n, u0, v0), b = m.vert(c + sd - up, n, u1, v0);
+    unsigned d = m.vert(c + sd + up, n, u1, v1), e = m.vert(c - sd + up, n, u0, v1);
+    m.tri(a, b, d); m.tri(a, d, e);
+}
+
 // ---- zones ----
 
 void zoneGround(Ctx& cx) {
@@ -111,6 +149,7 @@ void zoneGround(Ctx& cx) {
             float mx = x + st / 2, mz = z + st / 2;
             if (std::hypot(mx - World::BOWL_X, mz - World::BOWL_Z) < holeB) continue;
             if (std::hypot(mx - World::POOL_X, mz - World::POOL_Z) < holeP) continue;
+            if (x >= kDitchX0 && x + st <= kDitchX1 && z >= kDitchZ0 && z + st <= kDitchZ1) continue;
             auto& m = cx.get(M_GROUND, mx, mz);
             m.setColor({1, 1, 1});
             groundQuad(m, x, z, x + st, z + st, 0.f, 0.22f);
@@ -213,10 +252,16 @@ void zonePark(Ctx& cx) {
     addBowl(cx, World::POOL_X, World::POOL_Z, World::POOL_R, World::POOL_D);
     auto& m = cx.get(M_CONCRETE, -30, -50);
     m.setColor({1, 1, 1});
-    // pyramid
-    m.bank({-58, 0, -50}, {1, 0, 0}, 8, 4, 1.0f);
-    m.box({-51, 0.5f, -50}, {3, 0.5f, 4});
-    m.bank({-44, 0, -50}, {-1, 0, 0}, 8, 4, 1.0f);
+    // pyramid: four banks, flat top, hip corners (matches world_layout.cpp)
+    m.bank({-58, 0, -50}, {1, 0, 0}, 6, 4, 1.0f);
+    m.bank({-44, 0, -50}, {-1, 0, 0}, 6, 4, 1.0f);
+    m.bank({-51, 0, -56.5f}, {0, 0, 1}, 6, 3.5f, 1.0f);
+    m.bank({-51, 0, -43.5f}, {0, 0, -1}, 6, 3.5f, 1.0f);
+    m.box({-51, 0.5f, -50}, {3, 0.5f, 3});
+    hipCorner(m, -58, -56.5f, -54, -53, 1.0f, 3);
+    hipCorner(m, -48, -56.5f, -44, -53, 1.0f, 2);
+    hipCorner(m, -58, -47, -54, -43.5f, 1.0f, 1);
+    hipCorner(m, -48, -47, -44, -43.5f, 1.0f, 0);
     // quarter pipe + deck
     m.quarterPipe({-43, 0, -50}, {1, 0, 0}, 8, 2.2f, 14, true);
     m.box({-40.15f, 1.1f, -50}, {0.65f, 1.1f, 4});
@@ -374,6 +419,9 @@ void zoneWaterfront(Ctx& cx) {
     auto& r2 = cx.get(M_METAL, 25, 68);
     r2.setColor({1, 1, 1});
     railMesh(r2, {20, 0.55f, 68}, {30, 0.55f, 68}, 0);
+    auto& r3 = cx.get(M_METAL, -43, 28);                // parking lot rail
+    r3.setColor({1, 1, 1});
+    railMesh(r3, {-46, 0.55f, 28}, {-40, 0.55f, 28}, 0);
     auto& c = cx.get(M_CONCRETE, 0, 68);
     c.setColor({1, 1, 1});
     c.box({46, 0.25f, 69}, {6, 0.25f, 3});          // stage
@@ -427,7 +475,141 @@ void drawProp(Ctx& cx, const Prop& p) {
     case P_FENCE:   addFence(cx.get(M_METAL, x, z), x, z, p.size.x, p.size.z, p.size.y * 2.f); break;
     case P_PLANTER: addPlanter(cx.get(M_CONCRETE, x, z), cx.get(M_LEAF, x, z), cx.get(M_PLAIN, x, z),
                                x, z, p.size.x, p.size.z, seed); break;
-    case P_WALL:    addGraffitiWall(cx.get(M_GRAFFITI, x, z), x, z, p.size.x, p.size.y, p.size.z, p.style); break;
+    case P_WALL:    addGraffitiWall(cx.get(M_GRAFFITI, x, z), x, z, p.size.x, p.size.y, p.size.z, p.style,
+                                    p.face != 1); break;
+    }
+}
+
+// Floodway Ditch, Backlot DIY and Kicker Wall
+void zoneNewSpots(Ctx& cx, const World& w) {
+    {   // ditch: height-sampled grid over the ground hole, darker toward the bottom
+        auto& m = cx.get(M_CONCRETE, 84, World::DITCH_Z);
+        m.setColor({0.92f, 0.92f, 0.9f});
+        const float st = 0.5f, e = 0.05f;
+        int nx = (int)std::lround((kDitchX1 - kDitchX0) / st), nz = (int)std::lround((kDitchZ1 - kDitchZ0) / st);
+        unsigned base = (unsigned)m.v.size();
+        for (int j = 0; j <= nz; j++)
+            for (int i = 0; i <= nx; i++) {
+                float x = kDitchX0 + i * st, z = kDitchZ0 + j * st;
+                float h = w.terrainHeight(x, z);
+                float dx = (w.terrainHeight(x + e, z) - w.terrainHeight(x - e, z)) / (2 * e);
+                float dz = (w.terrainHeight(x, z + e) - w.terrainHeight(x, z - e)) / (2 * e);
+                unsigned vi = m.vert({x, h, z}, Vec3(-dx, 1, -dz).normalized(), x * 0.4f, z * 0.4f);
+                m.darken(vi, 1.f - 0.25f * clampf(-h / World::DITCH_D, 0.f, 1.f));
+            }
+        for (int j = 0; j < nz; j++)
+            for (int i = 0; i < nx; i++) {
+                unsigned a = base + j * (nx + 1) + i, b = a + 1, c = a + nx + 2, d = a + nx + 1;
+                m.tri(a, c, b); m.tri(a, d, c);
+            }
+        m.setColor({1, 1, 1});
+        m.box({83, 0.225f, World::DITCH_Z - World::DITCH_RW - 1.4f}, {9, 0.225f, 0.4f});   // lip ledge
+    }
+    {   // Backlot DIY
+        auto& wd = cx.get(M_WOOD, -10, -38);
+        wd.setColor({0.85f, 0.78f, 0.7f});                          // weathered plywood
+        wd.quarterPipe({-10, 0, -37}, {0, 0, -1}, 8, 1.8f, 12, true);
+        wd.box({-10, 0.9f, -39.5f}, {4, 0.9f, 0.7f});
+        auto& mt = cx.get(M_METAL, -10, -30);
+        mt.setColor({1, 1, 1});
+        mt.cylinder({-14, 1.8f, -38.8f}, {-6, 1.8f, -38.8f}, 0.05f, 8);            // coping
+        const Vec3 kink[4] = {{-10, 0.9f, -30}, {-10, 0.9f, -27}, {-10, 0.5f, -24.5f}, {-10, 0.5f, -21.5f}};
+        for (int i = 0; i < 3; i++) mt.cylinder(kink[i], kink[i + 1], 0.04f, 12);
+        for (const Vec3& p : kink) mt.cylinder({p.x, 0, p.z}, {p.x, p.y - 0.04f, p.z}, 0.03f, 8);
+        auto& cc = cx.get(M_CONCRETE, -2, -28);
+        cc.setColor({0.8f, 0.79f, 0.76f});                          // rough poured concrete
+        cc.bank({-2, 0, -28}, {1, 0, 0}, 8, 3.5f, 0.9f);
+        cc.box({5, 0.15f, -18.5f}, {2, 0.15f, 1.5f});
+    }
+    {   // Kicker Wall: wooden kicker, the wall itself is a P_WALL prop
+        auto& wd = cx.get(M_WOOD, 75, -11.5f);
+        wd.setColor({1, 1, 1});
+        wd.bank({74, 0, -11.5f}, {1, 0, 0}, 5, 2.5f, 0.9f);
+        auto& mt = cx.get(M_METAL, 75, -11.5f);
+        mt.setColor({1, 1, 1});
+        mt.cylinder({76.5f, 0.9f, -14}, {76.5f, 0.9f, -9}, 0.03f, 6);              // steel lip
+    }
+}
+
+// Sticker decals on lamp posts, billboard poles, bins, dumpsters, walls, ledge sides
+// and flat rail posts. Cells come from the prop seed / edge index, so they are stable.
+void zoneStickers(Ctx& cx, const World& w) {
+    static const Vec3 dirs[4] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+    for (auto& p : w.props) {
+        unsigned sd = p.seed * 2654435761u + 7u;
+        int cell = (int)(randf(sd) * 16.f);
+        const Vec3& n = dirs[(int)(randf(sd) * 4.f) & 3];
+        float x = p.pos.x, z = p.pos.z;
+        auto& m = cx.get(M_STICKER, x, z);
+        m.setColor({1, 1, 1});
+        switch (p.type) {
+        case P_LAMP:
+            sticker(m, Vec3(x, 1.25f + randf(sd) * 0.3f, z) + n * 0.07f, n, 0.07f, 0.09f, cell);
+            break;
+        case P_BILLBOARD:
+            sticker(m, Vec3(x, 1.3f, z) + n * 0.16f, n, 0.12f, 0.14f, cell);
+            sticker(m, Vec3(x, 1.7f, z) - n * 0.16f, -n, 0.12f, 0.12f, cell + 5);
+            break;
+        case P_TRASH:
+            sticker(m, Vec3(x, 0.55f, z) + n * 0.28f, n, 0.1f, 0.1f, cell);
+            break;
+        case P_DUMPSTER: {
+            bool alongX = p.size.x > p.size.z;
+            Vec3 fn = alongX ? Vec3(0, 0, randf(sd) < 0.5f ? 1.f : -1.f) : Vec3(randf(sd) < 0.5f ? 1.f : -1.f, 0, 0);
+            Vec3 t = alongX ? Vec3(1, 0, 0) : Vec3(0, 0, 1);
+            float depth = alongX ? p.size.z : p.size.x;
+            for (int k = 0; k < 2; k++) {
+                Vec3 c = Vec3(x, 0.8f + 0.25f * k, z) + fn * depth + t * ((randf(sd) - 0.5f) * 1.6f);
+                sticker(m, c, fn, 0.16f, 0.16f, cell + k * 3);
+            }
+            break;
+        }
+        case P_WALL: {
+            bool alongX = p.size.x >= p.size.z;
+            float len = alongX ? p.size.x : p.size.z;
+            Vec3 t = alongX ? Vec3(1, 0, 0) : Vec3(0, 0, 1);
+            Vec3 fn = alongX ? Vec3(0, 0, -1) : Vec3(-1, 0, 0);
+            float depth = alongX ? p.size.z : p.size.x;
+            for (int k = 0; k < 3; k++) {
+                Vec3 c = Vec3(x, 0.5f + randf(sd) * 1.4f, z) + fn * depth + t * ((randf(sd) - 0.5f) * len * 1.6f);
+                sticker(m, c, fn, 0.18f, 0.18f, cell + k * 5);
+                if (p.face != 1 && k == 0) sticker(m, Vec3(c.x, c.y, c.z) - fn * (2 * depth), -fn, 0.18f, 0.18f, cell + 7);
+            }
+            break;
+        }
+        default: break;
+        }
+    }
+    // ledge sides and flat rail posts, from the grind edges
+    for (size_t i = 0; i < w.edges.size(); i++) {
+        const GrindEdge& e = w.edges[i];
+        Vec3 ab = e.b - e.a;
+        float len = std::hypot(ab.x, ab.z);
+        if (std::fabs(ab.y) > 0.02f || len < 1.f || len > 15.f) continue;
+        float y = e.a.y;
+        Vec3 mid = (e.a + e.b) * 0.5f;
+        Vec3 perp = Vec3(-ab.z, 0, ab.x) * (1.f / len);
+        unsigned sd = (unsigned)i * 2246822519u + 3u;
+        int cell = (int)(randf(sd) * 16.f);
+        auto& m = cx.get(M_STICKER, mid.x, mid.z);
+        m.setColor({1, 1, 1});
+        if (!e.rail) {
+            if (y < 0.3f || y > 1.3f || (i % 2)) continue;
+            // the ledge box lies on one side of the edge, the sticker goes on the open side
+            Vec3 probe(mid.x, y * 0.5f, mid.z);
+            Vec3 out;
+            if (w.insideSolid(probe - perp * 0.1f, 0.f) && !w.insideSolid(probe + perp * 0.1f, 0.f)) out = perp;
+            else if (w.insideSolid(probe + perp * 0.1f, 0.f) && !w.insideSolid(probe - perp * 0.1f, 0.f)) out = -perp;
+            else continue;
+            float hh = std::min(0.14f, y * 0.3f);
+            sticker(m, Vec3(mid.x, y * 0.5f, mid.z) + ab * ((randf(sd) - 0.5f) * 0.6f), out, hh, hh, cell);
+        } else {
+            // every rail mesh has a post at its start point
+            if (y > 1.2f) continue;
+            float g = w.supportHeight(e.a.x, e.a.z, y - 0.2f);
+            if (y - g < 0.35f) continue;
+            sticker(m, Vec3(e.a.x, g + (y - g) * 0.5f, e.a.z) + perp * 0.03f, perp, 0.03f, 0.07f, cell);
+        }
     }
 }
 
@@ -477,7 +659,9 @@ void World::build(const TexSet& tex) {
     zoneMega(cx);
     zoneStreets(cx);
     zoneWaterfront(cx);
+    zoneNewSpots(cx, *this);
     for (auto& p : props) drawProp(cx, p);
+    zoneStickers(cx, *this);
     zoneSpots(cx, *this);
     zoneBackdrop(cx);
     cx.flush();

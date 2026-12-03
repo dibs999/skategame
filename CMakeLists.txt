@@ -17,8 +17,8 @@ else()
     set(SKATE_WARN -Wall -Wextra)
 endif()
 
-# World collision logic has no GL calls; shared by game and tests.
-add_library(skate_world STATIC src/world_query.cpp src/world_layout.cpp)
+# World collision logic and the camera placement have no GL calls; shared by game and tests.
+add_library(skate_world STATIC src/world_query.cpp src/world_layout.cpp src/camera.cpp)
 target_include_directories(skate_world PUBLIC src)
 
 # Skater simulation, Stick-Flick recognizer and Spot Challenges, also GL-free (only GL

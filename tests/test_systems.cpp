@@ -29,7 +29,7 @@ static bool hasEvent(const Game& g, GameEventType t) {
 static void testChallengeTable() {
     World w;
     w.buildCollision();
-    assert(w.spots.size() == 14);
+    assert(w.spots.size() == 17);
     ChallengeSet cs;
     cs.build(w.spots);
     std::set<std::string> names;
@@ -378,6 +378,9 @@ static void testSynth() {
     assert(surfaceAt(-60, 57) == SURF_ASPHALT);    // main street
     assert(surfaceAt(-48, 36) == SURF_ASPHALT);    // parking lot
     assert(surfaceAt(20, -22) == SURF_CONCRETE);   // plaza
+    assert(surfaceAt(-10, -38) == SURF_WOOD);      // Backlot DIY wooden quarter
+    assert(surfaceAt(75, -11) == SURF_WOOD);       // Kicker Wall kicker
+    assert(surfaceAt(84, 14) == SURF_CONCRETE);    // Floodway Ditch
 }
 
 int main() {

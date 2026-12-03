@@ -52,6 +52,12 @@ const ChallengeDef kDefs[] = {
     {"BOARDWALK",    "PIER PRESSURE",        CH_SCORE_IN_TIME,   "",         3000, 60},
     {"BOARDWALK",    "SALT RAIL",            CH_GRIND_DISTANCE,  "",         8,    90},
     {"BOARDWALK",    "SEAWALL SPLASH",       CH_SLAM_SCORE,      "",         700,  60},
+    {"FLOODWAY DITCH", "STORM DRAIN STROLL", CH_SCORE_IN_TIME,   "",         3000, 60},
+    {"FLOODWAY DITCH", "CHANNEL SURFER",     CH_GRIND_DISTANCE,  "",         6,    90},
+    {"BACKLOT DIY",  "BUILT NOT BOUGHT",     CH_COMBO_LENGTH,    "",         3,    90},
+    {"BACKLOT DIY",  "KINK CRUSADE",         CH_GRIND_DISTANCE,  "",         5,    90},
+    {"KICKER WALL",  "PAINT SCRAPER",        CH_TRICK_AT_SPOT,   "WALLRIDE", 1,    90},
+    {"KICKER WALL",  "KICK THE BRICKS",      CH_SCORE_IN_TIME,   "",         2500, 45},
 };
 
 const char* typeWord(ChallengeType t) {

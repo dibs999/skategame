@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 #include "flick.h"
 #include "game.h"
@@ -698,10 +699,38 @@ static void testTricks() {
     }
 }
 
+// The Kicker Wall spot on the real map: push from the spot, ollie off the kicker lip
+// and the skater meets the painted wall shallow enough for a wallride (FEAT-003 rules).
+static void testKickerWall() {
+    for (float popX : {75.5f, 76.0f, 76.3f}) {
+        Game g;
+        g.resetSim(true);
+        int idx = -1;
+        for (size_t i = 0; i < g.world.spots.size(); i++)
+            if (std::strcmp(g.world.spots[i].name, "KICKER WALL") == 0) idx = (int)i;
+        assert(idx >= 0);
+        g.gotoSpot(idx);
+        Input ride;
+        ride.push = true;
+        bool popped = false, walled = false;
+        for (int i = 0; i < 900 && !walled; i++) {
+            Input in = ride;
+            if (!popped && g.s.state == S_GROUND && g.s.pos.x > popX) { in.jump = true; popped = true; }
+            g.update(in, DT);
+            assert(g.s.state != S_BAIL);
+            walled = g.s.state == S_WALLRIDE;
+        }
+        assert(popped && walled);
+        assert(g.s.pos.x > 75.f && g.s.pos.x < 93.f);              // on the painted wall
+        assert(std::fabs(g.s.wallN.z + 1.f) < 1e-4f);
+    }
+}
+
 int main() {
     testGestures();
     testGame();
     testTricks();
+    testKickerWall();
     std::printf("all game tests passed\n");
     return 0;
 }

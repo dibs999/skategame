@@ -32,6 +32,7 @@ struct Prop {
     Vec3 pos;       // ground center
     Vec3 size;      // half extents (meaning depends on type)
     int face = 2;   // building facade direction: 0 +x, 1 -x, 2 +z, 3 -z
+                    // P_WALL: 1 = boundary wall painted on its -x face only, else freestanding
     int style = 0;  // building material / car colour / billboard art
     unsigned seed = 1;
 };
@@ -58,6 +59,11 @@ struct World {
     // Playable area (the skater is clamped inside, buildings and walls close it visually)
     static constexpr float WX0 = -100, WX1 = 112, WZ0 = -70, WZ1 = 76;
     static constexpr float MEGA_Z0 = 30, MEGA_Z1 = 50;
+    // Floodway Ditch: sunken concrete channel along x (analytic, in terrainHeight).
+    // Flat bottom within DITCH_BW of the centre line, smooth banks up to the lip at
+    // DITCH_RW, graded roll-ins over DITCH_END at both ends.
+    static constexpr float DITCH_X0 = 64, DITCH_X1 = 104, DITCH_Z = 14;
+    static constexpr float DITCH_BW = 2.0f, DITCH_RW = 5.0f, DITCH_D = 2.0f, DITCH_END = 7.0f;
     static constexpr float STEP = 0.35f;  // max step-up while riding
 
     float terrainHeight(float x, float z) const;

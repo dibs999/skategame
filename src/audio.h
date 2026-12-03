@@ -8,10 +8,13 @@
 
 enum Surface { SURF_CONCRETE, SURF_WOOD, SURF_ASPHALT };
 
-// Surface under (x, z) on the Halvern Bay map: boardwalk planks are wood, streets and
-// the parking lot are asphalt, everything else concrete (see world_layout.cpp).
+// Surface under (x, z) on the Halvern Bay map: boardwalk planks, the DIY quarter and the
+// Kicker Wall kicker are wood, streets and the parking lot are asphalt, everything else
+// concrete (see world_layout.cpp).
 inline int surfaceAt(float x, float z) {
     if (z > 61.6f && z < 75.f) return SURF_WOOD;
+    if (x >= -14.f && x <= -6.f && z >= -40.2f && z <= -37.f) return SURF_WOOD;  // DIY quarter + deck
+    if (x >= 74.f && x <= 76.5f && z >= -14.f && z <= -9.f) return SURF_WOOD;    // Kicker Wall kicker
     if (z >= 52.4f && z <= 61.6f) return SURF_ASPHALT;                       // main street
     if (x >= 29.4f && x <= 38.6f && z >= 20.f && z < 52.4f) return SURF_ASPHALT; // cross street
     if (x >= -58.5f && x <= -28.f && z >= 22.f && z < 48.f) return SURF_ASPHALT; // parking lot

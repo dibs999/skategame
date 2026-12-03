@@ -182,8 +182,8 @@ struct MeshBuilder {
         Vec3 side = Vec3(0,1,0).cross(dir).normalized();
         Vec3 a = org - side*width*0.5f, b = org + side*width*0.5f;
         Vec3 c = b + dir*run + Vec3(0,rise,0), d = a + dir*run + Vec3(0,rise,0);
-        Vec3 n = Vec3(0,rise,0).cross(dir).cross(dir).normalized(); // compute slope normal
-        n = dir.cross(side).normalized() * -1.f;
+        // slope normal (tilted against dir), works for banks along x and z
+        Vec3 n = (dir * run + Vec3(0, rise, 0)).cross(side).normalized();
         if (n.y < 0) n = -n;
         quad(a, b, c, d, n, width, run);
         // side triangles + back
@@ -517,10 +517,25 @@ inline void addPlanter(MeshBuilder& conc, MeshBuilder& leaf, MeshBuilder& flower
     }
 }
 
-// Freestanding graffiti wall; the painted face looks toward -x.
-inline void addGraffitiWall(MeshBuilder& m, float x, float z, float hx, float hy, float hz, int style) {
+// Graffiti wall. Boundary walls (freestanding = false) only show the painted -x face;
+// freestanding walls are painted on both long faces and closed at the ends.
+inline void addGraffitiWall(MeshBuilder& m, float x, float z, float hx, float hy, float hz, int style,
+                            bool freestanding = false) {
     m.setColor({1, 1, 1});
     float h = hy * 2.f;
-    m.wall({x - hx, 0, z - hz}, {x - hx, 0, z + hz}, 0, h, {-1, 0, 0}, 0.2f, style * 0.37f);
+    float uo = style * 0.37f;
+    if (!freestanding) {
+        m.wall({x - hx, 0, z - hz}, {x - hx, 0, z + hz}, 0, h, {-1, 0, 0}, 0.2f, uo);
+    } else if (hx >= hz) {          // runs along x
+        m.wall({x + hx, 0, z - hz}, {x - hx, 0, z - hz}, 0, h, {0, 0, -1}, 0.2f, uo);
+        m.wall({x - hx, 0, z + hz}, {x + hx, 0, z + hz}, 0, h, {0, 0, 1}, 0.2f, uo + 0.5f);
+        m.wall({x - hx, 0, z - hz}, {x - hx, 0, z + hz}, 0, h, {-1, 0, 0}, 0.2f, 0.f);
+        m.wall({x + hx, 0, z + hz}, {x + hx, 0, z - hz}, 0, h, {1, 0, 0}, 0.2f, 0.f);
+    } else {                        // runs along z
+        m.wall({x - hx, 0, z - hz}, {x - hx, 0, z + hz}, 0, h, {-1, 0, 0}, 0.2f, uo);
+        m.wall({x + hx, 0, z + hz}, {x + hx, 0, z - hz}, 0, h, {1, 0, 0}, 0.2f, uo + 0.5f);
+        m.wall({x + hx, 0, z - hz}, {x - hx, 0, z - hz}, 0, h, {0, 0, -1}, 0.2f, 0.f);
+        m.wall({x - hx, 0, z + hz}, {x + hx, 0, z + hz}, 0, h, {0, 0, 1}, 0.2f, 0.f);
+    }
     m.box({x, h - 0.04f, z}, {hx, 0.04f, hz});
 }

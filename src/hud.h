@@ -93,6 +93,11 @@ struct HUD {
         seg(38, 20, 38, 53, dim, 0.45f);
         seg(Wd::WX0, 75, Wd::WX1, 75, dim, 0.3f);
         seg(Wd::WX0, -58, Wd::WX1, -58, dim, 0.3f);
+        // Floodway Ditch lips, Kicker Wall and the DIY wall
+        seg(Wd::DITCH_X0, Wd::DITCH_Z - Wd::DITCH_RW, Wd::DITCH_X1, Wd::DITCH_Z - Wd::DITCH_RW, dim, 0.4f);
+        seg(Wd::DITCH_X0, Wd::DITCH_Z + Wd::DITCH_RW, Wd::DITCH_X1, Wd::DITCH_Z + Wd::DITCH_RW, dim, 0.4f);
+        seg(75, -7.3f, 93, -7.3f, dim, 0.5f);
+        seg(1.8f, -32, 1.8f, -24, dim, 0.5f);
         // spots
         int nearest = -1;
         float nd = 1e9f;

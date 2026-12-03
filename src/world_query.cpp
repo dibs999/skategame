@@ -14,10 +14,26 @@ static float bowlDepth(float d, float R, float D) {
     return -D * (t * t * (3 - 2 * t));
 }
 
+static float smooth01(float t) {
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    return t * t * (3 - 2 * t);
+}
+
+// Depth of the Floodway Ditch: smoothstep banks across, graded roll-ins at both ends.
+static float ditchDepth(float x, float z) {
+    using W = World;
+    if (x <= W::DITCH_X0 || x >= W::DITCH_X1) return 0.f;
+    float dz = std::fabs(z - W::DITCH_Z);
+    if (dz >= W::DITCH_RW) return 0.f;
+    float across = dz <= W::DITCH_BW ? 1.f : smooth01((W::DITCH_RW - dz) / (W::DITCH_RW - W::DITCH_BW));
+    float along = smooth01(std::min(x - W::DITCH_X0, W::DITCH_X1 - x) / W::DITCH_END);
+    return -W::DITCH_D * across * along;
+}
+
 float World::terrainHeight(float x, float z) const {
     float h1 = bowlDepth(std::hypot(x - BOWL_X, z - BOWL_Z), BOWL_R, BOWL_D);
     float h2 = bowlDepth(std::hypot(x - POOL_X, z - POOL_Z), POOL_R, POOL_D);
-    return std::min(h1, h2);
+    return std::min(std::min(h1, h2), ditchDepth(x, z));
 }
 
 float World::supportHeight(float x, float z, float refY) const {
