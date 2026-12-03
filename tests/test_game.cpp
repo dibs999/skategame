@@ -212,6 +212,27 @@ static void testGestures() {
         f.hold(0, 0, 0.3f);
         expectOne(f, GS_KICKFLIP, "single fire");
     }
+    // a free stroke held in a sector is a pose, not a flick: no dwell fire, and after
+    // MAX_STROKE the release fires nothing either (grind poses, review round 2)
+    for (float deg : {45.f, -45.f, 135.f, -135.f, -90.f}) {
+        Feed f;
+        f.move(0, 0, 0.8f * rimX(deg), 0.8f * rimY(deg), 0.03f);
+        f.hold(0.8f * rimX(deg), 0.8f * rimY(deg), 0.6f);
+        assert(f.got.empty());
+        f.move(0.8f * rimX(deg), 0.8f * rimY(deg), 0, 0, 0.03f);
+        f.hold(0, 0, 0.2f);
+        assert(f.got.empty());
+        assert(!f.d.charging());
+    }
+    // a slower late flick (0.2 s out, then released) still fires
+    {
+        Feed f;
+        f.move(0, 0, -1, 0, 0.03f);
+        f.hold(-1, 0, 0.2f);
+        f.move(-1, 0, 0, 0, 0.03f);
+        f.hold(0, 0, 0.2f);
+        expectOne(f, GS_KICKFLIP, "slow late kickflip");
+    }
 }
 
 // feeds a stick path into Game::update, one substep per sample
@@ -900,10 +921,149 @@ static void testTransitions() {
     }
 }
 
+// Review round 2: the right stick drives grind selection, manual scoring and slow motion
+// through Game::update (the earlier tests called tryGrind / endManual directly).
+static void testStickInterplay() {
+    // a 12 m rail at 0.6 m on empty ground, skater falling onto it moving +x
+    auto railSetup = [](Game& g) {
+        emptyWorld(g);
+        g.world.edges.push_back({{0, 0.6f, 0}, {12, 0.6f, 0}, true});
+        g.s = Skater();
+        g.s.state = S_AIR;
+        g.s.pos = {1, 1.4f, 0};
+        g.s.vel = {6, 0, 0};
+        g.s.yaw = 0;
+        g.s.fallStart = 1.4f;
+    };
+    struct Pose { float x, y; GrindType t; };
+    const Pose poses[] = {{0.7f, 0.7f, GT_CROOKED}, {-0.7f, -0.7f, GT_SMITH}, {0.7f, -0.7f, GT_FEEBLE}};
+    for (const Pose& p : poses) {
+        // pose held from the start of the air: no free flip, the grind is held
+        {
+            Game g;
+            railSetup(g);
+            Driver d(g);
+            for (int i = 0; i < 240 && g.s.state == S_AIR; i++) {
+                d.step(p.x, p.y);
+                assert(g.s.flip == F_NONE && g.s.lineScore == 0);
+            }
+            assert(g.s.state == S_GRIND && g.s.grindType == p.t);
+            for (int i = 0; i < 72; i++) { d.step(p.x, p.y); assert(g.s.state == S_GRIND); }
+        }
+        // pose taken a few frames before contact: same grind, no forced flip-out
+        {
+            Game g;
+            railSetup(g);
+            Driver d(g);
+            for (int i = 0; i < 240 && g.s.state == S_AIR && g.s.pos.y > 0.9f; i++) d.step(0, 0);
+            assert(g.s.state == S_AIR);
+            for (int i = 0; i < 240 && g.s.state == S_AIR; i++) d.step(p.x, p.y);
+            assert(g.s.state == S_GRIND && g.s.grindType == p.t);
+            for (int i = 0; i < 72; i++) { d.step(p.x, p.y); assert(g.s.state == S_GRIND); }
+            assert(g.s.flip == F_NONE);
+        }
+    }
+    // a quick free flick in the grind does not pop out; pull back + flick left does,
+    // with a kickflip, and the grind is scored
+    {
+        Game g;
+        railSetup(g);
+        Driver d(g);
+        for (int i = 0; i < 240 && g.s.state == S_AIR; i++) d.step(0, 0);
+        assert(g.s.state == S_GRIND && g.s.grindType == GT_5050);
+        d.move(0, 0, -1, 0, 0.03f);
+        d.move(-1, 0, 0, 0, 0.03f);
+        d.hold(0, 0, 0.1f);
+        assert(g.s.state == S_GRIND);
+        d.move(0, 0, 0, -1, 0.04f);
+        d.hold(0, -1, 0.15f);
+        assert(g.s.state == S_GRIND);
+        d.move(0, -1, -1, 0, 0.05f);
+        d.move(-1, 0, 0, 0, 0.03f);
+        assert(g.s.state == S_AIR && g.s.flip == F_KICK);
+        assert(logged(g, "50-50"));
+    }
+    // a late flick right before the rail: the board is not caught in time, bail
+    {
+        Game g;
+        railSetup(g);
+        Driver d(g);
+        for (int i = 0; i < 240 && g.s.state == S_AIR && g.s.pos.y > 1.2f; i++) d.step(0, 0);
+        d.move(0, 0, -1, 0, 0.03f);
+        d.move(-1, 0, 0, 0, 0.03f);
+        assert(g.s.state == S_AIR && g.s.flip == F_KICK);
+        for (int i = 0; i < 240 && g.s.state == S_AIR; i++) d.step(0, 0);
+        assert(g.s.state == S_BAIL && g.s.bailText == "FLIPPED INTO THE RAIL");
+    }
+    // a free flick during a wallride keeps riding the wall
+    {
+        Game g;
+        emptyWorld(g);
+        g.world.solids.push_back({{0, 0, 0}, {10, 3, 1}});
+        g.s.state = S_AIR;
+        g.s.pos = {2, 1.0f, -0.5f};
+        g.s.vel = {7, 1, 1.5f};
+        Driver d(g);
+        for (int i = 0; i < 60 && g.s.state == S_AIR; i++) d.step(0, 0);
+        assert(g.s.state == S_WALLRIDE);
+        d.move(0, 0, 0.7f, 0.7f, 0.03f);
+        d.move(0.7f, 0.7f, 0, 0, 0.03f);
+        assert(g.s.state == S_WALLRIDE);
+    }
+    // manual wiggling: 20 short passes in and out of the band score nothing
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.vel = heading(g) * 5.f;
+        Driver d(g);
+        int manuals = 0;
+        for (int k = 0; k < 20; k++) {
+            for (int i = 0; i < 14; i++) d.step(0, -0.5f);
+            manuals += g.s.state == S_MANUAL;
+            for (int i = 0; i < 18; i++) d.step(0, 0);
+            g.s.vel = heading(g) * 5.f;          // keep rolling like the pushing probe
+        }
+        assert(manuals >= 15);                   // the passes really entered the manual
+        assert(g.s.mult == 1 && g.s.lineScore == 0 && g.s.totalScore == 0);
+        assert(!logged(g, "MANUAL"));
+    }
+    // long manuals back to back: points each time, the multiplier rises once
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.vel = heading(g) * 5.f;
+        Driver d(g);
+        int prev = 0;
+        for (int k = 0; k < 4; k++) {
+            d.hold(0, -0.5f, 0.8f);
+            assert(g.s.state == S_MANUAL);
+            d.hold(0, 0, 0.2f);
+            assert(g.s.state == S_GROUND);
+            assert(g.s.lineScore > prev);
+            prev = g.s.lineScore;
+            g.s.vel = heading(g) * 5.f;
+        }
+        assert(g.s.mult == 2 && g.s.lineTricks == 1);
+    }
+    // slow motion compares the (already multiplied) line score, not line times mult
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.lineScore = 2000;
+        g.s.mult = 9;
+        Input pop, none;
+        pop.jump = true;
+        g.update(pop, DT);
+        assert(g.s.state == S_AIR);
+        for (int i = 0; i < 240 && g.s.state == S_AIR; i++) { g.update(none, DT); assert(g.timeScale == 1.f); }
+    }
+}
+
 int main() {
     testGestures();
     testGame();
     testTricks();
+    testStickInterplay();
     testKickerWall();
     testTransitions();
     std::printf("all game tests passed\n");

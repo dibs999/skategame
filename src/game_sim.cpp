@@ -108,7 +108,7 @@ static void resetRide(Skater& s) {
     s.bodySpin = s.spinRate = s.carveRate = 0;
     s.revertYaw = s.revertTarget = 0;
     s.powerslide = false; s.slideYaw = 0; s.slideDist = 0;
-    s.manualPitch = 0; s.manualHoldT = s.manualOffT = 0; s.manualDist = 0;
+    s.manualPitch = 0; s.manualHoldT = s.manualOffT = 0; s.manualDist = 0; s.manualTime = 0;
     s.balance = 0;
     s.wallT = 0; s.wallCooldown = 0;
 }
@@ -391,15 +391,29 @@ void Game::startManual(bool nose) {
     s.balance = 0;
     s.manualOffT = s.manualHoldT = 0;
     s.manualDist = 0;
+    s.manualTime = 0;
     s.trickName = nose ? "NOSE MANUAL" : "MANUAL";
     s.trickT = 2.2f;
 }
 
 void Game::endManual() {
-    int pts = 60 + (int)(s.manualDist * 35.f);
-    score(pts, std::string(s.switchStance ? "SWITCH " : "") + (s.manualNose ? "NOSE MANUAL" : "MANUAL"));
+    std::string name = std::string(s.switchStance ? "SWITCH " : "") + (s.manualNose ? "NOSE MANUAL" : "MANUAL");
+    if (s.manualTime >= MANUAL_MIN_TIME && s.manualDist >= MANUAL_MIN_DIST) {
+        int pts = 60 + (int)(s.manualDist * 35.f);
+        bool repeat = s.lineOpen && !s.comboLog.empty() &&
+                      s.comboLog.back().find("MANUAL") != std::string::npos;
+        if (repeat) {
+            // back-to-back manual: points at the current multiplier, nothing else
+            s.lineScore += pts * s.mult;
+            s.comboT = 3.0f;
+            s.trickName = name; s.trickT = 2.2f;
+        } else {
+            score(pts, name);
+        }
+    }
     challenges.onManual(s.manualDist);
     s.manualDist = 0;
+    s.manualTime = 0;
     s.balance = 0;
     s.manualOffT = s.manualHoldT = 0;
 }
@@ -708,6 +722,7 @@ void Game::update(const Input& in, float dt) {
     if (in.setMarker) setMarkerHere();
     if (in.goMarker) teleportMarker();
     if (in.nextSpot) gotoSpot(spotIdx + 1);
+    challenges.track(s.pos);                 // after the teleports: no credit elsewhere
     // Stick-Flick: sampled every substep (120 Hz) on real time
     Gesture gest = flick.update(in.rsX, in.rsY, realDt);
     Flip gestFlip = gestureFlip(gest.id);
@@ -816,6 +831,7 @@ void Game::update(const Input& in, float dt) {
         s.balance += (randf(s.flailSeed) - 0.5f) * 1.0f * dt + (depth - 0.5f) * 2.4f * dt + s.balance * 0.6f * dt;
         if (std::abs(s.balance) > 1.f) { bail("CASED THE MANUAL"); break; }
         s.manualDist += s.speed * dt;
+        s.manualTime += dt;
         float target = (s.manualNose ? -1.f : 1.f) * (0.22f + 0.10f * s.balance);
         s.manualPitch = dampf(s.manualPitch, target, 14, dt);
         s.slideYaw = dampf(s.slideYaw, 0.f, 12, dt);
@@ -857,7 +873,7 @@ void Game::update(const Input& in, float dt) {
         }
         // slow motion near the apex of a big line or a 3-part trick
         if (!s.slowMoUsed && s.airTime > 0.15f && std::abs(s.vel.y) < 1.5f &&
-            (s.lineScore * s.mult > 5000 || airParts() >= 3)) {
+            (s.lineScore > SLOWMO_LINE || airParts() >= 3)) {
             s.slowMoUsed = true;
             slowT = SLOWMO_TIME;
         }
@@ -884,6 +900,8 @@ void Game::update(const Input& in, float dt) {
         if (s.vel.y <= 0) {
             // try grind first when crossing an edge lip
             if (world.findGrindEdge(s.pos) >= 0 && s.pos.y < ground + 0.45f + 0.35f) {
+                // the board has to be caught before it meets the rail (as on landing)
+                if (s.flip != F_NONE && s.flipPhase < 0.8f) { bail("FLIPPED INTO THE RAIL"); break; }
                 tryGrind(in.rsX, in.rsY);
                 break;
             }
@@ -894,8 +912,9 @@ void Game::update(const Input& in, float dt) {
     case S_WALLRIDE: {
         s.airTime += dt;
         s.wallT += dt;
-        if (in.jump || gest.pops() || gestFlip != F_NONE) {
-            // wallie: pop off the wall, flip off it if the stroke had a flip
+        if (in.jump || gest.pops()) {
+            // wallie: pop off the wall (only a popping gesture, a late flick does not
+            // pop), flip off it if the stroke had a flip
             endWallride(true);
             startFlip(gestFlip);
             break;
@@ -921,8 +940,9 @@ void Game::update(const Input& in, float dt) {
         float sp = s.vel.dot(dir);   // signed speed along edge param
         Vec3 dirV = sp >= 0 ? dir : -dir;
         sp -= sp * (s.grindIsSlide() ? 0.6f : 0.4f) * dt; // grind / slide friction
-        if (in.jump || gest.pops() || gestFlip != F_NONE) {
-            // pop out of the grind, flip out if the stroke had a flip
+        if (in.jump || gest.pops()) {
+            // pop out of the grind (pull back / push forward first), flip out if the
+            // stroke had a flip; a held grind pose never ends the grind
             bool nose = gest.family == FAM_NOSE;
             endGrind(true);
             s.nollie = nose && gest.pops();

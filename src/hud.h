@@ -162,6 +162,9 @@ struct HUD {
             float by = y + 72 * u, bw = w - 16 * u;
             frameRect(lb, x, by, x + bw, by + 7 * u, dim, 0.7f);
             fillRect(lb, x, by, x + bw * k, by + 7 * u, accent, 0.9f, 1.5f);
+            // leaving the challenge area fails the attempt: warn before that
+            if (cs.spotDist > ChallengeSet::AREA_WARN)
+                font.drawBold(lb, "BACK TO THE SPOT", x, y + h + 8 * u, 2.2f * u, {1, 0.3f, 0.2f});
         }
         if (cs.bannerT > 0 && cs.lastIdx >= 0 && cs.lastResult != CR_NONE) {
             bool ok = cs.lastResult == CR_SUCCESS;
@@ -176,6 +179,9 @@ struct HUD {
             font.drawBold(lb, t, W / 2 - font.textWidth(t, sz) / 2, y, sz, c, a);
             const char* n = cs.list[cs.lastIdx].name;
             font.draw(lb, n, W / 2 - font.textWidth(n, 2.4f * u) / 2, y + 44 * u, 2.4f * u, white, a);
+            if (!ok && cs.failReason[0])
+                font.draw(lb, cs.failReason, W / 2 - font.textWidth(cs.failReason, 1.8f * u) / 2,
+                          y + 60 * u, 1.8f * u, dim, a);
         }
     }
 

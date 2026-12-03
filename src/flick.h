@@ -21,6 +21,8 @@
 //     DWELL_TIME (0.15 s) or after MAX_STROKE (0.45 s). It is matched against
 //     kGestureTable (flick.cpp) top to bottom, the first row that fits wins. After a
 //     gesture fired the stick has to come back to the centre before the next one.
+//     FREE strokes only end by returning to the deadzone within MAX_STROKE: a free
+//     stroke held longer is a pose (grind selection, manual band) and fires nothing.
 //  Power (0..1) of the pop = charge time (up to 0.6 s) plus peak flick speed measured
 //  over a HISTORY (0.4 s) ring of samples.
 //
@@ -111,4 +113,5 @@ private:
     void beginStroke(GestureFamily f, float ang, int sec, bool rim);
     void addSample(float ang, int sec, bool rim);
     Gesture finish();
+    void discard();                  // drops a stroke without a gesture
 };

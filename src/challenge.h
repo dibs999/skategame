@@ -2,6 +2,9 @@
 // from World::spots. Game owns a ChallengeSet and feeds it through event hooks from the
 // simulation (trick logged, line banked, grind / manual finished, slam score); main.cpp
 // opens the session menu that starts them. Only the active challenge listens.
+// Location: every attempt fails once the skater leaves AREA_RADIUS around the spot
+// (Game calls track() each step after teleports), trick challenges additionally only
+// count tricks landed within SPOT_RADIUS.
 #pragma once
 #include "math3d.h"
 #include "world.h"
@@ -35,6 +38,11 @@ struct Challenge {
 
 struct ChallengeSet {
     static constexpr float SPOT_RADIUS = 28.f;   // CH_TRICK_AT_SPOT: metres around the spot
+    // Every challenge type: the attempt fails when the skater is farther than this from
+    // the spot (riding away, session marker or spot teleport elsewhere). Large enough for
+    // the run-outs of the mega ramp and the hill road.
+    static constexpr float AREA_RADIUS = 65.f;
+    static constexpr float AREA_WARN = 50.f;     // HUD warning "BACK TO THE SPOT" from here
     static constexpr float BANNER_TIME = 3.f;
 
     std::vector<Challenge> list;
@@ -48,6 +56,8 @@ struct ChallengeSet {
     ChallengeResult lastResult = CR_NONE;
     float bannerT = 0;
     ChallengeResult pending = CR_NONE;  // not yet polled by Game
+    const char* failReason = "";        // "TIME UP" / "LEFT THE SPOT" for the banner
+    float spotDist = 0;                 // distance of the skater from the running spot
 
     // Fills the list from the spots: a hand-written table for the Halvern Bay spots,
     // two generic challenges for any spot the table does not know.
@@ -55,6 +65,7 @@ struct ChallengeSet {
     void start(int i);
     void abort();
     void update(float dt);              // clock and banner
+    void track(const Vec3& pos);        // skater position each step: fails outside AREA_RADIUS
     bool running() const { return active >= 0; }
     const Challenge* current() const { return active >= 0 ? &list[active] : nullptr; }
 

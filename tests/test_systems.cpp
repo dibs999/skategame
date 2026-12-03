@@ -156,6 +156,20 @@ static void testChallengeLogic() {
     for (int i = 0; i < (int)tc.target; i++) cs.onTrick(std::string("SWITCH ") + tc.trick, 0, at);
     assert(!cs.running() && cs.pollResult() == CR_SUCCESS);
 
+    // area: riding around inside AREA_RADIUS is fine, beyond it the attempt fails
+    {
+        int gi = findType(cs, CH_GRIND_DISTANCE);
+        Vec3 sp = cs.spotPos[cs.list[gi].spot];
+        cs.start(gi);
+        cs.track(sp + Vec3(ChallengeSet::AREA_RADIUS - 1.f, 0, 0));
+        assert(cs.running() && cs.spotDist > ChallengeSet::AREA_WARN);
+        cs.track(sp + Vec3(0, 0, ChallengeSet::AREA_RADIUS + 1.f));
+        assert(!cs.running() && cs.pollResult() == CR_FAIL);
+        assert(std::strcmp(cs.failReason, "LEFT THE SPOT") == 0);
+        cs.onGrind(100);                                 // nothing running: ignored
+        assert(cs.pollResult() == CR_NONE);
+    }
+
     // abort: back to its previous state, no result
     int ab = sc2;
     cs.start(ab);
@@ -280,9 +294,42 @@ static void testGameEvents() {
         for (int k = 0; k < 20; k++) g.update(none, DT);
         assert(hasEvent(g, EV_CHALLENGE_FAIL));
         assert(!g.challenges.running());
+        assert(std::strcmp(g.challenges.failReason, "TIME UP") == 0);
         g.startChallenge(i);
         g.abortChallenge();
         assert(!g.challenges.running() && g.s.trickName == "CHALLENGE ABORTED");
+    }
+    // every challenge type is bound to its spot: teleporting to a session marker far away
+    // fails the attempt in Game::update, and a grind there no longer counts
+    {
+        Game g;
+        placeOnFlat(g);
+        g.setMarkerHere();                                  // spawn, far from the chosen spot
+        const Vec3 home = g.s.pos;
+        int i = -1;
+        for (int k = 0; k < (int)g.challenges.list.size() && i < 0; k++) {
+            const Challenge& c = g.challenges.list[k];
+            const Vec3& sp = g.world.spots[c.spot].pos;
+            if (c.type == CH_GRIND_DISTANCE &&
+                std::hypot(sp.x - home.x, sp.z - home.z) > ChallengeSet::AREA_RADIUS + 5.f) i = k;
+        }
+        assert(i >= 0);
+        g.startChallenge(i);
+        Input none;
+        for (int k = 0; k < 30; k++) g.update(none, DT);     // standing at the spot: fine
+        assert(g.challenges.running() && g.challenges.spotDist < 1.f);
+        g.events.clear();
+        Input go;
+        go.goMarker = true;
+        g.update(go, DT);
+        assert(!g.challenges.running());
+        assert(hasEvent(g, EV_CHALLENGE_FAIL));
+        assert(std::strcmp(g.challenges.failReason, "LEFT THE SPOT") == 0);
+        g.s.state = S_GRIND;
+        g.s.grindEdge = 0;
+        g.s.grindDist = g.challenges.list[i].target + 1.f;
+        g.endGrind(false);
+        assert(!g.challenges.list[i].beaten);
     }
 }
 

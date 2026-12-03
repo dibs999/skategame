@@ -154,6 +154,12 @@ Gesture FlickDetector::finish() {
     return g;
 }
 
+void FlickDetector::discard() {
+    charge = 0;
+    peakSpeed = 0;
+    lastValid = false;
+}
+
 Gesture FlickDetector::update(float x, float y, float dt) {
     now += dt;
     hist.push_back({now, x, y});
@@ -213,6 +219,12 @@ Gesture FlickDetector::update(float x, float y, float dt) {
         int prevSec = dwellSec;
         addSample(ang, sec, rim);
         dwellT = (sec == prevSec) ? dwellT + dt : 0.f;
+        if (fam == FAM_FREE) {
+            // a late flick has to be a flick: a held stick is a pose (grind selection,
+            // manual band), so no dwell finish and a stroke held too long is dropped
+            if (strokeT >= MAX_STROKE) { st = WAIT_RELEASE; discard(); }
+            return none;
+        }
         if (dwellT >= DWELL_TIME || strokeT >= MAX_STROKE) { st = WAIT_RELEASE; return finish(); }
         return none;
     }

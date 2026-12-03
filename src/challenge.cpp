@@ -105,6 +105,8 @@ void ChallengeSet::start(int i) {
     progress = 0;
     bannerT = 0;
     lastResult = CR_NONE;
+    failReason = "";
+    spotDist = 0;
 }
 
 void ChallengeSet::abort() {
@@ -133,7 +135,14 @@ void ChallengeSet::update(float dt) {
     if (bannerT > 0) bannerT = std::max(0.f, bannerT - dt);
     if (active < 0) return;
     timeLeft -= dt;
-    if (timeLeft <= 0) { timeLeft = 0; finish(CR_FAIL); }
+    if (timeLeft <= 0) { timeLeft = 0; failReason = "TIME UP"; finish(CR_FAIL); }
+}
+
+void ChallengeSet::track(const Vec3& pos) {
+    if (active < 0) return;
+    const Vec3& sp = spotPos[list[active].spot];
+    spotDist = std::hypot(pos.x - sp.x, pos.z - sp.z);
+    if (spotDist > AREA_RADIUS) { failReason = "LEFT THE SPOT"; finish(CR_FAIL); }
 }
 
 void ChallengeSet::raise(float v) {

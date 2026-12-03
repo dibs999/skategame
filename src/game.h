@@ -139,6 +139,7 @@ struct Skater {
     float manualHoldT = 0;  // time the stick sat in the manual band on the ground
     float manualOffT = 0;   // time the stick was released while in a manual
     float manualDist = 0;
+    float manualTime = 0;   // seconds in the current manual
     float manualPitch = 0;  // displayed board pitch (nose up > 0)
     // powerslide
     bool powerslide = false;
@@ -221,7 +222,12 @@ struct Game {
     void tryGrind(float stickX = 0, float stickY = 0);
     void endGrind(bool popOut);
     void startManual(bool nose);
+    // Scores the manual if it lasted MANUAL_MIN_TIME and MANUAL_MIN_DIST. A manual right
+    // after another manual of the same line (nothing in between) adds its points but no
+    // multiplier and no extra trick, so wiggling the stick in and out builds no combo.
     void endManual();
+    static constexpr float MANUAL_MIN_TIME = 0.5f, MANUAL_MIN_DIST = 1.0f;
+    static constexpr int SLOWMO_LINE = 5000;  // line score (already multiplied) for slow motion
     void endPowerslide();
     void startWallride(const WallHit& h);
     void endWallride(bool wallie);

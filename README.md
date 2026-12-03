@@ -72,8 +72,8 @@ Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, ode
 | vor, dann links / rechts | Nollie Kickflip / Nollie Heelflip |
 | vor, dann schraeg vorne links / rechts | Nollie Shove-It / Nollie FS Shove-It |
 | vor, Halbkreis ueber links / rechts nach hinten | Nollie 360 Flip / Nollie Laser Flip |
-| in der Luft: direkt zur Seite oder schraeg schnippen (ohne Zurueckziehen) | Spaeter Flip (Late Flick), z. B. links = Kickflip |
-| im Grind: Flip-Geste | Aus dem Grind herausflippen |
+| in der Luft: direkt zur Seite oder schraeg schnippen (ohne Zurueckziehen) und innerhalb von 0,45 s loslassen | Spaeter Flip (Late Flick), z. B. links = Kickflip. Ein laenger gehaltener Stick ist eine Pose (z. B. fuer die Grind-Wahl) und loest nichts aus |
+| im Grind: zurueckziehen (oder vor) und schnippen, oder Leertaste | Aus dem Grind herausspringen bzw. mit der Flip-Geste herausflippen. Ein gehaltener Stick (Grind-Pose) beendet den Grind nicht |
 
 Die Gesten-Tabelle steht datengetrieben in `src/flick.cpp` und ist oben in `src/flick.h` dokumentiert.
 
@@ -85,14 +85,14 @@ Alle Tricks laufen in `src/game_sim.cpp` (ohne GL) und sind in `tests/test_game.
 
 | Trick | Steuerung | Details |
 |---|---|---|
-| Manual / Nose Manual | Rechter Stick leicht zurueck / leicht vor halten (etwa halber Ausschlag), Tastatur Umschalt + Pfeil runter / hoch | Balance wie beim Grind: zu tief gehalten kippt das Board (Bail "CASED THE MANUAL"), Stick loslassen beendet den Manual. Punkte pro Meter. Aus dem Manual geht jeder Stick-Flick (Ollie, Flips). Wer mit dem Stick im Manual-Bereich landet, faehrt direkt in den Manual und die Line laeuft weiter. Manual-Pads der Karte funktionieren damit wie erwartet. |
+| Manual / Nose Manual | Rechter Stick leicht zurueck / leicht vor halten (etwa halber Ausschlag), Tastatur Umschalt + Pfeil runter / hoch | Balance wie beim Grind: zu tief gehalten kippt das Board (Bail "CASED THE MANUAL"), Stick loslassen beendet den Manual. Punkte pro Meter, aber erst ab 0,5 s und 1 m: kurzes Antippen zaehlt nicht. Ein Manual direkt nach einem Manual derselben Line (ohne Trick dazwischen) bringt nur seine Punkte, keinen hoeheren Multiplikator und keinen weiteren Trick. Aus dem Manual geht jeder Stick-Flick (Ollie, Flips). Wer mit dem Stick im Manual-Bereich landet, faehrt direkt in den Manual und die Line laeuft weiter. Manual-Pads der Karte funktionieren damit wie erwartet. |
 | Powerslide | Bremsen + hart lenken ab 4 m/s (Gamepad B + linker Stick, Tastatur S + A/D) | Das Board dreht quer, starke Reibung, Staub und Funken. Endet unter 1,5 m/s oder beim Loslassen. |
 | Body-Spin | In der Luft linker Stick seitlich (Tastatur A/D) | Bis 2,5 Umdrehungen pro Sekunde, Schwung vom Carven vor dem Absprung wird mitgenommen. Bei der Landung wird auf das naechste Vielfache von 180 Grad eingerastet: innerhalb von 35 Grad zaehlt der Spin (`FS 180`, `BS 180`, `360`, `540`), sonst Bail "OVER-ROTATED". Nach einer halben Drehung faehrt der Skater Switch, folgende Tricks bekommen das Praefix `SWITCH`. |
 | Revert | Nach einem 180 bei der Landung bremsen oder lenken | Der Skater dreht auf dem Boden weiter in die alte Stance zurueck. Die Line wird nicht gutgeschrieben, sondern laeuft weiter. |
-| Grinds | Board laengs zur Kante landen, rechter Stick beim Aufsetzen: Mitte 50-50, vor Nosegrind, zurueck 5-0, schraeg vorne Crooked, schraeg hinten links Smith, schraeg hinten rechts Feeble | Jede Variante hat eigene Board-Haltung und Punkte (Grundpunkte plus Punkte pro Meter). Balance mit dem linken Stick. |
+| Grinds | Board laengs zur Kante landen, rechter Stick beim Aufsetzen: Mitte 50-50, vor Nosegrind, zurueck 5-0, schraeg vorne Crooked, schraeg hinten links Smith, schraeg hinten rechts Feeble | Jede Variante hat eigene Board-Haltung und Punkte (Grundpunkte plus Punkte pro Meter). Balance mit dem linken Stick. Die Pose darf schon in der Luft gehalten werden. Ein Flip, der beim Aufsetzen noch nicht gefangen ist, endet im Bail "FLIPPED INTO THE RAIL". |
 | Slides | Board quer zur Kante landen (z. B. mit einem 90-Grad-Spin): Boardslide; Stick vor Noseslide, zurueck Tailslide; auf Ledge oder Coping mit Schwung ueber die Kante Lipslide | Slides bremsen staerker als Grinds. |
-| Wallride | In der Luft schraeg (unter 40 Grad) und schneller als 5 m/s an eine Wand, die hoeher als 1,2 m ist | Bis 0,9 s an der Wand mit verringerter Schwerkraft. Leertaste oder ein Stick-Flick springt ab (Wallie-Bonus, auch mit Flip). Frontal gegen die Wand bleibt ein Bail. |
-| Slow-Motion | automatisch | Am Scheitelpunkt, wenn Line mal Multiplikator ueber 5000 liegt oder ein Trick aus Spin, Flip und Grab besteht: die Zeit laeuft fuer etwa 0,8 s mit 45 Prozent, das Bild wird leicht entsaettigt. Kamera und Gesten laufen in Echtzeit weiter. |
+| Wallride | In der Luft schraeg (unter 40 Grad) und schneller als 5 m/s an eine Wand, die hoeher als 1,2 m ist | Bis 0,9 s an der Wand mit verringerter Schwerkraft. Leertaste oder ein Stick-Flick mit Zurueckziehen springt ab (Wallie-Bonus, auch mit Flip). Frontal gegen die Wand bleibt ein Bail. |
+| Slow-Motion | automatisch | Am Scheitelpunkt, wenn die Line (Punkte schon mit Multiplikator) ueber 5000 liegt oder ein Trick aus Spin, Flip und Grab besteht: die Zeit laeuft fuer etwa 0,8 s mit 45 Prozent, das Bild wird leicht entsaettigt. Kamera und Gesten laufen in Echtzeit weiter. |
 | Rampen und Vert | automatisch | Kicker, Bank-Kanten und Copings schiessen den Skater auch ohne Ollie entlang der Rampe in die Luft; auf fast senkrechten Quarterpipes geht es gerade nach oben ueber das Coping und zurueck auf die Transition (ohne Deck dahinter, z. B. am Spine, fliegt der Skater hinueber), vom Deck aus rollt er in die Rampe ein, und Landungen auf Schraegen behalten die Geschwindigkeit entlang der Flaeche. |
 | Slam-Wertung | automatisch beim Bail | Banner "SLAM SCORE": Punkte aus Aufprallgeschwindigkeit, Fallhoehe und Ueberschlagen, dazu die getroffenen Koerperteile (z. B. `LEFT WRIST`, `TAILBONE`, `RIBS`). Beim Aufstehen erscheint `SLAM SCORE` mit dem Ergebnis, der beste Wert steht oben links unter dem Gesamtscore. |
 
@@ -100,7 +100,7 @@ Board und Skater: Das Board liegt jetzt laengs zur Fahrtrichtung und der Skater 
 
 ## Challenges
 
-Jeder der 17 Spots hat zwei bis drei **Spot Challenges** mit eigenen Namen (Tabelle in `src/challenge.cpp`). Eine Challenge wird im Session-Menue gestartet: der Skater wird zum Spot teleportiert und die Uhr laeuft. Nur die laufende Challenge zaehlt, sie endet mit Erfolg (Banner "CHALLENGE COMPLETE", Jingle) oder nach Ablauf der Zeit mit "CHALLENGE FAILED". Geschaffte Challenges bleiben geschafft und koennen fuer einen besseren Wert wiederholt werden.
+Jeder der 17 Spots hat zwei bis drei **Spot Challenges** mit eigenen Namen (Tabelle in `src/challenge.cpp`). Eine Challenge wird im Session-Menue gestartet: der Skater wird zum Spot teleportiert und die Uhr laeuft. Nur die laufende Challenge zaehlt, sie endet mit Erfolg (Banner "CHALLENGE COMPLETE", Jingle) oder mit "CHALLENGE FAILED", wenn die Zeit ablaeuft (`TIME UP`) oder der Skater sich mehr als 65 m vom Spot entfernt (`LEFT THE SPOT`, auch per Session Marker oder `N`). Ab 50 m warnt das Panel mit "BACK TO THE SPOT". Geschaffte Challenges bleiben geschafft und koennen fuer einen besseren Wert wiederholt werden.
 
 | Typ | Ziel | Beispiel |
 |---|---|---|
