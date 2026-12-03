@@ -23,7 +23,7 @@ struct Particle {
     Vec3 p, v;
     float life, maxLife, size;
     Vec3 col;
-    int type; // 0 dust, 1 spark
+    int type; // 0 dust, 1 spark, 2 impact ring, 3 wheel trail
 };
 struct Particles {
     std::deque<Particle> ps;
@@ -31,6 +31,8 @@ struct Particles {
     void emit(const Vec3& p, const Vec3& v, float life, float size, const Vec3& c, int type);
     void dust(const Vec3& p, int n, float spread, const Vec3& baseVel = {0,0,0});
     void sparks(const Vec3& p, const Vec3& dir, int n);
+    void ring(const Vec3& p, int n, float speed);                 // landing impact ring
+    void trail(const Vec3& p, float size);                        // wheel trail mark
     void update(float dt);
     void fill(SpriteBatch& sb) const;
 };
@@ -95,8 +97,11 @@ struct Game {
     // camera fx
     float shake = 0, flash = 0;
     float fovBoost = 0;
+    float trailT = 0;       // wheel trail emit timer
+    float landKick = 0;     // set on landing, consumed by the camera (0..1)
     // skater/board meshes (built once)
     Mesh mCapsule, mSphere, mBox, mDeck, mDeckTop, mTruck, mWheel, mMarker, mFlag;
+    Mesh mTaper, mWheelHub, mBolts, mShoeSole, mShoeUpper;
 
     void init(const TexSet& t);
     void update(const Input& in, float dt);

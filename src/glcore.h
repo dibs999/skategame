@@ -108,6 +108,7 @@ struct Material {
     float ao = 1.f;               // ambient occlusion multiplier
     float metal = 0.f;            // >0: adds sky-tinted fresnel sheen
     float emissive = 0.f;
+    float grime = 0.f;            // >0: world-space dirt/wet-patch variation in the lit shader
 };
 
 struct DrawItem {
@@ -116,6 +117,27 @@ struct DrawItem {
     Material mat;
     bool castShadow = true;
 };
+
+#ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
+#define GL_TEXTURE_MAX_ANISOTROPY_EXT 0x84FE
+#endif
+#ifndef GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
+#define GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT 0x84FF
+#endif
+
+// Max anisotropy supported via GL_EXT_texture_filter_anisotropic (0 = unavailable).
+// Queried once; an unsupported enum only raises GL_INVALID_ENUM, which we clear.
+inline float maxAnisotropy() {
+    static float mx = -1.f;
+    if (mx < 0.f) {
+        mx = 0.f;
+        while (glGetError() != 0) {}
+        glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &mx);
+        if (glGetError() != 0 || mx < 1.f) mx = 0.f;
+        if (mx > 16.f) mx = 16.f;
+    }
+    return mx;
+}
 
 inline GLuint makeTexture(int w, int h, const unsigned char* rgba, bool mipmaps = true) {
     GLuint t;
@@ -129,6 +151,8 @@ inline GLuint makeTexture(int w, int h, const unsigned char* rgba, bool mipmaps 
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
         glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, -0.4f);
+        float an = maxAnisotropy();
+        if (an > 1.f) glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, an);
     } else {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -140,9 +164,16 @@ inline GLuint makeTexture(int w, int h, const unsigned char* rgba, bool mipmaps 
 }
 
 struct FBO {
-    GLuint fbo = 0, tex = 0;
+    GLuint fbo = 0, tex = 0, rbo = 0;
     int w = 0, h = 0;
+    void destroy() {
+        if (fbo) glDeleteFramebuffers(1, &fbo);
+        if (tex) glDeleteTextures(1, &tex);
+        if (rbo) glDeleteRenderbuffers(1, &rbo);
+        fbo = tex = rbo = 0;
+    }
     bool create(int w_, int h_, bool depthOnly, bool hdr) {
+        destroy();
         w = w_; h = h_;
         glGenFramebuffers(1, &fbo);
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -168,7 +199,6 @@ struct FBO {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
-            GLuint rbo;
             glGenRenderbuffers(1, &rbo);
             glBindRenderbuffer(GL_RENDERBUFFER, rbo);
             glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);

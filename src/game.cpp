@@ -10,7 +10,7 @@ static const float PUSH_ACCEL = 4.2f, PUSH_CAP = 9.0f;
 void Particles::emit(const Vec3& p, const Vec3& v, float life, float size,
                      const Vec3& c, int type) {
     ps.push_back({p, v, life, life, size, c, type});
-    if (ps.size() > 900) ps.pop_front();
+    if (ps.size() > 1400) ps.pop_front();
 }
 void Particles::dust(const Vec3& p, int n, float spread, const Vec3& baseVel) {
     for (int i = 0; i < n; i++) {
@@ -28,19 +28,35 @@ void Particles::sparks(const Vec3& p, const Vec3& dir, int n) {
              {1.0f, 0.75f + randf(seed) * 0.2f, 0.3f}, 1);
     }
 }
+void Particles::ring(const Vec3& p, int n, float speed) {
+    for (int i = 0; i < n; i++) {
+        float a = (i + randf(seed) * 0.5f) / n * 6.2831853f;
+        Vec3 v(std::cos(a) * speed, 0.15f, std::sin(a) * speed);
+        emit(p + Vec3(0, 0.03f, 0), v, 0.45f + randf(seed) * 0.15f, 0.09f + randf(seed) * 0.05f,
+             {0.80f, 0.77f, 0.70f}, 2);
+    }
+}
+void Particles::trail(const Vec3& p, float size) {
+    emit(p, {0, 0, 0}, 0.9f, size, {0.85f, 0.83f, 0.78f}, 3);
+}
 void Particles::update(float dt) {
     for (auto& p : ps) {
         p.life -= dt;
-        p.v.y -= (p.type == 1 ? 9.f : 2.5f) * dt;
-        p.v *= (1.f - (p.type == 0 ? 1.4f : 0.2f) * dt);
+        switch (p.type) {
+        case 1: p.v.y -= 9.f * dt; p.v *= (1.f - 0.2f * dt); break;
+        case 2: p.v *= std::max(0.f, 1.f - 4.5f * dt); p.size += dt * 0.18f; break;
+        case 3: break; // trail marks stay put and fade
+        default:
+            p.v.y -= 2.5f * dt; p.v *= (1.f - 1.4f * dt); p.size += dt * 0.22f; break;
+        }
         p.p += p.v * dt;
-        if (p.type == 0) p.size += dt * 0.22f;
     }
     while (!ps.empty() && ps.front().life <= 0) ps.pop_front();
 }
 void Particles::fill(SpriteBatch& sb) const {
     for (auto& p : ps) {
-        float a = clampf(p.life / p.maxLife, 0, 1) * (p.type == 1 ? 1.f : 0.55f);
+        float k = clampf(p.life / p.maxLife, 0, 1);
+        float a = k * (p.type == 1 ? 1.f : p.type == 3 ? 0.30f : p.type == 2 ? 0.45f : 0.55f);
         sb.sprite(p.p, p.size, p.col, a);
     }
 }
@@ -75,18 +91,46 @@ void Game::init(const TexSet& t) {
     { MeshBuilder m; m.setColor({1,1,1}); m.box({0,0,0},{0.5f,0.5f,0.5f}); mBox = m.build(); }
     { MeshBuilder m; m.setColor({1,1,1}); m.deck(0.82f, 0.215f, 0.02f, 0.035f); mDeck = m.build(); }
     { MeshBuilder m; m.setColor({1,1,1}); m.deck(0.82f, 0.205f, 0.006f, 0.037f); mDeckTop = m.build(); }
-    { // truck: baseplate + hanger + axle along z
+    { // truck: baseplate, hanger, kingpin + bushings, axle along z
         MeshBuilder m; m.setColor({1,1,1});
         m.box({0, -0.015f, 0}, {0.05f, 0.012f, 0.055f});
         m.box({0, -0.045f, 0}, {0.035f, 0.02f, 0.045f});
-        m.cylinder({0, -0.055f, -0.105f}, {0, -0.055f, 0.105f}, 0.012f, 8);
+        m.taper({0, -0.040f, -0.085f}, {0, -0.040f, 0.085f}, 0.022f, 0.022f, 8); // hanger bar
+        m.cylinder({0.022f, -0.03f, 0}, {0.040f, -0.055f, 0}, 0.011f, 8);        // kingpin
+        m.cylinder({0.030f, -0.040f, 0}, {0.040f, -0.052f, 0}, 0.018f, 8);       // bushing
+        m.cylinder({0, -0.055f, -0.108f}, {0, -0.055f, 0.108f}, 0.010f, 8);      // axle
         mTruck = m.build();
     }
-    { // wheel along z + spoke marker so spin is visible
+    { // wheel along z: urethane tyre + spoke marker so spin is visible
         MeshBuilder m; m.setColor({1,1,1});
-        m.cylinder({0, 0, -0.02f}, {0, 0, 0.02f}, 0.027f, 12);
-        m.box({0.012f, 0, 0}, {0.012f, 0.005f, 0.024f});
+        m.cylinder({0, 0, -0.021f}, {0, 0, 0.021f}, 0.027f, 16);
+        m.box({0.015f, 0, 0}, {0.010f, 0.004f, 0.0225f});
         mWheel = m.build();
+        MeshBuilder h; h.setColor({1,1,1});   // bearing hub / core ring
+        h.cylinder({0, 0, -0.0225f}, {0, 0, 0.0225f}, 0.012f, 10);
+        mWheelHub = h.build();
+    }
+    { // bolts on top of the deck (eight, two clusters of four)
+        MeshBuilder m; m.setColor({1,1,1});
+        for (int tI = -1; tI <= 1; tI += 2)
+            for (int bx = -1; bx <= 1; bx += 2)
+                for (int bz = -1; bz <= 1; bz += 2)
+                    m.cylinder({tI * 0.26f + bx * 0.028f, 0.014f, bz * 0.030f},
+                               {tI * 0.26f + bx * 0.028f, 0.020f, bz * 0.030f}, 0.005f, 6);
+        mBolts = m.build();
+    }
+    { // tapered limb: radius 0.5 at y=-0.5 (start), 0.34 at y=+0.5 (end)
+        MeshBuilder m; m.setColor({1,1,1});
+        m.taper({0, -0.5f, 0}, {0, 0.5f, 0}, 0.5f, 0.34f, 12);
+        mTaper = m.build();
+    }
+    { // shoe: sole slab + rounded upper with toe cap
+        MeshBuilder so; so.setColor({1,1,1});
+        so.box({0.01f, 0, 0}, {0.140f, 0.018f, 0.055f});
+        mShoeSole = so.build();
+        MeshBuilder up; up.setColor({1,1,1});
+        up.sphere({0, 0, 0}, 1.f, 10, 6);
+        mShoeUpper = up.build();
     }
     { // session marker: pole + flag
         MeshBuilder m; m.setColor({1,1,1});
@@ -257,8 +301,9 @@ void Game::land() {
     s.pos.y = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.3f);
     s.vel.y = 0;
     s.flip = F_NONE; s.grab = G_NONE;
-    if (impact > 7.f) { shake = std::max(shake, 0.55f); fx.dust(s.pos, 12, 1.6f, s.vel * 0.2f); }
-    else if (impact > 2.5f) { shake = std::max(shake, 0.2f); fx.dust(s.pos, 5, 0.9f); }
+    landKick = clampf(impact / 14.f, 0.f, 1.f);
+    if (impact > 7.f) { shake = std::max(shake, 0.55f); fx.dust(s.pos, 12, 1.6f, s.vel * 0.2f); fx.ring(s.pos, 22, 3.8f); }
+    else if (impact > 2.5f) { shake = std::max(shake, 0.2f); fx.dust(s.pos, 5, 0.9f); fx.ring(s.pos, 12, 2.0f); }
     if (s.airTime > 0.5f && s.trickName.empty()) score(50, "OLLIE");
     // bank the line
     if (s.lineScore > 0) { s.totalScore += s.lineScore; s.lineScore = 0; s.mult = 1; }
@@ -294,6 +339,19 @@ void Game::update(const Input& in, float dt) {
     if (s.comboT > 0) { s.comboT -= dt; if (s.comboT <= 0 && s.lineScore > 0) { s.totalScore += s.lineScore; s.lineScore = 0; s.mult = 1; } }
     shake = dampf(shake, 0, 6, dt);
     flash = dampf(flash, 0, 7, dt);
+    // wheel trail marks while rolling fast on the ground
+    trailT -= dt;
+    if (s.state == S_GROUND && s.speed > 5.f && trailT <= 0) {
+        trailT = 0.04f;
+        Vec3 tf(std::cos(s.yaw), 0, std::sin(s.yaw));
+        Vec3 tr(-std::sin(s.yaw), 0, std::cos(s.yaw));
+        float wy = s.pos.y + 0.02f;
+        for (int sd = -1; sd <= 1; sd += 2) {
+            Vec3 wp = s.pos - tf * 0.26f + tr * (0.115f * sd);
+            wp.y = wy;
+            fx.trail(wp, 0.028f);
+        }
+    }
     s.crouchVis = dampf(s.crouchVis, s.crouch, 12, dt);
 
     Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
@@ -462,6 +520,20 @@ void Game::update(const Input& in, float dt) {
     fx.update(dt);
 }
 
+static Mat4 taperXform(const Vec3& a, const Vec3& b, float r) {
+    Vec3 ax = (b - a);
+    float len = std::max(ax.len(), 0.01f);
+    ax = ax / len;
+    Vec3 up = std::abs(ax.y) < 0.95f ? Vec3(0, 1, 0) : Vec3(1, 0, 0);
+    Vec3 rgt = ax.cross(up).normalized();
+    Vec3 up2 = rgt.cross(ax);
+    Mat4 basis = Mat4::fromBasis(rgt, ax, up2, (a + b) * 0.5f);
+    return Mat4::mul(basis, Mat4::scale({r * 2.f, len, r * 2.f}));
+}
+static Mat4 ballXform(const Vec3& p, float r) {
+    return Mat4::mul(Mat4::translation(p), Mat4::scale({r, r, r}));
+}
+
 void Game::drawBoard(std::vector<DrawItem>& out, const Mat4& bm, bool loose) const {
     Mat4 truckOff[2] = {
         Mat4::mul(bm, Mat4::translation({0.26f, 0, 0})),
@@ -470,15 +542,20 @@ void Game::drawBoard(std::vector<DrawItem>& out, const Mat4& bm, bool loose) con
     Material deckMat{tex.deckArt, 1.f, {1,1,1}, 0.4f, 40.f, 1.f, 0.1f, 0.f};
     Material gripMat{tex.grip, 1.4f, {1,1,1}, 0.12f, 20.f, 1.f, 0.f, 0.f};
     Material truckMat{tex.metal, 1.f, {0.85f,0.86f,0.9f}, 1.1f, 120.f, 1.f, 0.9f, 0.f};
+    Material boltMat{0, 1.f, {0.55f,0.56f,0.6f}, 1.0f, 90.f, 1.f, 0.8f, 0.f};
     Material wheelMat{0, 1.f, {0.93f,0.88f,0.75f}, 0.5f, 60.f, 1.f, 0.15f, 0.f};
+    Material hubMat{0, 1.f, {0.30f,0.31f,0.34f}, 0.9f, 80.f, 1.f, 0.7f, 0.f};
     out.push_back({&mDeck, bm, deckMat});
     out.push_back({&mDeckTop, Mat4::mul(bm, Mat4::translation({0, 0.012f, 0})), gripMat});
+    out.push_back({&mBolts, bm, boltMat});
     for (int tI = 0; tI < 2; tI++) {
         out.push_back({&mTruck, truckOff[tI], truckMat});
         for (int wS = -1; wS <= 1; wS += 2) {
             Mat4 wm = Mat4::mul(truckOff[tI], Mat4::translation({0, -0.055f, 0.115f * wS}));
+            Mat4 wh = wm; // hub does not need the spoke spin but keeps the same pivot
             wm = Mat4::mul(wm, Mat4::rotateAxis({0, 0, 1}, s.wheelSpin + tI * 1.7f + wS));
             out.push_back({&mWheel, wm, wheelMat});
+            out.push_back({&mWheelHub, wh, hubMat});
         }
     }
     (void)loose;
@@ -495,32 +572,34 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     float cr = s.crouchVis;
     bool air = (s.state == S_AIR);
     bool bail_ = (s.state == S_BAIL);
+    bool push = s.pushAnim > 0;
     float hipH = (0.95f - cr * 0.32f) + (air ? 0.15f : 0.f);
     Vec3 hipPos = s.pos + Vec3(0, bail_ ? 0.35f : hipH, 0);
-    if (bail_) {
-        // ragdoll-ish tumble: body pitched over, flailing
-        float sp = s.bailT * 6.f;
-        hipPos = s.pos + Vec3(0, 0.3f + 0.1f * std::sin(sp * 2.f), 0);
-    }
+    // bail: body topples over in about half a second, then flops on the ground
+    float fall = bail_ ? smoothstepf(0.f, 0.45f, s.bailT) : 0.f;
+    float flop = bail_ ? s.bailT * 7.f : 0.f;
+    if (bail_) hipPos = s.pos + Vec3(0, lerpf(0.75f, 0.22f, fall) + 0.04f * std::sin(flop * 1.7f), 0);
     Vec3 bodyUp(0, 1, 0);
-    Vec3 leanF = f * (cr * 0.10f + (air ? 0.02f : 0.f)) + rgt * (s.lean * 0.12f);
+    if (bail_) bodyUp = (Vec3(0, 1, 0).lerp(f * 0.85f + rgt * 0.35f + Vec3(0, 0.15f, 0), fall)).normalized();
+    Vec3 leanF = f * (cr * 0.10f + (air ? 0.02f : 0.f) + (push ? 0.05f : 0.f)) + rgt * (s.lean * 0.12f);
     if (s.state == S_GRIND) leanF = leanF + rgt * (s.balance * 0.1f);
-    if (bail_) leanF = f * 0.6f + rgt * 0.3f;
-    Vec3 neck = hipPos + bodyUp * 0.46f + leanF;
-    Vec3 head = neck + bodyUp * 0.17f;
+    Vec3 neck = hipPos + bodyUp * 0.46f + (bail_ ? Vec3(0, 0, 0) : leanF);
+    Vec3 head = neck + bodyUp * 0.17f + (bail_ ? Vec3(0, 0, 0) : f * (cr * 0.03f));
 
     // feet on board (or flailing)
     Vec3 footL, footR;
     if (bail_) {
-        unsigned sd = s.flailSeed;
-        footL = hipPos + Vec3(randf(sd) * 1.2f - 0.6f, -0.2f + randf(sd) * 0.5f, randf(sd) * 1.2f - 0.6f);
-        footR = hipPos + Vec3(randf(sd) * 1.2f - 0.6f, -0.3f + randf(sd) * 0.6f, randf(sd) * 1.2f - 0.6f);
+        footL = hipPos + Vec3(std::sin(flop * 1.3f) * 0.35f + 0.25f, -0.15f + 0.25f * std::sin(flop * 2.1f), std::cos(flop * 0.9f) * 0.35f);
+        footR = hipPos + Vec3(std::sin(flop * 1.1f + 2.f) * 0.4f - 0.2f, -0.18f + 0.25f * std::cos(flop * 1.7f), std::sin(flop * 1.4f) * 0.35f);
+        footL = footL + f * 0.15f; footR = footR - f * 0.15f;
+        if (footL.y < s.pos.y + 0.05f) footL.y = s.pos.y + 0.05f;
+        if (footR.y < s.pos.y + 0.05f) footR.y = s.pos.y + 0.05f;
     } else {
         Vec3 up(0, 1, 0);
         footL = bm.transformPoint({0.24f, 0.028f, 0.025f});
         footR = bm.transformPoint({-0.24f, 0.028f, -0.025f});
         footL = footL + up * 0.02f; footR = footR + up * 0.02f;
-        if (s.pushAnim > 0) {
+        if (push) {
             // back foot pushes off behind
             float ph = s.pushAnim / 0.75f;
             footR = s.pos - f * (0.35f + 0.5f * (1 - ph)) + Vec3(0, 0.03f + 0.15f * ph, 0) - rgt * 0.12f;
@@ -534,41 +613,68 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     Vec3 kneeL = twoBoneIK(hipL, ankL, 0.42f, 0.42f, f * 0.7f - rgt * 0.15f);
     Vec3 kneeR = twoBoneIK(hipR, ankR, 0.42f, 0.42f, f * 0.7f + rgt * 0.15f);
 
+    // clothing: warm red tee, dark denim, white/red sneakers, navy cap, brown hair
     Material shirt{tex.fabric, 1.f, {1,1,1}, 0.12f, 16.f, 0.9f, 0.f, 0.f};
     Material denim{tex.denim, 1.f, {1,1,1}, 0.1f, 14.f, 0.9f, 0.f, 0.f};
     Material skin{0, 1.f, {0.78f, 0.58f, 0.44f}, 0.15f, 20.f, 0.9f, 0.f, 0.f};
-    Material shoe{0, 1.f, {0.9f, 0.9f, 0.88f}, 0.3f, 40.f, 0.9f, 0.05f, 0.f};
-    Material cap{0, 1.f, {0.12f, 0.14f, 0.18f}, 0.2f, 30.f, 0.9f, 0.f, 0.f};
+    Material sole{0, 1.f, {0.93f, 0.92f, 0.88f}, 0.2f, 20.f, 0.9f, 0.f, 0.f};
+    Material upper{0, 1.f, {0.78f, 0.16f, 0.14f}, 0.3f, 40.f, 0.9f, 0.05f, 0.f};
+    Material cap{0, 1.f, {0.08f, 0.10f, 0.20f}, 0.2f, 30.f, 0.9f, 0.f, 0.f};
+    Material hair{0, 1.f, {0.20f, 0.13f, 0.08f}, 0.25f, 30.f, 0.9f, 0.f, 0.f};
+    Material belt{0, 1.f, {0.10f, 0.09f, 0.08f}, 0.3f, 30.f, 0.9f, 0.f, 0.f};
 
-    // thighs + shins + shoes
-    out.push_back({&mCapsule, capsuleXform(hipL, kneeL, 0.082f), denim});
-    out.push_back({&mCapsule, capsuleXform(kneeL, ankL, 0.062f), denim});
-    out.push_back({&mCapsule, capsuleXform(hipR, kneeR, 0.082f), denim});
-    out.push_back({&mCapsule, capsuleXform(kneeR, ankR, 0.062f), denim});
+    // thighs + shins (tapered), knee caps, shoes
+    out.push_back({&mTaper, taperXform(hipL, kneeL, 0.085f), denim});
+    out.push_back({&mTaper, taperXform(kneeL, ankL, 0.064f), denim});
+    out.push_back({&mTaper, taperXform(hipR, kneeR, 0.085f), denim});
+    out.push_back({&mTaper, taperXform(kneeR, ankR, 0.064f), denim});
+    out.push_back({&mSphere, ballXform(kneeL, 0.060f), denim});
+    out.push_back({&mSphere, ballXform(kneeR, 0.060f), denim});
+    out.push_back({&mSphere, ballXform(hipL, 0.088f), denim});
+    out.push_back({&mSphere, ballXform(hipR, 0.088f), denim});
     for (int ft = 0; ft < 2; ft++) {
         Vec3 fp = ft == 0 ? footL : footR;
-        Mat4 sm = Mat4::translation(fp + Vec3(0, 0.035f, 0)) *
-                  Mat4::rotateY(s.yaw + (ft == 0 ? 0.15f : -0.15f));
-        sm = Mat4::mul(sm, Mat4::scale({0.27f, 0.09f, 0.105f}));
-        out.push_back({&mBox, sm, shoe});
+        float yaw = s.yaw + (ft == 0 ? 0.15f : -0.15f);
+        // mesh length lies along local x; rotateY convention matches the old shoe box
+        Mat4 sm = Mat4::translation(fp + Vec3(0, 0.020f, 0)) * Mat4::rotateY(yaw);
+        out.push_back({&mShoeSole, sm, sole});
+        out.push_back({&mShoeUpper, Mat4::mul(Mat4::mul(sm, Mat4::translation({0.01f, 0.045f, 0})),
+                       Mat4::scale({0.115f, 0.050f, 0.050f})), upper});
+        // ankle cuff blends the shin into the shoe
+        Vec3 ank = ft == 0 ? ankL : ankR;
+        out.push_back({&mSphere, ballXform(ank, 0.056f), upper});
     }
-    // torso + head + cap
-    out.push_back({&mCapsule, capsuleXform(hipPos + Vec3(0, 0.05f, 0), neck, 0.125f), shirt});
+    // torso: hips -> chest (wider at the shoulders), hem + belt
+    Vec3 chest = neck - bodyUp * 0.04f;
+    out.push_back({&mTaper, taperXform(hipPos - bodyUp * 0.02f, chest, 0.125f), shirt});
+    out.push_back({&mSphere, Mat4::mul(Mat4::translation(chest - bodyUp * 0.06f),
+                   Mat4::scale({0.150f, 0.115f, 0.140f})), shirt});             // shoulders / chest
+    out.push_back({&mSphere, Mat4::mul(Mat4::translation(hipPos + Vec3(0, -0.03f, 0)),
+                   Mat4::scale({0.130f, 0.100f, 0.120f})), denim});             // pelvis
+    out.push_back({&mTaper, taperXform(hipPos + bodyUp * 0.05f, hipPos + bodyUp * 0.09f, 0.126f), belt});
+    // neck, head, hair, cap
+    out.push_back({&mTaper, taperXform(neck - bodyUp * 0.02f, head - bodyUp * 0.04f, 0.045f), skin});
     out.push_back({&mSphere, Mat4::mul(Mat4::translation(head),
-                   Mat4::scale({0.115f, 0.125f, 0.115f})), skin});
-    Mat4 capm = Mat4::translation(head + Vec3(0, 0.10f, 0)) * Mat4::rotateY(s.yaw);
-    out.push_back({&mSphere, Mat4::mul(capm, Mat4::scale({0.125f, 0.075f, 0.125f})), cap});
-    out.push_back({&mBox, Mat4::mul(Mat4::translation(head + f * 0.12f + Vec3(0, 0.095f, 0)),
-                   Mat4::rotateY(s.yaw) * Mat4::scale({0.16f, 0.02f, 0.12f})), cap});
+                   Mat4::scale({0.108f, 0.125f, 0.105f})), skin});
+    out.push_back({&mSphere, Mat4::mul(Mat4::translation(head - f * 0.035f + Vec3(0, 0.01f, 0)),
+                   Mat4::scale({0.112f, 0.11f, 0.108f})), hair});               // hair mass behind the cap
+    Mat4 capm = Mat4::translation(head + Vec3(0, 0.07f, 0)) * Mat4::rotateY(s.yaw);
+    out.push_back({&mSphere, Mat4::mul(capm, Mat4::scale({0.122f, 0.085f, 0.120f})), cap});
+    out.push_back({&mBox, Mat4::mul(Mat4::translation(head + f * 0.12f + Vec3(0, 0.060f, 0)),
+                   Mat4::rotateY(s.yaw) * Mat4::scale({0.16f, 0.018f, 0.12f})), cap});
+    out.push_back({&mSphere, ballXform(head + f * 0.095f + rgt * 0.035f + Vec3(0, 0.005f, 0), 0.012f), hair}); // eye L
+    out.push_back({&mSphere, ballXform(head + f * 0.095f - rgt * 0.035f + Vec3(0, 0.005f, 0), 0.012f), hair}); // eye R
 
-    // arms
-    Vec3 shoL = neck - rgt * 0.20f + Vec3(0, -0.04f, 0);
-    Vec3 shoR = neck + rgt * 0.20f + Vec3(0, -0.04f, 0);
+    // arms: counter-rotate shoulders with the carve
+    Vec3 shTwist = f * (s.lean * 0.05f);
+    Vec3 shoL = neck - rgt * 0.20f + Vec3(0, -0.04f, 0) - shTwist;
+    Vec3 shoR = neck + rgt * 0.20f + Vec3(0, -0.04f, 0) + shTwist;
     Vec3 handL, handR;
     if (bail_) {
-        unsigned sd = s.flailSeed + 5;
-        handL = shoL + Vec3(randf(sd) - 0.5f, randf(sd) - 0.6f, randf(sd) - 0.5f) * 1.1f;
-        handR = shoR + Vec3(randf(sd) - 0.5f, randf(sd) - 0.7f, randf(sd) - 0.5f) * 1.1f;
+        handL = shoL + Vec3(std::sin(flop * 1.6f), -0.25f + 0.5f * std::sin(flop * 2.3f), std::cos(flop * 1.2f)) * 0.55f;
+        handR = shoR + Vec3(std::sin(flop * 1.4f + 1.f), -0.25f + 0.5f * std::cos(flop * 2.0f), std::sin(flop * 1.7f)) * 0.55f;
+        if (handL.y < s.pos.y + 0.04f) handL.y = s.pos.y + 0.04f;
+        if (handR.y < s.pos.y + 0.04f) handR.y = s.pos.y + 0.04f;
     } else if (s.grab != G_NONE) {
         Vec3 gp;
         switch (s.grab) {
@@ -580,10 +686,10 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
         handR = gp; // trailing hand grabs
         handL = shoL + Vec3(-0.25f, -0.28f, 0.15f) + f * 0.1f;
     } else {
-        float swing = s.pushAnim > 0 ? std::sin((1 - s.pushAnim / 0.75f) * 6.28f) * 0.3f : 0;
-        float outAmt = 0.22f + std::abs(s.lean) * 0.35f + (s.state == S_GRIND ? 0.15f : 0);
-        handL = shoL + (rgt * -outAmt) + Vec3(0, -0.30f + cr * -0.05f, 0) + f * (0.08f + swing);
-        handR = shoR + (rgt * outAmt) + Vec3(0, -0.30f + cr * -0.05f, 0) + f * (0.05f - swing);
+        float swing = push ? std::sin((1 - s.pushAnim / 0.75f) * 6.28f) * 0.3f : 0;
+        float outAmt = 0.22f + std::abs(s.lean) * 0.35f + (s.state == S_GRIND ? 0.15f : 0) + (air ? 0.10f : 0.f);
+        handL = shoL + (rgt * -outAmt) + Vec3(0, -0.30f + cr * -0.05f + (air ? 0.12f : 0.f), 0) + f * (0.08f + swing);
+        handR = shoR + (rgt * outAmt) + Vec3(0, -0.30f + cr * -0.05f + (air ? 0.12f : 0.f), 0) + f * (0.05f - swing);
         if (s.state == S_GRIND) {
             float wb = s.balance * 0.35f;
             handL = handL + Vec3(0, wb, 0) + f * 0.12f;
@@ -596,10 +702,16 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     }
     Vec3 elbL = twoBoneIK(shoL, handL, 0.30f, 0.27f, Vec3(0, -1, 0) - f * 0.4f - rgt * 0.4f);
     Vec3 elbR = twoBoneIK(shoR, handR, 0.30f, 0.27f, Vec3(0, -1, 0) - f * 0.4f + rgt * 0.4f);
-    out.push_back({&mCapsule, capsuleXform(shoL, elbL, 0.055f), shirt});
-    out.push_back({&mCapsule, capsuleXform(elbL, handL, 0.045f), skin});
-    out.push_back({&mCapsule, capsuleXform(shoR, elbR, 0.055f), shirt});
-    out.push_back({&mCapsule, capsuleXform(elbR, handR, 0.045f), skin});
+    out.push_back({&mSphere, ballXform(shoL, 0.068f), shirt});
+    out.push_back({&mSphere, ballXform(shoR, 0.068f), shirt});
+    out.push_back({&mTaper, taperXform(shoL, elbL, 0.058f), shirt});   // short sleeve covers the upper arm
+    out.push_back({&mTaper, taperXform(elbL, handL, 0.044f), skin});
+    out.push_back({&mTaper, taperXform(shoR, elbR, 0.058f), shirt});
+    out.push_back({&mTaper, taperXform(elbR, handR, 0.044f), skin});
+    out.push_back({&mSphere, ballXform(elbL, 0.046f), skin});
+    out.push_back({&mSphere, ballXform(elbR, 0.046f), skin});
+    out.push_back({&mSphere, ballXform(handL, 0.048f), skin});
+    out.push_back({&mSphere, ballXform(handR, 0.048f), skin});
 
     // bail: draw loose board separately
     if (s.state == S_BAIL) drawBoard(out, bm, true);

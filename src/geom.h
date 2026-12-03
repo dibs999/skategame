@@ -20,6 +20,18 @@ struct MeshBuilder {
         v.push_back(x);
         return (unsigned)v.size() - 1;
     }
+    // Baked vertex AO: the alpha channel of the vertex colour multiplies ambient light.
+    void darken(unsigned vi, float f) { v[vi].a *= f; }
+    // Contact darkening for everything built so far: vertices within 'reach' above baseY
+    // on steep faces get up to 'strength' darker. Call after building a mesh in world space.
+    void bakeContactAO(float baseY, float reach, float strength) {
+        for (auto& x : v) {
+            if (std::abs(x.ny) > 0.6f) continue;
+            float t = clampf((x.py - baseY) / reach, 0.f, 1.f);
+            x.a *= 1.f - strength * (1.f - t) * (1.f - t);
+        }
+    }
+
     void tri(unsigned a, unsigned b, unsigned c) { idx.push_back(a); idx.push_back(b); idx.push_back(c); }
 
     void quad(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& n,
@@ -43,7 +55,33 @@ struct MeshBuilder {
             cc = c + Vec3(n.x*h.x, n.y*h.y, n.z*h.z);
             Vec3 p0 = cc - t*h - b*h, p1 = cc + t*h - b*h,
                  p2 = cc + t*h + b*h, p3 = cc - t*h + b*h;
+            size_t first = v.size();
             quad(p0, p1, p2, p3, n, h.len(), h.len());
+            // contact AO: side faces get darker toward their lower edge (stairs, ledges, blocks)
+            if (std::abs(n.y) < 0.5f)
+                for (size_t k = first; k < v.size(); k++)
+                    if (v[k].py < c.y) v[k].a *= 0.72f;
+        }
+    }
+
+    // Tapered limb: radius r0 at a, r1 at b (no caps; hide the ends with spheres).
+    void taper(const Vec3& a, const Vec3& b, float r0, float r1, int seg = 10) {
+        Vec3 ax = (b - a).normalized();
+        Vec3 t = (std::abs(ax.y) < 0.9f) ? ax.cross({0,1,0}).normalized()
+                                       : ax.cross({1,0,0}).normalized();
+        Vec3 bb = ax.cross(t).normalized();
+        unsigned base0 = (unsigned)v.size();
+        float slope = (r0 - r1) / std::max((b - a).len(), 1e-4f);
+        for (int i = 0; i <= seg; i++) {
+            float a_ = i / (float)seg * 6.2831853f;
+            Vec3 n = t * std::cos(a_) + bb * std::sin(a_);
+            Vec3 nn = (n + ax * slope).normalized();
+            vert(a + n * r0, nn, i / (float)seg * 2, 0);
+            vert(b + n * r1, nn, i / (float)seg * 2, 1);
+        }
+        for (int i = 0; i < seg; i++) {
+            unsigned i0 = base0 + i * 2, i1 = i0 + 1, i2 = i0 + 3, i3 = i0 + 2;
+            tri(i0, i1, i2); tri(i0, i2, i3);
         }
     }
 
@@ -120,6 +158,10 @@ struct MeshBuilder {
             unsigned i2 = vert(cur[1], n, 1, (i+1)/(float)segs*4);
             unsigned i3 = vert(cur[0], n, 0, (i+1)/(float)segs*4);
             tri(i0, i1, i2); tri(i0, i2, i3);
+            // contact AO in the transition foot (rows near the flat)
+            float f0 = 0.68f + 0.32f * clampf((i - 1) / (segs * 0.35f), 0.f, 1.f);
+            float f1 = 0.68f + 0.32f * clampf(i / (segs * 0.35f), 0.f, 1.f);
+            darken(i0, f0); darken(i1, f0); darken(i2, f1); darken(i3, f1);
             // back wall
             if (i == segs) {
                 float h = p.y - org.y;
@@ -164,7 +206,8 @@ struct MeshBuilder {
                 float dydr = D * 6.f * t * (1-t) / (R*0.55f);
                 Vec3 n(std::cos(a)*dydr, 1.f, std::sin(a)*dydr);
                 n = n.normalized();
-                vert(p, n, i/(float)segA*8.f, t*4.f);
+                unsigned vi = vert(p, n, i/(float)segA*8.f, t*4.f);
+                darken(vi, 1.f - 0.30f * smoothstepf(0.55f, 1.f, t)); // darker toward the floor
             }
         }
         for (int j = 0; j < segR; j++)

@@ -15,6 +15,11 @@ struct TexSet {
     GLuint bark = 0;
     GLuint leaf = 0;
     GLuint curbPaint = 0;     // white/yellow painted concrete (curbs)
+    GLuint brick = 0;         // red/brown brick with mortar, soot and chips
+    GLuint graffiti = 0;      // painted wall with layered tags and throw-ups
+    GLuint stickers = 0;      // 4x4 atlas of skate stickers on a scuffed plate
+    GLuint grass = 0;         // lawn with clover patches and dry spots
+    GLuint rail = 0;          // worn painted steel rail (chipped paint, rust)
 };
 
 void generateAllTextures(TexSet& t);

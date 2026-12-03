@@ -14,6 +14,7 @@
 #include "game.h"
 #include "vfont.h"
 #include "hud.h"
+#include "gfx_settings.h"
 
 int main(int argc, char** argv) {
     bool fullscreen = false;
@@ -37,13 +38,14 @@ int main(int argc, char** argv) {
     if (glewInit() != GLEW_OK) { fprintf(stderr, "glew init failed\n"); return 1; }
     glGetError();
 
-    Shader lit, depth, sky, bright, blur, comp, line, point;
+    Shader lit, depth, sky, bright, blur, comp, fxaaSh, line, point;
     if (!lit.compile(LIT_VS, LIT_FS)) return 1;
     if (!depth.compile(DEPTH_VS, DEPTH_FS)) return 1;
     if (!sky.compile(SKY_VS, SKY_FS)) return 1;
     if (!bright.compile(FSQ_VS, BRIGHT_FS)) return 1;
     if (!blur.compile(FSQ_VS, BLUR_FS)) return 1;
     if (!comp.compile(FSQ_VS, COMPOSITE_FS)) return 1;
+    if (!fxaaSh.compile(FSQ_VS, FXAA_FS)) return 1;
     if (!line.compile(LINE_VS, LINE_FS)) return 1;
     if (!point.compile(POINT_VS, POINT_FS)) return 1;
 
@@ -79,20 +81,37 @@ int main(int argc, char** argv) {
         glBindVertexArray(0);
     };
 
-    FBO shadowFbo, sceneFbo, bloomA, bloomB;
-    shadowFbo.create(2048, 2048, true, false);
-    sceneFbo.create(W, H, false, true);
-    bloomA.create(W / 4, H / 4, false, true);
-    bloomB.create(W / 4, H / 4, false, true);
+    GfxSettings gfx;
+    FBO shadowFbo, sceneFbo, bloomA, bloomB, bloomC, bloomD, ldrFbo;
+    int shadowSize = gfx.shadowMapSize();
+    shadowFbo.create(shadowSize, shadowSize, true, false);
+    auto makeTargets = [&] {
+        sceneFbo.create(W, H, false, true);
+        ldrFbo.create(W, H, false, false);
+        bloomA.create(std::max(W / 4, 1), std::max(H / 4, 1), false, true);
+        bloomB.create(std::max(W / 4, 1), std::max(H / 4, 1), false, true);
+        bloomC.create(std::max(W / 16, 1), std::max(H / 16, 1), false, true);
+        bloomD.create(std::max(W / 16, 1), std::max(H / 16, 1), false, true);
+    };
+    makeTargets();
 
     LineBatch lb; lb.init();
     SpriteBatch sb; sb.init();
     HUD hud;
 
-    Vec3 sunDir = Vec3(0.55f, 0.62f, 0.35f).normalized(); // direction TO the sun
+    // golden hour: sun about 22 degrees above the horizon, warm light, long shadows
+    Vec3 sunDir = Vec3(0.72f, 0.38f, 0.46f).normalized(); // direction TO the sun
+    const Vec3 sunColor(2.05f, 1.55f, 1.02f);
+    const Vec3 fogColor(0.78f, 0.70f, 0.62f);
+    const Vec3 fogSun(1.00f, 0.74f, 0.48f);
+    const float shadowExtent = 28.f;                       // half size of the shadow box (m)
     Vec3 camPos = game.s.pos + Vec3(-3, 1, 0);
     Vec3 camTarget = game.s.pos;
     float camRoll = 0;
+    float camYaw = game.s.yaw;
+    float camFov = 82.f;
+    float camDip = 0;
+    bool prevF[4] = {false, false, false, false}, prevH = false;
 
     Input in;
     bool prevJump = false, prevSet = false, prevGo = false;
@@ -113,9 +132,7 @@ int main(int argc, char** argv) {
             if (ev.type == SDL_QUIT) running = false;
             if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_RESIZED) {
                 W = ev.window.data1; H = ev.window.data2;
-                sceneFbo.create(W, H, false, true);
-                bloomA.create(W / 4, H / 4, false, true);
-                bloomB.create(W / 4, H / 4, false, true);
+                makeTargets();
             }
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
         }
@@ -140,6 +157,24 @@ int main(int argc, char** argv) {
         in.jump = in.jump && !prevJump;
         prevJump = jumpNow; prevSet = k[SDL_SCANCODE_M]; prevGo = k[SDL_SCANCODE_T];
 
+        // graphics toggles (edge triggered): F1 shadows, F2 bloom, F3 FXAA, F4 motion blur, H help
+        {
+            bool nowF[4] = {k[SDL_SCANCODE_F1] != 0, k[SDL_SCANCODE_F2] != 0,
+                            k[SDL_SCANCODE_F3] != 0, k[SDL_SCANCODE_F4] != 0};
+            bool nowH = k[SDL_SCANCODE_H] != 0;
+            if (nowF[0] && !prevF[0]) {
+                gfx.shadows = (gfx.shadows + 1) % 3;
+                int ns = gfx.shadowMapSize();
+                if (ns != shadowSize) { shadowSize = ns; shadowFbo.create(ns, ns, true, false); }
+            }
+            if (nowF[1] && !prevF[1]) gfx.bloom = !gfx.bloom;
+            if (nowF[2] && !prevF[2]) gfx.fxaa = !gfx.fxaa;
+            if (nowF[3] && !prevF[3]) gfx.motionBlur = !gfx.motionBlur;
+            if (nowH && !prevH) gfx.showHelp = !gfx.showHelp;
+            for (int i = 0; i < 4; i++) prevF[i] = nowF[i];
+            prevH = nowH;
+        }
+
         // physics substeps
         float rem = frameDt;
         while (rem > 0) {
@@ -148,20 +183,43 @@ int main(int argc, char** argv) {
             rem -= dt;
         }
         in.setMarker = in.goMarker = false; // edge-triggered consumed
+        if (game.landKick > 0) {                 // landing: camera dips, then recovers
+            camDip = std::max(camDip, game.landKick * 0.28f);
+            game.landKick = 0;
+        }
 
         // ---------- camera: low "filmer" cam ----------
+        camDip = dampf(camDip, 0, 7, frameDt);
         {
-            Vec3 f(std::cos(game.s.yaw), 0, std::sin(game.s.yaw));
-            Vec3 rgt(-std::sin(game.s.yaw), 0, std::cos(game.s.yaw));
+            // heading lags the skater a bit so carves feel weighty; bail keeps the last heading
+            if (game.s.state != S_BAIL) camYaw = dampAngle(camYaw, game.s.yaw, 5.5f, frameDt);
+            Vec3 f(std::cos(camYaw), 0, std::sin(camYaw));
+            Vec3 rgt(-std::sin(camYaw), 0, std::cos(camYaw));
             float sp = game.s.speed;
             float dist = 2.6f + sp * 0.17f;
+            Vec3 pivot = game.s.pos + Vec3(0, 0.8f, 0);
             Vec3 desired = game.s.pos - f * dist + Vec3(0, 0.62f + sp * 0.012f, 0)
                          + rgt * (game.s.lean * 0.5f);
+            if (game.s.state == S_AIR) desired.y += 0.12f;
+            // collision-free pull-in: march from the pivot to the desired spot, stop before geometry
+            {
+                Vec3 last = pivot;
+                const int steps = 10;
+                for (int i = 1; i <= steps; i++) {
+                    Vec3 p = pivot + (desired - pivot) * (i / (float)steps);
+                    float g = game.world.supportHeight(p.x, p.z, p.y + 2.f);
+                    if (p.y < g + 0.25f && g > game.s.pos.y + 0.3f) { desired = last; break; }
+                    last = p;
+                }
+            }
             // keep camera above ground
             float gy = game.world.supportHeight(desired.x, desired.z, desired.y + 2.f);
             if (desired.y < gy + 0.35f) desired.y = gy + 0.35f;
+            desired.y -= camDip;
             camPos = dampv(camPos, desired, 7.5f, frameDt);
-            Vec3 look = game.s.pos + f * 1.0f + Vec3(0, 0.68f, 0);
+            // look ahead along the velocity so the camera anticipates the line
+            Vec3 ahead(game.s.vel.x, 0, game.s.vel.z);
+            Vec3 look = game.s.pos + f * 1.0f + ahead * 0.10f + Vec3(0, 0.68f, 0);
             camTarget = dampv(camTarget, look, 10.f, frameDt);
             camRoll = dampf(camRoll, game.s.lean * 0.05f, 6, frameDt);
         }
@@ -174,7 +232,9 @@ int main(int argc, char** argv) {
         Vec3 camFinal = camPos + shakeOff;
 
         // matricies
-        float fov = (82.f + std::min(game.s.speed * 0.85f, 22.f) + game.fovBoost) * 3.14159f / 180.f;
+        float fovTarget = 80.f + std::min(game.s.speed * 0.85f, 22.f) + game.fovBoost + camDip * 12.f;
+        camFov = dampf(camFov, fovTarget, 4.f, frameDt);
+        float fov = camFov * 3.14159f / 180.f;
         float aspect = (float)W / (float)H;
         Mat4 proj = Mat4::perspective(fov, aspect, 0.08f, 700.f);
         Mat4 view = Mat4::lookAt(camFinal, camTarget, {0, 1, 0});
@@ -184,13 +244,21 @@ int main(int argc, char** argv) {
         }
         Mat4 vp = Mat4::mul(proj, view);
 
-        // shadow camera: ortho box following player
+        // shadow camera: ortho box following the player, snapped to shadow texels so
+        // shadow edges do not shimmer while moving
         Mat4 shadowVP;
+        float texelWorld = 2.f * shadowExtent / (float)shadowSize;
         {
             Vec3 c = game.s.pos;
-            Vec3 eye = c + sunDir * 45.f;
-            Mat4 lv = Mat4::lookAt(eye, c, {0, 1, 0});
-            Mat4 lp = Mat4::ortho(-28, 28, -28, 28, 5, 90);
+            Vec3 lz = sunDir;
+            Vec3 lr = Vec3(0, 1, 0).cross(lz).normalized();
+            Vec3 lu = lz.cross(lr);
+            float cr = std::floor(c.dot(lr) / texelWorld) * texelWorld;
+            float cu = std::floor(c.dot(lu) / texelWorld) * texelWorld;
+            Vec3 cs = lr * cr + lu * cu + lz * c.dot(lz);
+            Vec3 eye = cs + sunDir * 45.f;
+            Mat4 lv = Mat4::lookAt(eye, cs, {0, 1, 0});
+            Mat4 lp = Mat4::ortho(-shadowExtent, shadowExtent, -shadowExtent, shadowExtent, 5, 90);
             shadowVP = Mat4::mul(lp, lv);
         }
 
@@ -208,6 +276,7 @@ int main(int argc, char** argv) {
         glPolygonOffset(2.f, 4.f);
         depth.use();
         for (auto& d : draws) {
+            if (gfx.shadows == 0) break;
             if (!d.castShadow) continue;
             Mat4 mvp = Mat4::mul(shadowVP, d.model);
             depth.setMat4("uMVP", mvp);
@@ -217,7 +286,7 @@ int main(int argc, char** argv) {
 
         // ---------- scene pass ----------
         sceneFbo.bind();
-        glClearColor(0.5f, 0.65f, 0.85f, 1);
+        glClearColor(fogColor.x, fogColor.y, fogColor.z, 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         // sky
         glDepthMask(GL_FALSE);
@@ -227,18 +296,26 @@ int main(int argc, char** argv) {
         sky.setMat4("uMVP", Mat4::mul(vp, skyM));
         sky.setVec3("uSunDir", sunDir);
         sky.setF("uTime", timeAcc);
+        sky.setVec3("uFogColor", fogColor);
+        sky.setVec3("uFogSun", fogSun);
         skyCube.draw();
         glDepthFunc(GL_LESS);
         glDepthMask(GL_TRUE);
         // lit scene
         lit.use();
         lit.setVec3("uSunDir", sunDir);
-        lit.setVec3("uSunColor", {1.55f, 1.42f, 1.15f});
+        lit.setVec3("uSunColor", sunColor);
         lit.setVec3("uCamPos", camFinal);
-        lit.setVec3("uAmbientTop", {0.26f, 0.33f, 0.45f});
-        lit.setVec3("uAmbientBottom", {0.20f, 0.18f, 0.16f});
-        lit.setVec3("uFogColor", {0.72f, 0.80f, 0.90f});
+        lit.setVec3("uAmbientTop", {0.30f, 0.36f, 0.50f});      // cool sky fill
+        lit.setVec3("uAmbientBottom", {0.26f, 0.20f, 0.15f});   // warm ground bounce
+        lit.setVec3("uFogColor", fogColor);
+        lit.setVec3("uFogSun", fogSun);
         lit.setF("uFogDensity", 0.0045f);
+        lit.setF("uHeightFog", 0.35f);
+        lit.setF("uRim", 0.35f);
+        lit.setF("uShadowQuality", (float)gfx.shadows);
+        lit.setF("uShadowTexel", 1.f / (float)shadowSize);
+        lit.setF("uNormalOffset", texelWorld * 1.5f);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, shadowFbo.tex);
         lit.setI("uShadowMap", 1);
@@ -256,6 +333,9 @@ int main(int argc, char** argv) {
             lit.setF("uAO", d.mat.ao);
             lit.setF("uMetal", d.mat.metal);
             lit.setF("uEmissive", d.mat.emissive);
+            bool grimy = d.mat.tex && (d.mat.tex == game.tex.concrete || d.mat.tex == game.tex.concreteBowl ||
+                                       d.mat.tex == game.tex.asphalt);
+            lit.setF("uGrime", (grimy || d.mat.grime > 0.f) ? 1.f : 0.f);
             if (d.mat.tex) {
                 glBindTexture(GL_TEXTURE_2D, d.mat.tex);
                 lit.setI("uTex", 0);
@@ -264,6 +344,32 @@ int main(int argc, char** argv) {
                 lit.setF("uUseTex", 0.f);
             }
             d.mesh->draw();
+        }
+        // speed lines: streaks around the camera that fade in above ~11 m/s
+        {
+            float sl = smoothstepf(11.f, 22.f, game.s.speed) * 0.35f;
+            if (sl > 0.01f) {
+                Vec3 cf = (camTarget - camFinal).normalized();
+                Vec3 cr = cf.cross({0, 1, 0}).normalized();
+                Vec3 cu = cr.cross(cf);
+                unsigned sd = (unsigned)(timeAcc * 60.f) * 2654435761u + 7u;
+                for (int i = 0; i < 26; i++) {
+                    float ox = (randf(sd) - 0.5f) * 8.f, oy = (randf(sd) - 0.5f) * 4.5f, oz = 2.5f + randf(sd) * 7.f;
+                    if (std::abs(ox) < 1.3f && std::abs(oy) < 0.9f) continue; // keep the centre clear
+                    Vec3 p = camFinal + cf * oz + cr * ox + cu * oy;
+                    float len = 0.8f + game.s.speed * 0.12f;
+                    lb.line(p, p - cf * len, {1.0f, 0.95f, 0.85f}, sl);
+                }
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                glDepthMask(GL_FALSE);
+                line.use();
+                line.setMat4("uMVP", vp);
+                glLineWidth(1.5f);
+                lb.flush();
+                glDepthMask(GL_TRUE);
+                glDisable(GL_BLEND);
+            }
         }
         // particles
         sb.data.clear();
@@ -277,30 +383,50 @@ int main(int argc, char** argv) {
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
 
-        // ---------- bloom ----------
+        // ---------- bloom: bright pass, 1/4 res blur, then a 1/16 res wide blur ----------
         glDisable(GL_DEPTH_TEST);
-        bloomA.bind();
-        bright.use();
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, sceneFbo.tex);
-        bright.setI("uTex", 0);
-        drawFSQ();
-        for (int i = 0; i < 3; i++) {
-            bloomB.bind();
-            blur.use();
+        if (gfx.bloom) {
+            bloomA.bind();
+            bright.use();
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, sceneFbo.tex);
+            bright.setI("uTex", 0);
+            drawFSQ();
+            for (int i = 0; i < 2; i++) {
+                bloomB.bind();
+                blur.use();
+                glBindTexture(GL_TEXTURE_2D, bloomA.tex);
+                blur.setI("uTex", 0);
+                blur.setVec2("uDir", 1.f / bloomA.w, 0.f);
+                drawFSQ();
+                bloomA.bind();
+                glBindTexture(GL_TEXTURE_2D, bloomB.tex);
+                blur.setVec2("uDir", 0.f, 1.f / bloomB.h);
+                drawFSQ();
+            }
+            // downsample into the wide chain (bilinear fetch from the 1/4 res result)
+            bloomC.bind();
             glBindTexture(GL_TEXTURE_2D, bloomA.tex);
-            blur.setI("uTex", 0);
             blur.setVec2("uDir", 1.f / bloomA.w, 0.f);
             drawFSQ();
-            bloomA.bind();
-            glBindTexture(GL_TEXTURE_2D, bloomB.tex);
-            blur.setVec2("uDir", 0.f, 1.f / bloomB.h);
-            drawFSQ();
+            for (int i = 0; i < 3; i++) {
+                bloomD.bind();
+                glBindTexture(GL_TEXTURE_2D, bloomC.tex);
+                blur.setVec2("uDir", 1.f / bloomC.w, 0.f);
+                drawFSQ();
+                bloomC.bind();
+                glBindTexture(GL_TEXTURE_2D, bloomD.tex);
+                blur.setVec2("uDir", 0.f, 1.f / bloomD.h);
+                drawFSQ();
+            }
+        } else {
+            bloomA.bind(); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
+            bloomC.bind(); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
         }
 
-        // ---------- composite ----------
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, W, H);
+        // ---------- composite (to LDR target when FXAA is on, otherwise straight to screen) ----------
+        if (gfx.fxaa) ldrFbo.bind();
+        else { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, W, H); }
         comp.use();
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, sceneFbo.tex);
@@ -308,12 +434,31 @@ int main(int argc, char** argv) {
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, bloomA.tex);
         comp.setI("uBloom", 1);
-        comp.setF("uBloomAmt", 0.55f);
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, bloomC.tex);
+        comp.setI("uBloom2", 2);
+        glActiveTexture(GL_TEXTURE0);
+        float spN = smoothstepf(6.f, 22.f, game.s.speed);
+        comp.setF("uBloomAmt", gfx.bloom ? 0.55f : 0.f);
         comp.setF("uDistort", 0.030f + game.s.speed * 0.0025f); // fisheye feel, more at speed
-        comp.setF("uVignette", 0.25f);
-        comp.setF("uExposure", 1.35f);
+        comp.setF("uVignette", 0.30f + spN * 0.15f);
+        comp.setF("uExposure", 1.20f);
         comp.setF("uFlash", game.flash * 0.4f);
+        comp.setF("uTime", timeAcc);
+        comp.setF("uMotionBlur", gfx.motionBlur ? spN * 0.10f : 0.f);
+        comp.setF("uCA", 0.0015f + spN * 0.004f + game.shake * 0.002f);
+        comp.setF("uGrain", 0.035f);
+        comp.setF("uGrade", 1.0f);
         drawFSQ();
+        if (gfx.fxaa) {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, W, H);
+            fxaaSh.use();
+            glBindTexture(GL_TEXTURE_2D, ldrFbo.tex);
+            fxaaSh.setI("uTex", 0);
+            fxaaSh.setVec2("uTexel", 1.f / W, 1.f / H);
+            drawFSQ();
+        }
         glEnable(GL_DEPTH_TEST);
 
         // ---------- HUD ----------
@@ -324,7 +469,7 @@ int main(int argc, char** argv) {
         line.use();
         line.setMat4("uMVP", ortho);
         glLineWidth(2.f);
-        hud.draw(lb, game, W, H);
+        hud.draw(lb, game, W, H, gfx);
         lb.flush();
         glDisable(GL_BLEND);
         glEnable(GL_DEPTH_TEST);

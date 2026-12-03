@@ -14,11 +14,34 @@ Alle Texturen, Modelle und die Karte werden zur Laufzeit prozedural erzeugt. Es 
 | Leertaste | Ollie abspringen, aus Grind springen |
 | Pfeiltasten (in der Luft) | Flip-Tricks: links Kickflip, rechts Heelflip, runter Pop Shove-it, hoch 360 Flip |
 | Q / E / F / G (in der Luft) | Grabs: Indy, Melon, Nose, Tail |
+| F1 | Schatten: Aus / Mittel (2048, PCF) / Hoch (4096, Poisson) |
+| F2 | Bloom an/aus |
+| F3 | FXAA an/aus |
+| F4 | Bewegungsunschaerfe an/aus |
+| H | Grafik-Overlay mit den aktuellen Einstellungen |
 | M | Marker setzen |
 | T | Zum Marker teleportieren |
 | Esc | Beenden |
 
 Start mit `--fullscreen` fuer Vollbild.
+
+## Grafik
+
+Die Szene ist auf eine Golden-Hour-Stimmung im Skate-3-Stil abgestimmt. Alles wird prozedural erzeugt.
+
+- **Licht:** tiefstehende warme Sonne, Hemisphaeren-Ambient (kuehler Himmel, warmer Bodenreflex), Fresnel-Rim, normalisierter Blinn-Phong-Glanz, gebackenes Vertex-AO (Kontaktabdunklung an Kanten, Treppen, Bowl und Rampen).
+- **Schatten:** Sonnen-Shadow-Map mit Texel-Snapping (kein Flimmern), Normal-Offset, 3x3-PCF oder rotierender Poisson-Filter. Groesse 2048 oder 4096 (F1).
+- **Materialien:** Dreck- und Nasspfuetzen in Weltkoordinaten auf Beton und Asphalt, Himmelsreflexion auf Metall und nassen Flaechen.
+- **Nebel:** Distanznebel plus Hoehennebel, zur Sonne hin warm gestreut. Der Himmel nutzt dieselbe Horizontfarbe.
+- **Himmel:** Farbverlauf, Sonnenscheibe mit Korona, zwei Wolkenschichten (Cumulus mit Sonnenschattierung, Cirrus), Horizontdunst.
+- **Post-Processing:** ACES-Tonemapping, Farbgrading (leicht entsaettigt, tuerkise Schatten, warme Lichter), Vignette, Filmkorn, chromatische Aberration und radiale Bewegungsunschaerfe skaliert mit der Geschwindigkeit, zweistufiger Bloom (1/4 und 1/16 Aufloesung), optional FXAA.
+- **Texturen:** Beton mit Fugen, Rissen, Flecken, Reifenspuren und Reliefschattierung, Asphalt, Holz mit Astloechern, abgenutztes Metall, Ziegel, Graffiti, Sticker-Atlas, Gras und lackierte Rails mit Rost. Mipmaps und anisotrope Filterung (GL_EXT_texture_filter_anisotropic, falls vorhanden).
+- **Skater und Board:** verjuengte Gliedmassen mit Gelenken, Sneaker mit Sohle, Kappe, Haare, Gesicht; Board mit Schrauben, Kingpin, Buchsen und Radkernen. Beim Bail kippt der Koerper um und die Glieder schlackern.
+- **Kamera:** nachlaufende Blickrichtung, Vorausblick entlang der Geschwindigkeit, geschwindigkeitsabhaengiges FOV, Kollisions-Pull-in, Absenken und FOV-Stoss bei der Landung, Shake.
+- **Effekte:** Staub, Funken, Landungsringe, Radspuren und Speedlines.
+- **HUD:** Trick-Popup mit Pop-in und Ausblenden, Combo-Timer-Balken unter dem Score.
+
+Die Belichtungs- und Grading-Werte (`uExposure`, `uGrade` und die Tints in `COMPOSITE_FS`) sind ohne Testlauf mit Grafik gesetzt und muessen am Bildschirm nachjustiert werden.
 
 ## Bauen
 
@@ -71,6 +94,7 @@ Das ersetzt keinen echten Build und keinen Lauf mit Grafik.
 | `src/world_query.cpp`, `src/world_fields.h` | Kollisionsabfragen (Gelaende, Boxen, Hoehenfelder, Grind-Kanten) |
 | `src/game.*` | Skater-Zustandsmaschine, Tricks, Grinds, Bail, Punkte, Partikel, Skater-Modell |
 | `src/hud.h`, `src/vfont.h` | HUD und Vektorschrift |
+| `src/gfx_settings.h` | Laufzeit-Grafikeinstellungen (F1 bis F4) |
 | `src/math3d.h` | Vektor- und Matrixmathematik |
 
 ## Wie die Karte definiert ist

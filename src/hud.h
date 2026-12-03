@@ -2,13 +2,14 @@
 #pragma once
 #include "vfont.h"
 #include "game.h"
+#include "gfx_settings.h"
 #include <cstdio>
 #include <string>
 
 struct HUD {
     VFont font;
 
-    void draw(LineBatch& lb, const Game& g, int W, int H) {
+    void draw(LineBatch& lb, const Game& g, int W, int H, const GfxSettings& gfx) {
         const Skater& s = g.s;
         float u = H / 540.f; // ui scale unit
         Vec3 white{0.95f, 0.95f, 0.92f};
@@ -16,20 +17,35 @@ struct HUD {
         Vec3 accent{1.0f, 0.55f, 0.15f};
         float z = 0;
 
-        // trick name bottom-left (Skate 3 style corner readout)
-        float tx = 18 * u, ty = H - 90 * u;
-        if (!s.trickName.empty()) {
-            font.drawBold(lb, s.trickName, tx, ty, 3.4f * u, white);
-            ty += 0;
-        }
-        // line score + multiplier under it
+        // trick name popup bottom-left: pops in with a short scale-up, fades out at the end
+        float tx = 18 * u, ty = H - 100 * u;
         char buf[64];
+        if (!s.trickName.empty()) {
+            float age = 2.2f - s.trickT;                       // seconds since the popup started
+            float pop = 1.f + 0.35f * std::exp(-age * 9.f);    // overshoot, settles to 1
+            float fade = clampf(s.trickT / 0.5f, 0.f, 1.f);
+            float sz = 3.4f * u * pop;
+            // dark underline accent bar
+            float tw = font.textWidth(s.trickName, sz);
+            lb.line({tx, ty + 34 * u, z}, {tx + tw, ty + 34 * u, z}, accent, 0.8f * fade);
+            lb.line({tx, ty + 36 * u, z}, {tx + tw * 0.6f, ty + 36 * u, z}, accent, 0.5f * fade);
+            font.drawBold(lb, s.trickName, tx, ty - (pop - 1.f) * 14 * u, sz, white, fade);
+        }
+        // line score + multiplier under it, plus a combo timer bar
         if (s.lineScore > 0) {
             snprintf(buf, sizeof buf, "%d", s.lineScore);
-            font.draw(lb, buf, tx, ty + 30 * u, 3.0f * u, accent);
-            snprintf(buf, sizeof buf, "%dX", s.mult);
-            font.draw(lb, buf, tx + font.textWidth("LINE", 0) * 0 + 150 * u,
-                      ty + 30 * u, 3.0f * u, accent);
+            font.draw(lb, buf, tx, ty + 44 * u, 3.0f * u, accent);
+            snprintf(buf, sizeof buf, "X%d", s.mult);
+            font.draw(lb, buf, tx + 150 * u, ty + 44 * u, 3.0f * u, accent);
+            float bw = 170 * u, by = ty + 76 * u;
+            float k = clampf(s.comboT / 3.0f, 0.f, 1.f);
+            Vec3 bc = k < 0.25f ? Vec3{1, 0.3f, 0.2f} : accent;
+            lb.line({tx, by, z}, {tx + bw, by, z}, dim, 0.5f);
+            lb.line({tx, by + 5 * u, z}, {tx + bw, by + 5 * u, z}, dim, 0.5f);
+            for (int i = 0; i < 6; i++) {
+                float yy = by + i * u;
+                lb.line({tx, yy, z}, {tx + bw * k, yy, z}, bc, 0.9f);
+            }
         }
         // total score top-left
         snprintf(buf, sizeof buf, "TOTAL %d", s.totalScore + s.lineScore);
@@ -77,8 +93,25 @@ struct HUD {
             float bw2 = font.textWidth(s.bailText, 3.2f * u);
             font.draw(lb, s.bailText, W / 2 - bw2 / 2, H * 0.30f + 52 * u, 3.2f * u, white);
         }
-        // controls hint first seconds (always small bottom-center)
-        const char* hint = "W PUSH  A/D CARVE  CTRL OLLIE  ARROWS TRICKS  Q/E/F/G GRAB  SPACE POP  M MARKER  T TELEPORT";
+        // controls hint (always small, bottom-center)
+        const char* hint = "W PUSH  A/D CARVE  CTRL OLLIE  ARROWS TRICKS  Q/E/F/G GRAB  SPACE POP  M MARKER  T TELEPORT  H HELP";
         font.draw(lb, hint, W / 2 - font.textWidth(hint, 1.6f * u) / 2, H - 22 * u, 1.6f * u, dim, 0.75f);
+
+        // graphics settings overlay
+        if (gfx.showHelp) {
+            float x = W / 2 - 150 * u, y = H * 0.28f, ls = 24 * u;
+            font.drawBold(lb, "GRAPHICS", x, y - 34 * u, 3.0f * u, accent);
+            auto row = [&](const char* key, const char* name, const char* val, bool on) {
+                snprintf(buf, sizeof buf, "%s  %s", key, name);
+                font.draw(lb, buf, x, y, 2.0f * u, white);
+                font.draw(lb, val, x + 230 * u, y, 2.0f * u, on ? accent : dim);
+                y += ls;
+            };
+            row("F1", "SHADOWS", gfx.shadowName(), gfx.shadows > 0);
+            row("F2", "BLOOM", gfx.bloom ? "ON" : "OFF", gfx.bloom);
+            row("F3", "FXAA", gfx.fxaa ? "ON" : "OFF", gfx.fxaa);
+            row("F4", "MOTION BLUR", gfx.motionBlur ? "ON" : "OFF", gfx.motionBlur);
+            row("H", "THIS PANEL", "ON", true);
+        }
     }
 };
