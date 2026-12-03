@@ -7,6 +7,7 @@
 #include "glcore.h"
 #include "texgen.h"
 #include "flick.h"
+#include "challenge.h"
 #include <vector>
 #include <string>
 #include <deque>
@@ -85,6 +86,15 @@ struct GrindDef {
 };
 const GrindDef& grindDef(GrindType t);
 
+// Simulation events for sound and UI, appended by Game::update and the trick code.
+// main.cpp reads and clears Game::events once per frame (tests read them directly).
+enum GameEventType { EV_POP, EV_LAND, EV_GRIND_START, EV_GRIND_END, EV_BAIL, EV_TRICK,
+                     EV_CHALLENGE_DONE, EV_CHALLENGE_FAIL };
+struct GameEvent {
+    GameEventType type;
+    float value = 0;    // EV_POP power, EV_LAND / EV_BAIL impact (m/s), EV_GRIND_START 1 = rail
+};
+
 struct Board {
     Vec3 pos, vel;          // only used ballistically during bail
     float spin = 0;
@@ -155,6 +165,7 @@ struct Skater {
     float trickT = 0;
     std::deque<std::string> comboLog; // last tricks of the current line, newest at the back
     bool lineOpen = false;  // a line is running (comboLog belongs to it)
+    int lineTricks = 0;     // tricks logged in the running line (combo challenges)
     bool pendingLand = false;
     float speed = 0;
     float pushAnim = 0;
@@ -190,6 +201,9 @@ struct Game {
     float timeScale = 1.f;
     float slowT = 0;        // real seconds of slow motion left
     Input cur;              // input of the current substep (landing reads stick and brake)
+    ChallengeSet challenges; // Spot Challenges, built from world.spots in resetSim
+    std::vector<GameEvent> events; // cleared by the reader (main.cpp each frame), capped
+    void pushEvent(GameEventType t, float v = 0);
     // skater/board meshes (built once)
     Mesh mCapsule, mSphere, mBox, mDeck, mDeckTop, mTruck, mWheel, mMarker, mFlag;
     Mesh mTaper, mWheelHub, mBolts, mShoeSole, mShoeUpper;
@@ -225,6 +239,9 @@ struct Game {
     void setMarkerHere();
     void teleportMarker();
     void gotoSpot(int i);
+    void startChallenge(int i);              // teleports to the spot and starts the clock
+    void abortChallenge();
+    void bankLine();                         // moves the running line into the total
 
     void drawSkater(std::vector<DrawItem>& out) const;
     void drawBoard(std::vector<DrawItem>& out, const Mat4& bm, bool loose) const;

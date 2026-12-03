@@ -20,6 +20,9 @@ Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, ode
 | Y | Zum Marker teleportieren |
 | Steuerkreuz unten | Marker setzen |
 | Steuerkreuz rechts | Zum naechsten Session-Spot springen |
+| Back | Session-Menue mit den Spot Challenges |
+| Start | Pause |
+| In Menues | Steuerkreuz hoch / runter waehlen, A bestaetigen, B zurueck (im Session-Menue: laufende Challenge abbrechen) |
 
 **Maus:** rechte Maustaste halten und die Maus bewegen. Die Bewegung ergibt einen virtuellen rechten Stick, der von selbst in die Mitte zurueckfedert. Maus zu dir ziehen ist "Stick zurueck", Maus wegschieben ist "Stick vor".
 
@@ -45,7 +48,10 @@ Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, ode
 | N | Zum naechsten Session-Spot springen |
 | M | Marker setzen |
 | T | Zum Marker teleportieren |
-| Esc | Beenden |
+| Tab | Session-Menue mit den Spot Challenges oeffnen / schliessen |
+| Esc / P | Pause (Weiter, Challenge abbrechen, Hilfe, Beenden). Esc beendet das Spiel nicht mehr direkt, Beenden geht ueber "QUIT" im Pausemenue |
+| Pfeil hoch / runter, Enter | In Menues waehlen und bestaetigen |
+| K | Sound an/aus |
 
 **Stick-Flick-Tricks** (Regular-Stance; "zurueck" heisst Stick zu dir ziehen, "rollen" heisst den Stick am Rand entlang drehen):
 
@@ -91,6 +97,43 @@ Alle Tricks laufen in `src/game_sim.cpp` (ohne GL) und sind in `tests/test_game.
 
 Board und Skater: Das Board liegt jetzt laengs zur Fahrtrichtung und der Skater steht seitlich darauf (Regular: linker Fuss vorne, Brust zur Zehenseite). Manual, Nose Manual, Powerslide, Wallride, Spins und jede Grind- und Slide-Variante haben eigene Posen in `src/game.cpp`.
 
+## Challenges
+
+Jeder der 14 Spots hat zwei bis drei **Spot Challenges** mit eigenen Namen (Tabelle in `src/challenge.cpp`). Eine Challenge wird im Session-Menue gestartet: der Skater wird zum Spot teleportiert und die Uhr laeuft. Nur die laufende Challenge zaehlt, sie endet mit Erfolg (Banner "CHALLENGE COMPLETE", Jingle) oder nach Ablauf der Zeit mit "CHALLENGE FAILED". Geschaffte Challenges bleiben geschafft und koennen fuer einen besseren Wert wiederholt werden.
+
+| Typ | Ziel | Beispiel |
+|---|---|---|
+| Punkte auf Zeit | Gutgeschriebene Lines muessen zusammen die Zielpunktzahl erreichen | `GAP TAX`: 2500 Punkte in 45 s |
+| Trick am Spot | Einen bestimmten Trick im Umkreis von 28 m um den Spot landen (der Trickname muss den Teil enthalten, z. B. `KICKFLIP` zaehlt auch `NOLLIE KICKFLIP`) | `KICKFLIP THE PLAZA GAP`, `SPINE TINGLER` (zwei 180er) |
+| Grind-Distanz | Ein einzelner Grind oder Slide mit Mindestlaenge | `SALT RAIL`: 8 m |
+| Manual-Distanz | Ein einzelner Manual mit Mindestlaenge | `PAD PATIENCE`: 8 m |
+| Slam-Wertung | Ein Bail mit mindestens dieser Slam-Wertung (zaehlt beim Aufstehen) | `GRAVITY BILL`: 1500 |
+| Combo-Laenge | Eine gutgeschriebene Line mit mindestens so vielen Tricks | `POOL PARTY LINE`: 4 Tricks |
+
+Das Panel oben links zeigt Name, Ziel, Fortschritt, Balken und Restzeit (unter 10 s rot). Die Minimap zaehlt die geschafften Challenges, Spots mit allen geschafften Challenges sind gruen, teilweise geschaffte gelb.
+
+## Menue und Pause
+
+- **Session-Menue** (Tab / Back): alle Challenges, nach Entfernung zum Spot sortiert (naechster zuerst), mit Spot, Entfernung und Status (`OPEN`, `RUNNING`, `BEATEN`). Pfeil hoch / runter oder Steuerkreuz waehlt (die Liste scrollt), Enter / A startet. Esc / B bricht eine laufende Challenge ab, ohne laufende Challenge schliesst es das Menue. Tab / Back schliesst immer.
+- **Pause** (Esc, P oder Start): `RESUME`, `ABORT CHALLENGE` (nur waehrend einer Challenge), `HELP` (Steuerung fuer Tastatur, Maus und Gamepad) und `QUIT`. Esc, P, Start oder B setzt das Spiel fort.
+- Waehrend Menue, Pause und Hilfe steht die Simulation still.
+
+## Sound
+
+Der gesamte Sound wird zur Laufzeit synthetisiert (`src/audio.cpp`, ohne Samples und ohne Musik): Rauschen, Sinus-Teiltoene, einpolige Filter und Huellkurven. Ausgabe ueber SDL-Audio mit 48 kHz, Mono, Float, 512 Frames. Gibt es kein Audiogeraet, erscheint eine Warnung und das Spiel laeuft stumm weiter. `K` schaltet den Sound stumm.
+
+| Klang | Herkunft |
+|---|---|
+| Rollen | gefiltertes Rauschen plus tiefes Rumpeln, Helligkeit und Lautstaerke steigen mit der Geschwindigkeit. Beton hat Fugen-Klicks alle 2 m, Holz (Boardwalk) dunkler mit Planken-Klacken, Asphalt (Strassen, Parkplatz) rauer ohne Fugen |
+| Pop | kurzer Tail-Klick und fallender Holzton |
+| Landung | dumpfer Schlag, Lautstaerke nach Aufprallgeschwindigkeit |
+| Grind | Rails: metallischer Klang aus drei unharmonischen Teiltoenen; Ledges und Coping: bandpassgefiltertes Kratzen |
+| Powerslide | Zischen (hochpassgefiltertes Rauschen) |
+| Bail | tiefer, langer Aufprall |
+| Menue | kurze Blips, Jingle aufwaerts bei geschaffter, abwaerts bei verpasster Challenge |
+
+`Game::events` (POP, LAND, GRIND_START/END, BAIL, TRICK, CHALLENGE_DONE/FAIL) verbindet Simulation und Sound: `main.cpp` liest die Liste einmal pro Frame, loest die Klaenge aus und leert sie. Parameter und Trigger werden nur zwischen `SDL_LockAudioDevice` und `SDL_UnlockAudioDevice` gesetzt, der Audio-Callback sieht also nie einen halb geschriebenen Zustand.
+
 ## Grafik
 
 Die Szene ist auf eine Golden-Hour-Stimmung im Skate-3-Stil abgestimmt. Alles wird prozedural erzeugt.
@@ -105,7 +148,7 @@ Die Szene ist auf eine Golden-Hour-Stimmung im Skate-3-Stil abgestimmt. Alles wi
 - **Skater und Board:** verjuengte Gliedmassen mit Gelenken, Sneaker mit Sohle, Kappe, Haare, Gesicht; Board mit Schrauben, Kingpin, Buchsen und Radkernen. Beim Bail kippt der Koerper um und die Glieder schlackern.
 - **Kamera:** nachlaufende Blickrichtung, Vorausblick entlang der Geschwindigkeit, geschwindigkeitsabhaengiges FOV, Kollisions-Pull-in, Absenken und FOV-Stoss bei der Landung, Shake.
 - **Effekte:** Staub, Funken, Landungsringe, Radspuren und Speedlines.
-- **HUD:** Trick-Popup mit Pop-in und Ausblenden, Combo-Timer-Balken unter dem Score.
+- **HUD:** Trick-Feed unten links (aktueller Trick mit Pop-in, die vorigen Tricks der Line stapeln sich darueber und blenden nach oben aus), Line-Score mal Multiplikator mit Combo-Timer unten in der Mitte, waagrechter Balance-Balken beim Grind, senkrechter beim Manual, Challenge-Panel oben links, Slow-Motion-Anzeige, SLAM-SCORE-Panel mit Koerperteilen nach einem Bail, Minimap mit Challenge-Zaehler.
 
 Die Belichtungs- und Grading-Werte (`uExposure`, `uGrade` und die Tints in `COMPOSITE_FS`) sind ohne Testlauf mit Grafik gesetzt und muessen am Bildschirm nachjustiert werden.
 
@@ -136,7 +179,7 @@ CMake-Optionen: `SKATE_BUILD_GAME` (Spiel, Standard ON), `SKATE_BUILD_TESTS` (Te
 
 ## Tests und Pruefung
 
-Die Kollisionslogik der Welt (`src/world_query.cpp`) wird von `tests/test_world.cpp` getestet, die Skater-Simulation (`src/game_sim.cpp`) und die Stick-Flick-Erkennung (`src/flick.cpp`) von `tests/test_game.cpp`. Beides braucht kein OpenGL:
+Die Kollisionslogik der Welt (`src/world_query.cpp`) wird von `tests/test_world.cpp` getestet, die Skater-Simulation (`src/game_sim.cpp`) und die Stick-Flick-Erkennung (`src/flick.cpp`) von `tests/test_game.cpp`, die Spot Challenges (`src/challenge.cpp`), die Event-Liste und der Synthesizer (`src/audio.cpp`) von `tests/test_systems.cpp`. Nichts davon braucht OpenGL oder ein Audiogeraet:
 
     ctest --test-dir build
 
@@ -162,7 +205,9 @@ Das ersetzt keinen echten Build und keinen Lauf mit Grafik.
 | `src/game.h`, `src/game_sim.cpp` | Skater-Zustandsmaschine, Flip- und Grind-Tabelle, Manuals, Powerslides, Spins, Wallrides, Slow-Motion, Bail mit Slam-Wertung, Punkte, Partikel (ohne GL, getestet) |
 | `src/game.cpp` | Meshes und Zeichnen von Skater und Board |
 | `src/flick.h`, `src/flick.cpp` | Stick-Flick-Gestenerkennung fuer den rechten Stick (ohne GL, getestet) |
-| `src/hud.h`, `src/vfont.h` | HUD und Vektorschrift |
+| `src/challenge.h`, `src/challenge.cpp` | Spot Challenges: Tabelle pro Spot, Uhr, Hooks fuer Tricks, Lines, Grinds, Manuals und Slams (ohne GL, getestet) |
+| `src/audio.h`, `src/audio.cpp` | Prozeduraler Synthesizer fuer Rollen, Pop, Landung, Grind, Slide, Bail und UI-Klaenge, Untergrund-Zuordnung (ohne SDL und GL, getestet) |
+| `src/hud.h`, `src/vfont.h` | HUD, Session-Menue, Pause- und Hilfe-Overlay, Vektorschrift |
 | `src/gfx_settings.h` | Laufzeit-Grafikeinstellungen (F1 bis F4) |
 | `src/math3d.h` | Vektor- und Matrixmathematik |
 

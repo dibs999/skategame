@@ -21,10 +21,14 @@ endif()
 add_library(skate_world STATIC src/world_query.cpp src/world_layout.cpp)
 target_include_directories(skate_world PUBLIC src)
 
-# Skater simulation and Stick-Flick recognizer, also GL-free (only GL types from the
-# GLEW header via game.h); shared by game and tests.
-add_library(skate_sim STATIC src/game_sim.cpp src/flick.cpp)
+# Skater simulation, Stick-Flick recognizer and Spot Challenges, also GL-free (only GL
+# types from the GLEW header via game.h); shared by game and tests.
+add_library(skate_sim STATIC src/game_sim.cpp src/flick.cpp src/challenge.cpp)
 target_link_libraries(skate_sim PUBLIC skate_world)
+
+# Procedural sound synthesizer (no SDL, no GL); main.cpp feeds it to SDL audio.
+add_library(skate_audio STATIC src/audio.cpp)
+target_include_directories(skate_audio PUBLIC src)
 
 if(SKATE_BUILD_GAME)
     find_package(SDL2 REQUIRED)
@@ -38,7 +42,7 @@ if(SKATE_BUILD_GAME)
         src/texgen.cpp
     )
     target_include_directories(skategame PRIVATE ${SDL2_INCLUDE_DIRS} ${GLEW_INCLUDE_DIRS})
-    target_link_libraries(skategame PRIVATE skate_sim skate_world ${SDL2_LIBRARIES} GLEW::GLEW OpenGL::GL)
+    target_link_libraries(skategame PRIVATE skate_sim skate_world skate_audio ${SDL2_LIBRARIES} GLEW::GLEW OpenGL::GL)
     target_compile_options(skategame PRIVATE -O2 ${SKATE_WARN})
     target_include_directories(skate_world PRIVATE ${GLEW_INCLUDE_DIRS})
     target_include_directories(skate_sim PRIVATE ${GLEW_INCLUDE_DIRS})
@@ -73,4 +77,13 @@ if(SKATE_BUILD_TESTS)
     endif()
     target_compile_options(skategame_game_tests PRIVATE ${SKATE_WARN})
     add_test(NAME game COMMAND skategame_game_tests)
+
+    add_executable(skategame_systems_tests tests/test_systems.cpp)
+    target_link_libraries(skategame_systems_tests PRIVATE skate_sim skate_audio)
+    if(GLEW_FOUND)
+        target_include_directories(skategame_systems_tests PRIVATE ${GLEW_INCLUDE_DIRS})
+        target_link_libraries(skategame_systems_tests PRIVATE GLEW::GLEW)
+    endif()
+    target_compile_options(skategame_systems_tests PRIVATE ${SKATE_WARN})
+    add_test(NAME systems COMMAND skategame_systems_tests)
 endif()

@@ -1,6 +1,7 @@
 // Skater simulation (GL-free, unit tested): particles, physics state machine,
 // Stick-Flick tricks, body spins, reverts, manuals, powerslides, grinds and slides,
-// wallrides, slow motion, bail with slam score, scoring, session marker and spots.
+// wallrides, slow motion, bail with slam score, scoring, session marker and spots,
+// Spot Challenge hooks and the event queue for sound.
 #include "game.h"
 #include <cmath>
 #include <cstdlib>
@@ -170,13 +171,36 @@ void Game::resetSim(bool buildWorld) {
     shake = flash = fovBoost = trailT = landKick = 0;
     timeScale = 1.f; slowT = 0;
     cur = Input();
+    challenges.build(world.spots);
+    events.clear();
+}
+
+void Game::pushEvent(GameEventType t, float v) {
+    events.push_back({t, v});
+    if (events.size() > 256) events.erase(events.begin());   // nobody reads (tests): stay small
+}
+
+void Game::startChallenge(int i) {
+    if (i < 0 || i >= (int)challenges.list.size()) return;
+    gotoSpot(challenges.list[i].spot);
+    challenges.start(i);
+    s.trickName = challenges.list[i].name; s.trickT = 2.2f;
+}
+
+void Game::abortChallenge() {
+    if (!challenges.running()) return;
+    challenges.abort();
+    s.trickName = "CHALLENGE ABORTED"; s.trickT = 1.6f;
 }
 
 void Game::logTrick(const std::string& name) {
     if (name.empty()) return;
-    if (!s.lineOpen) { s.comboLog.clear(); s.lineOpen = true; }
+    if (!s.lineOpen) { s.comboLog.clear(); s.lineOpen = true; s.lineTricks = 0; }
     s.comboLog.push_back(name);
     while (s.comboLog.size() > 5) s.comboLog.pop_front();
+    s.lineTricks++;
+    challenges.onTrick(name, 0, s.pos);
+    pushEvent(EV_TRICK);
 }
 
 void Game::score(int pts, const std::string& name) {
@@ -188,9 +212,11 @@ void Game::score(int pts, const std::string& name) {
     logTrick(name);
 }
 
-// Moves the running line into the total.
-static void bankLine(Skater& s) {
-    if (s.lineScore > 0) s.totalScore += s.lineScore;
+void Game::bankLine() {
+    if (s.lineScore > 0) {
+        s.totalScore += s.lineScore;
+        challenges.onLand(s.lineScore, s.lineTricks);
+    }
     s.lineScore = 0;
     s.mult = 1;
     s.lineOpen = false;
@@ -256,6 +282,7 @@ void Game::doOllie(float power, bool nollie) {
     s.slowMoUsed = false;
     s.popped = true;
     fx.dust(s.pos, 4, 0.5f);
+    pushEvent(EV_POP, power);
 }
 
 void Game::startFlip(Flip f) {
@@ -323,14 +350,18 @@ void Game::tryGrind(float stickX, float stickY) {
     s.trickT = 2.2f;
     fx.sparks(s.pos, dir * -1.f, 6);
     shake = std::max(shake, 0.25f);
+    pushEvent(EV_GRIND_START, g.rail ? 1.f : 0.f);
 }
 
 void Game::endGrind(bool popOut) {
     const GrindDef& gd = grindDef(s.grindType);
     int pts = gd.points + (int)(s.grindDist * gd.perMeter);
     score(pts, std::string(s.switchStance ? "SWITCH " : "") + gd.name);
+    challenges.onGrind(s.grindDist);
+    pushEvent(EV_GRIND_END, s.grindDist);
     s.grindEdge = -1;
     if (popOut) {
+        pushEvent(EV_POP, 0.5f);
         s.vel.y = 3.6f;
         s.state = S_AIR;
         s.airTime = 0;
@@ -365,6 +396,7 @@ void Game::startManual(bool nose) {
 void Game::endManual() {
     int pts = 60 + (int)(s.manualDist * 35.f);
     score(pts, std::string(s.switchStance ? "SWITCH " : "") + (s.manualNose ? "NOSE MANUAL" : "MANUAL"));
+    challenges.onManual(s.manualDist);
     s.manualDist = 0;
     s.balance = 0;
     s.manualOffT = s.manualHoldT = 0;
@@ -400,6 +432,7 @@ void Game::endWallride(bool wallie) {
         s.vel += s.wallN * 3.0f;
         s.vel.y = std::max(s.vel.y, 0.f) + 3.8f;
         score(250, "WALLIE");
+        pushEvent(EV_POP, 0.7f);
         fx.dust(s.pos - s.wallN * 0.2f, 8, 1.0f);
     } else {
         s.vel += s.wallN * 1.2f;
@@ -450,6 +483,7 @@ void Game::bail(const char* text) {
     shake = std::max(shake, 0.8f);
     flash = 0.5f;
     fx.dust(s.pos, 14, 2.5f, s.vel * 0.3f);
+    pushEvent(EV_BAIL, impact);
 }
 
 void Game::land() {
@@ -476,6 +510,7 @@ void Game::land() {
     s.state = S_GROUND;
     s.pos.y = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.3f);
     s.vel.y = 0;
+    pushEvent(EV_LAND, impact);
     s.resetBoardAnim(); s.grab = G_NONE;
     s.bodySpin = 0; s.spinRate = 0;
     if (halfTurn && !revert) s.switchStance = !s.switchStance;
@@ -502,7 +537,7 @@ void Game::land() {
     s.popped = false;
     // landing into a manual or a revert keeps the line alive, otherwise bank it
     if (band != 0) { startManual(band > 0); return; }
-    if (!revert) bankLine(s);
+    if (!revert) bankLine();
 }
 
 void Game::setMarkerHere() {
@@ -602,6 +637,7 @@ void Game::update(const Input& in, float dt) {
     timeScale = dampf(timeScale, tsTarget, 9.f, realDt);
     if (tsTarget == 1.f && timeScale > 0.997f) timeScale = 1.f;
 
+    challenges.update(dt);
     if (in.setMarker) setMarkerHere();
     if (in.goMarker) teleportMarker();
     if (in.nextSpot) gotoSpot(spotIdx + 1);
@@ -620,7 +656,7 @@ void Game::update(const Input& in, float dt) {
         s.comboT -= dt;
         bool riding = s.state == S_MANUAL || s.state == S_GRIND || s.state == S_WALLRIDE || s.powerslide;
         if (riding) s.comboT = std::max(s.comboT, 0.5f);   // the line runs while a trick is held
-        if (s.comboT <= 0 && s.lineScore > 0) bankLine(s);
+        if (s.comboT <= 0 && s.lineScore > 0) bankLine();
     }
     shake = dampf(shake, 0, 6, dt);
     flash = dampf(flash, 0, 7, dt);
@@ -877,9 +913,13 @@ void Game::update(const Input& in, float dt) {
             s.bestSlam = std::max(s.bestSlam, s.slamScore);
             s.trickName = "SLAM SCORE " + std::to_string(s.slamScore);
             s.trickT = 2.2f;
+            challenges.onSlam(s.slamScore);
         }
         break;
     }
     }
     fx.update(dt);
+    ChallengeResult cr = challenges.pollResult();
+    if (cr == CR_SUCCESS) pushEvent(EV_CHALLENGE_DONE);
+    else if (cr == CR_FAIL) pushEvent(EV_CHALLENGE_FAIL);
 }

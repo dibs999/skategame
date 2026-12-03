@@ -15,6 +15,18 @@
 #include "vfont.h"
 #include "hud.h"
 #include "gfx_settings.h"
+#include "audio.h"
+
+// Audio output: the SDL callback mixes the synth. main() changes the synth only while
+// holding SDL_LockAudioDevice, so the callback never sees a half-updated state.
+struct AudioOut {
+    Synth synth;
+    int rate = 48000;
+};
+static void audioCallback(void* user, Uint8* stream, int len) {
+    AudioOut* a = static_cast<AudioOut*>(user);
+    a->synth.mix(reinterpret_cast<float*>(stream), len / (int)sizeof(float), a->rate);
+}
 
 // View frustum from a view-projection matrix (Gribb/Hartmann), used to skip static chunks.
 struct Frustum {
@@ -59,6 +71,25 @@ int main(int argc, char** argv) {
     glewExperimental = GL_TRUE;
     if (glewInit() != GLEW_OK) { fprintf(stderr, "glew init failed\n"); return 1; }
     glGetError();
+
+    // sound: 48 kHz mono float, 512 frames; without a device the game runs silently
+    AudioOut audio;
+    SDL_AudioDeviceID audioDev = 0;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
+        SDL_AudioSpec want{}, have{};
+        want.freq = 48000;
+        want.format = AUDIO_F32SYS;
+        want.channels = 1;
+        want.samples = 512;
+        want.callback = audioCallback;
+        want.userdata = &audio;
+        audioDev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+        if (audioDev) {
+            audio.rate = have.freq;
+            SDL_PauseAudioDevice(audioDev, 0);
+        }
+    }
+    if (!audioDev) fprintf(stderr, "warning: no audio device (%s), continuing without sound\n", SDL_GetError());
 
     Shader lit, depth, sky, bright, blur, comp, fxaaSh, line, point;
     if (!lit.compile(LIT_VS, LIT_FS)) return 1;
@@ -120,6 +151,8 @@ int main(int argc, char** argv) {
     LineBatch lb; lb.init();
     SpriteBatch sb; sb.init();
     HUD hud;
+    UiState ui;
+    ui.audioOk = audioDev != 0;
 
     // golden hour: sun about 22 degrees above the horizon, warm light, long shadows
     Vec3 sunDir = Vec3(0.72f, 0.38f, 0.46f).normalized(); // direction TO the sun
@@ -137,6 +170,9 @@ int main(int argc, char** argv) {
 
     Input in;
     bool prevJump = false, prevSet = false, prevGo = false, prevNext = false;
+    // gamepad buttons for the menus (edge triggered)
+    bool prevPadA = false, prevPadB = false, prevPadBack = false, prevPadStart = false;
+    bool prevPadUp = false, prevPadDown = false;
     // gamepad: first connected controller, reopened on hot-plug
     SDL_GameController* pad = nullptr;
     auto openPad = [&] {
@@ -167,13 +203,26 @@ int main(int argc, char** argv) {
         timeAcc += frameDt;
 
         SDL_Event ev;
+        // menu keys of this frame (key-down events; arrows may auto-repeat for scrolling)
+        bool kEsc = false, kTab = false, kEnter = false, kUp = false, kDown = false;
+        bool kPause = false, kMute = false;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
             if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_RESIZED) {
                 W = ev.window.data1; H = ev.window.data2;
                 makeTargets();
             }
-            if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
+            if (ev.type == SDL_KEYDOWN) {
+                int sym = ev.key.keysym.sym;
+                bool first = ev.key.repeat == 0;
+                if (sym == SDLK_ESCAPE && first) kEsc = true;
+                if (sym == SDLK_TAB && first) kTab = true;
+                if ((sym == SDLK_RETURN || sym == SDLK_KP_ENTER) && first) kEnter = true;
+                if (sym == SDLK_p && first) kPause = true;
+                if (sym == SDLK_k && first) kMute = true;
+                if (sym == SDLK_UP) kUp = true;
+                if (sym == SDLK_DOWN) kDown = true;
+            }
             if (ev.type == SDL_CONTROLLERDEVICEADDED) openPad();
             if (ev.type == SDL_CONTROLLERDEVICEREMOVED && pad && !SDL_GameControllerGetAttached(pad)) {
                 SDL_GameControllerClose(pad);
@@ -232,6 +281,7 @@ int main(int argc, char** argv) {
         }
         bool padPush = false, padBrake = false, padGrabL = false, padGrabR = false;
         bool padSet = false, padGo = false, padNext = false;
+        bool padA = false, padB = false, padBack = false, padStart = false, padUp = false, padDown = false;
         if (pad) {
             auto axis = [&](SDL_GameControllerAxis a) { return SDL_GameControllerGetAxis(pad, a) / 32767.f; };
             auto btn = [&](SDL_GameControllerButton b) { return SDL_GameControllerGetButton(pad, b) != 0; };
@@ -246,6 +296,12 @@ int main(int argc, char** argv) {
             padGo = btn(SDL_CONTROLLER_BUTTON_Y);
             padSet = btn(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
             padNext = btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+            padA = btn(SDL_CONTROLLER_BUTTON_A);
+            padB = btn(SDL_CONTROLLER_BUTTON_B);
+            padBack = btn(SDL_CONTROLLER_BUTTON_BACK);
+            padStart = btn(SDL_CONTROLLER_BUTTON_START);
+            padUp = btn(SDL_CONTROLLER_BUTTON_DPAD_UP);
+            padDown = padSet;
         }
         in.lsX = clampf(lsX, -1.f, 1.f); in.lsY = clampf(lsY, -1.f, 1.f);
         in.rsX = clampf(rsX, -1.f, 1.f); in.rsY = clampf(rsY, -1.f, 1.f);
@@ -288,14 +344,104 @@ int main(int argc, char** argv) {
             prevH = nowH;
         }
 
-        // physics substeps; slow motion scales the simulated time (camera stays on real time)
-        float rem = frameDt * game.timeScale;
+        // ---- menus: Tab / Back session menu, Esc / P / Start pause, K mute ----
+        float blipPitch = 0;                     // UI sound of this frame, 0 = none
+        {
+            bool eA = padA && !prevPadA, eB = padB && !prevPadB;
+            bool eBack = padBack && !prevPadBack, eStart = padStart && !prevPadStart;
+            bool eUp = padUp && !prevPadUp, eDown = padDown && !prevPadDown;
+            prevPadA = padA; prevPadB = padB; prevPadBack = padBack; prevPadStart = padStart;
+            prevPadUp = padUp; prevPadDown = padDown;
+            bool up = kUp || eUp, down = kDown || eDown, ok = kEnter || eA, back = kEsc || eB;
+            bool session = kTab || eBack, pauseKey = kPause || eStart;
+            if (kMute) { ui.muted = !ui.muted; blipPitch = 1.f; }
+            switch (ui.mode) {
+            case UI_PLAY:
+                if (kEsc || pauseKey) { ui.mode = UI_PAUSE; ui.sel = 0; blipPitch = 1.f; }
+                else if (session) { ui.openSession(game); blipPitch = 1.f; }
+                break;
+            case UI_SESSION: {
+                int n = (int)ui.order.size();
+                if (up) { ui.move(-1, n); blipPitch = 1.f; }
+                if (down) { ui.move(1, n); blipPitch = 1.f; }
+                if (ok && ui.sel < n) {
+                    game.startChallenge(ui.order[ui.sel]);
+                    ui.mode = UI_PLAY;
+                    blipPitch = 1.5f;
+                } else if (back) {
+                    // Esc / B aborts a running challenge first, otherwise closes the menu
+                    if (game.challenges.running()) game.abortChallenge();
+                    else ui.mode = UI_PLAY;
+                    blipPitch = 0.75f;
+                } else if (session) {
+                    ui.mode = UI_PLAY; blipPitch = 0.75f;
+                } else if (pauseKey) {
+                    ui.mode = UI_PAUSE; ui.sel = 0; blipPitch = 1.f;
+                }
+                break;
+            }
+            case UI_PAUSE: {
+                std::vector<int> items = UiState::pauseItems(game);
+                int n = (int)items.size();
+                if (ui.sel >= n) ui.sel = 0;
+                if (up) { ui.sel = (ui.sel + n - 1) % n; blipPitch = 1.f; }
+                if (down) { ui.sel = (ui.sel + 1) % n; blipPitch = 1.f; }
+                if (ok) {
+                    blipPitch = 1.5f;
+                    switch (items[ui.sel]) {
+                    case PI_RESUME: ui.mode = UI_PLAY; break;
+                    case PI_ABORT: game.abortChallenge(); ui.mode = UI_PLAY; break;
+                    case PI_HELP: ui.mode = UI_HELP; break;
+                    default: running = false; break;          // QUIT
+                    }
+                } else if (back || pauseKey) {
+                    ui.mode = UI_PLAY; blipPitch = 0.75f;
+                }
+                break;
+            }
+            case UI_HELP:
+                if (back || ok || pauseKey) { ui.mode = UI_PAUSE; blipPitch = 0.75f; }
+                break;
+            }
+        }
+
+        // physics substeps; slow motion scales the simulated time (camera stays on real time).
+        // Menus and the pause screen stop the simulation.
+        float rem = ui.mode == UI_PLAY ? frameDt * game.timeScale : 0.f;
         while (rem > 0) {
             float dt = std::min(rem, 1.f / 120.f);
             game.update(in, dt);
             rem -= dt;
         }
         in.setMarker = in.goMarker = in.nextSpot = in.jump = false; // edge triggers consumed
+
+        // ---- sound: continuous layers from the skater state, one-shots from the events ----
+        if (audioDev) {
+            SDL_LockAudioDevice(audioDev);
+            Synth& sy = audio.synth;
+            const Skater& sk = game.s;
+            bool live = ui.mode == UI_PLAY;
+            bool rolling = live && (sk.state == S_GROUND || sk.state == S_MANUAL || sk.state == S_WALLRIDE);
+            sy.setRoll(rolling ? sk.speed : 0.f, surfaceAt(sk.pos.x, sk.pos.z));
+            bool grinding = live && sk.state == S_GRIND && sk.grindEdge >= 0;
+            sy.setGrind(grinding, grinding && game.world.edges[sk.grindEdge].rail);
+            sy.setSlide(live && sk.state == S_GROUND && sk.powerslide);
+            sy.setMuted(ui.muted);
+            for (const GameEvent& e : game.events) {
+                switch (e.type) {
+                case EV_POP: sy.pop(e.value); break;
+                case EV_LAND: sy.land(e.value); break;
+                case EV_BAIL: sy.bail(e.value); break;
+                case EV_GRIND_START: sy.land(3.f); break;          // trucks hit the edge
+                case EV_CHALLENGE_DONE: sy.jingle(true); break;
+                case EV_CHALLENGE_FAIL: sy.jingle(false); break;
+                default: break;
+                }
+            }
+            if (blipPitch > 0) sy.blip(blipPitch);
+            SDL_UnlockAudioDevice(audioDev);
+        }
+        game.events.clear();
         if (game.landKick > 0) {                 // landing: camera dips, then recovers
             camDip = std::max(camDip, game.landKick * 0.28f);
             game.landKick = 0;
@@ -606,7 +752,7 @@ int main(int argc, char** argv) {
         line.use();
         line.setMat4("uMVP", ortho);
         glLineWidth(2.f);
-        hud.draw(lb, game, W, H, gfx);
+        hud.draw(lb, game, W, H, gfx, ui);
         lb.flush();
         glDisable(GL_BLEND);
         glEnable(GL_DEPTH_TEST);
@@ -614,6 +760,7 @@ int main(int argc, char** argv) {
         SDL_GL_SwapWindow(win);
     }
 
+    if (audioDev) SDL_CloseAudioDevice(audioDev);
     if (pad) SDL_GameControllerClose(pad);
     SDL_GL_DeleteContext(ctx);
     SDL_DestroyWindow(win);

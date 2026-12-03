@@ -43,14 +43,16 @@ cat <<'H'
 // generated SDL2 stub
 #pragma once
 #include <cstdint>
-typedef uint8_t Uint8; typedef uint32_t Uint32; typedef uint64_t Uint64;
+typedef uint8_t Uint8; typedef uint16_t Uint16; typedef uint32_t Uint32; typedef uint64_t Uint64;
 struct SDL_Window; typedef void* SDL_GLContext;
 struct SDL_Keysym { int sym; };
-struct SDL_KeyEv { SDL_Keysym keysym; };
+struct SDL_KeyEv { Uint8 repeat; SDL_Keysym keysym; };
 struct SDL_WinEv { int event, data1, data2; };
 struct SDL_Event { Uint32 type; SDL_KeyEv key; SDL_WinEv window; };
 enum { SDL_INIT_VIDEO = 1, SDL_QUIT = 0x100, SDL_KEYDOWN = 0x300, SDL_WINDOWEVENT = 0x200,
-       SDL_WINDOWEVENT_RESIZED = 5, SDLK_ESCAPE = 27 };
+       SDL_WINDOWEVENT_RESIZED = 5, SDLK_ESCAPE = 27, SDLK_TAB = 9, SDLK_RETURN = 13,
+       SDLK_p = 'p', SDLK_k = 'k', SDLK_UP = 0x40000052, SDLK_DOWN = 0x40000051,
+       SDLK_KP_ENTER = 0x40000058 };
 enum { SDL_WINDOW_OPENGL = 2, SDL_WINDOW_RESIZABLE = 32, SDL_WINDOW_FULLSCREEN_DESKTOP = 4097 };
 enum { SDL_WINDOWPOS_CENTERED = 0x2FFF0000 };
 enum SDL_GLattr { SDL_GL_CONTEXT_MAJOR_VERSION, SDL_GL_CONTEXT_MINOR_VERSION,
@@ -106,5 +108,22 @@ inline Uint8 SDL_GameControllerGetButton(SDL_GameController*, SDL_GameController
 inline Uint32 SDL_GetMouseState(int*, int*) { return 0; }
 inline Uint32 SDL_GetRelativeMouseState(int*, int*) { return 0; }
 inline int SDL_SetRelativeMouseMode(SDL_bool) { return 0; }
+// audio
+#define SDL_INIT_AUDIO 0x00000010u
+typedef Uint16 SDL_AudioFormat;
+typedef Uint32 SDL_AudioDeviceID;
+typedef void (*SDL_AudioCallback)(void* userdata, Uint8* stream, int len);
+struct SDL_AudioSpec { int freq; SDL_AudioFormat format; Uint8 channels; Uint8 silence;
+                       Uint16 samples; Uint16 padding; Uint32 size;
+                       SDL_AudioCallback callback; void* userdata; };
+#define AUDIO_F32 0x8120
+#define AUDIO_F32SYS AUDIO_F32
+#define SDL_AUDIO_ALLOW_FREQUENCY_CHANGE 0x00000001
+inline int SDL_InitSubSystem(Uint32) { return 0; }
+inline SDL_AudioDeviceID SDL_OpenAudioDevice(const char*, int, const SDL_AudioSpec*, SDL_AudioSpec*, int) { return 0; }
+inline void SDL_PauseAudioDevice(SDL_AudioDeviceID, int) {}
+inline void SDL_CloseAudioDevice(SDL_AudioDeviceID) {}
+inline void SDL_LockAudioDevice(SDL_AudioDeviceID) {}
+inline void SDL_UnlockAudioDevice(SDL_AudioDeviceID) {}
 H
 } > "$OUT/SDL2/SDL.h"
