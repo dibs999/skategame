@@ -153,7 +153,7 @@ struct HUD {
         drawMinimap(lb, g, W, u, white, dim, accent);
 
         // controls hint (always small, bottom-center)
-        const char* hint = "W PUSH  A/D CARVE  CTRL OLLIE  ARROWS TRICKS  Q/E/F/G GRAB  SPACE POP  M MARKER  T TELEPORT  N NEXT SPOT  H HELP";
+        const char* hint = "W PUSH  S BRAKE  A/D CARVE  ARROWS OR RMB+MOUSE STICK-FLICK  SPACE POP  Q/E GRAB  M MARKER  T TELEPORT  N NEXT SPOT  H HELP";
         font.draw(lb, hint, W / 2 - font.textWidth(hint, 1.6f * u) / 2, H - 22 * u, 1.6f * u, dim, 0.75f);
 
         // graphics settings overlay
@@ -171,6 +171,21 @@ struct HUD {
             row("F3", "FXAA", gfx.fxaa ? "ON" : "OFF", gfx.fxaa);
             row("F4", "MOTION BLUR", gfx.motionBlur ? "ON" : "OFF", gfx.motionBlur);
             row("H", "THIS PANEL", "ON", true);
+            // Stick-Flick cheat sheet (right stick, arrows or right mouse button + mouse)
+            static const char* flicks[][2] = {
+                {"BACK > FORWARD", "OLLIE"},          {"FORWARD > BACK", "NOLLIE"},
+                {"BACK > LEFT / RIGHT", "KICK / HEEL"}, {"BACK > BACK-LEFT / -RIGHT", "SHOVE / FS SHOVE"},
+                {"BACK > FORWARD-DIAG", "HARDFLIP"},  {"BACK > SIDE > BACK-DIAG", "VARIAL KICK / HEEL"},
+                {"BACK HALF CIRCLE", "360 / LASER"},   {"BACK FULL CIRCLE", "IMPOSSIBLE"},
+            };
+            y += ls * 0.6f;
+            font.drawBold(lb, "STICK-FLICK", x, y, 2.4f * u, accent);
+            y += ls * 1.2f;
+            for (auto& r : flicks) {
+                font.draw(lb, r[0], x, y, 1.7f * u, white);
+                font.draw(lb, r[1], x + 230 * u, y, 1.7f * u, accent);
+                y += ls * 0.8f;
+            }
         }
     }
 };

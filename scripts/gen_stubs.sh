@@ -75,5 +75,36 @@ inline int SDL_PollEvent(SDL_Event*) { return 0; }
 inline const Uint8* SDL_GetKeyboardState(int*) { static Uint8 k[512]; return k; }
 inline Uint64 SDL_GetPerformanceCounter() { return 0; }
 inline Uint64 SDL_GetPerformanceFrequency() { return 1; }
+// game controller + mouse
+typedef int16_t Sint16;
+enum SDL_bool { SDL_FALSE = 0, SDL_TRUE = 1 };
+struct _SDL_GameController; typedef struct _SDL_GameController SDL_GameController;
+enum SDL_GameControllerAxis { SDL_CONTROLLER_AXIS_INVALID = -1, SDL_CONTROLLER_AXIS_LEFTX,
+    SDL_CONTROLLER_AXIS_LEFTY, SDL_CONTROLLER_AXIS_RIGHTX, SDL_CONTROLLER_AXIS_RIGHTY,
+    SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT };
+enum SDL_GameControllerButton { SDL_CONTROLLER_BUTTON_INVALID = -1, SDL_CONTROLLER_BUTTON_A,
+    SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
+    SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_GUIDE, SDL_CONTROLLER_BUTTON_START,
+    SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK,
+    SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
+    SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN,
+    SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT };
+#define SDL_INIT_GAMECONTROLLER 0x00002000u
+#define SDL_CONTROLLERDEVICEADDED 0x653u
+#define SDL_CONTROLLERDEVICEREMOVED 0x654u
+#define SDL_BUTTON(X) (1u << ((X) - 1))
+#define SDL_BUTTON_LEFT 1
+#define SDL_BUTTON_RIGHT 3
+#define SDL_BUTTON_RMASK SDL_BUTTON(SDL_BUTTON_RIGHT)
+inline int SDL_NumJoysticks() { return 0; }
+inline SDL_bool SDL_IsGameController(int) { return SDL_FALSE; }
+inline SDL_GameController* SDL_GameControllerOpen(int) { return nullptr; }
+inline void SDL_GameControllerClose(SDL_GameController*) {}
+inline SDL_bool SDL_GameControllerGetAttached(SDL_GameController*) { return SDL_FALSE; }
+inline Sint16 SDL_GameControllerGetAxis(SDL_GameController*, SDL_GameControllerAxis) { return 0; }
+inline Uint8 SDL_GameControllerGetButton(SDL_GameController*, SDL_GameControllerButton) { return 0; }
+inline Uint32 SDL_GetMouseState(int*, int*) { return 0; }
+inline Uint32 SDL_GetRelativeMouseState(int*, int*) { return 0; }
+inline int SDL_SetRelativeMouseMode(SDL_bool) { return 0; }
 H
 } > "$OUT/SDL2/SDL.h"

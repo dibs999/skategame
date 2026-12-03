@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++)
         if (std::string(argv[i]) == "--fullscreen") fullscreen = true;
 
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -137,6 +137,23 @@ int main(int argc, char** argv) {
 
     Input in;
     bool prevJump = false, prevSet = false, prevGo = false, prevNext = false;
+    // gamepad: first connected controller, reopened on hot-plug
+    SDL_GameController* pad = nullptr;
+    auto openPad = [&] {
+        if (pad) return;
+        for (int i = 0; i < SDL_NumJoysticks(); i++)
+            if (SDL_IsGameController(i) && (pad = SDL_GameControllerOpen(i)) != nullptr) break;
+    };
+    openPad();
+    // mouse virtual right stick (right mouse button held, relative motion)
+    float mouseX = 0, mouseY = 0;
+    bool prevRmb = false;
+    // keyboard virtual right stick: arrows, the most recently pressed key wins,
+    // two keys pressed within 80 ms of each other make a diagonal
+    const SDL_Scancode arrowKey[4] = {SDL_SCANCODE_UP, SDL_SCANCODE_RIGHT, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT};
+    const float arrowDir[4][2] = {{0, 1}, {1, 0}, {0, -1}, {-1, 0}};
+    float arrowAge[4] = {1e9f, 1e9f, 1e9f, 1e9f};
+    bool arrowPrev[4] = {false, false, false, false};
     bool running = true;
     Uint64 last = SDL_GetPerformanceCounter();
     double perfFreq = (double)SDL_GetPerformanceFrequency();
@@ -157,29 +174,99 @@ int main(int argc, char** argv) {
                 makeTargets();
             }
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
+            if (ev.type == SDL_CONTROLLERDEVICEADDED) openPad();
+            if (ev.type == SDL_CONTROLLERDEVICEREMOVED && pad && !SDL_GameControllerGetAttached(pad)) {
+                SDL_GameControllerClose(pad);
+                pad = nullptr;
+                openPad();
+            }
         }
         const Uint8* k = SDL_GetKeyboardState(nullptr);
-        in.push = k[SDL_SCANCODE_W] || k[SDL_SCANCODE_UP];
-        in.brake = k[SDL_SCANCODE_S] || (k[SDL_SCANCODE_DOWN] && game.s.state == S_GROUND);
-        in.left = k[SDL_SCANCODE_A] || (k[SDL_SCANCODE_LEFT] && game.s.state == S_GROUND);
-        in.right = k[SDL_SCANCODE_D] || (k[SDL_SCANCODE_RIGHT] && game.s.state == S_GROUND);
+        // ---- sticks: keyboard, mouse and gamepad, the source with the largest deflection wins ----
+        auto pick = [](float& x, float& y, float cx, float cy) {
+            if (cx * cx + cy * cy > x * x + y * y) { x = cx; y = cy; }
+        };
+        float lsX = (k[SDL_SCANCODE_D] ? 1.f : 0.f) - (k[SDL_SCANCODE_A] ? 1.f : 0.f);
+        float lsY = (k[SDL_SCANCODE_W] ? 1.f : 0.f) - (k[SDL_SCANCODE_S] ? 1.f : 0.f);
+        float rsX = 0, rsY = 0;
+        {
+            int newest = -1;
+            for (int a = 0; a < 4; a++) {
+                bool down = k[arrowKey[a]] != 0;
+                arrowAge[a] = down ? (arrowPrev[a] ? arrowAge[a] + frameDt : 0.f) : 1e9f;
+                arrowPrev[a] = down;
+                if (down && (newest < 0 || arrowAge[a] < arrowAge[newest])) newest = a;
+            }
+            if (newest >= 0) {
+                rsX = arrowDir[newest][0]; rsY = arrowDir[newest][1];
+                for (int a = 0; a < 4; a++) {
+                    bool perpendicular = (a % 2) != (newest % 2);
+                    if (a != newest && perpendicular && arrowAge[a] < 1e8f &&
+                        std::abs(arrowAge[a] - arrowAge[newest]) < 0.08f) {
+                        rsX += arrowDir[a][0]; rsY += arrowDir[a][1];
+                    }
+                }
+                float l = std::sqrt(rsX * rsX + rsY * rsY);
+                rsX /= l; rsY /= l;
+            }
+        }
+        {
+            int mdx = 0, mdy = 0;
+            bool rmb = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_RMASK) != 0;
+            if (rmb != prevRmb) SDL_SetRelativeMouseMode(rmb ? SDL_TRUE : SDL_FALSE);
+            prevRmb = rmb;
+            SDL_GetRelativeMouseState(&mdx, &mdy);   // always read so motion does not pile up
+            if (rmb) {
+                mouseX += mdx * 0.012f;
+                mouseY -= mdy * 0.012f;                // mouse toward you = stick back
+                float l = std::sqrt(mouseX * mouseX + mouseY * mouseY);
+                if (l > 1.f) { mouseX /= l; mouseY /= l; }
+            }
+            // spring back to the centre: slowly while dragging, fast once released
+            float spring = !rmb ? 30.f : (mdx == 0 && mdy == 0 ? 6.f : 0.f);
+            float decay = std::exp(-spring * frameDt);
+            mouseX *= decay; mouseY *= decay;
+            pick(rsX, rsY, mouseX, mouseY);
+        }
+        bool padPush = false, padBrake = false, padGrabL = false, padGrabR = false;
+        bool padSet = false, padGo = false, padNext = false;
+        if (pad) {
+            auto axis = [&](SDL_GameControllerAxis a) { return SDL_GameControllerGetAxis(pad, a) / 32767.f; };
+            auto btn = [&](SDL_GameControllerButton b) { return SDL_GameControllerGetButton(pad, b) != 0; };
+            float px = axis(SDL_CONTROLLER_AXIS_LEFTX), py = -axis(SDL_CONTROLLER_AXIS_LEFTY);
+            if (px * px + py * py < 0.15f * 0.15f) px = py = 0;     // left stick deadzone
+            pick(lsX, lsY, px, py);
+            pick(rsX, rsY, axis(SDL_CONTROLLER_AXIS_RIGHTX), -axis(SDL_CONTROLLER_AXIS_RIGHTY));
+            padGrabL = axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 0.5f;
+            padGrabR = axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 0.5f;
+            padPush = btn(SDL_CONTROLLER_BUTTON_A) || btn(SDL_CONTROLLER_BUTTON_X);
+            padBrake = btn(SDL_CONTROLLER_BUTTON_B);
+            padGo = btn(SDL_CONTROLLER_BUTTON_Y);
+            padSet = btn(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+            padNext = btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+        }
+        in.lsX = clampf(lsX, -1.f, 1.f); in.lsY = clampf(lsY, -1.f, 1.f);
+        in.rsX = clampf(rsX, -1.f, 1.f); in.rsY = clampf(rsY, -1.f, 1.f);
+        in.push = k[SDL_SCANCODE_W] || padPush;
+        in.brake = k[SDL_SCANCODE_S] || padBrake;
+        in.left = in.right = false;                    // carve comes from lsX
         in.crouch = k[SDL_SCANCODE_LCTRL] || k[SDL_SCANCODE_RCTRL] || k[SDL_SCANCODE_C];
         in.jump = k[SDL_SCANCODE_SPACE];
-        in.trick[0] = k[SDL_SCANCODE_LEFT];
-        in.trick[1] = k[SDL_SCANCODE_RIGHT];
-        in.trick[2] = k[SDL_SCANCODE_DOWN];
-        in.trick[3] = k[SDL_SCANCODE_UP];
-        in.grab[0] = k[SDL_SCANCODE_Q];
-        in.grab[1] = k[SDL_SCANCODE_E];
+        in.grabL = k[SDL_SCANCODE_Q] || padGrabL;
+        in.grabR = k[SDL_SCANCODE_E] || padGrabR;
+        in.grab[0] = in.grab[1] = false;
         in.grab[2] = k[SDL_SCANCODE_F];
         in.grab[3] = k[SDL_SCANCODE_G];
-        in.setMarker = k[SDL_SCANCODE_M] && !prevSet;
-        in.goMarker = k[SDL_SCANCODE_T] && !prevGo;
-        in.nextSpot = k[SDL_SCANCODE_N] && !prevNext;
-        prevNext = k[SDL_SCANCODE_N];
+        bool setNow = k[SDL_SCANCODE_M] || padSet;
+        bool goNow = k[SDL_SCANCODE_T] || padGo;
+        bool nextNow = k[SDL_SCANCODE_N] || padNext;
+        in.setMarker = setNow && !prevSet;
+        in.goMarker = goNow && !prevGo;
+        in.nextSpot = nextNow && !prevNext;
+        prevSet = setNow; prevGo = goNow; prevNext = nextNow;
         bool jumpNow = in.jump;
         in.jump = in.jump && !prevJump;
-        prevJump = jumpNow; prevSet = k[SDL_SCANCODE_M]; prevGo = k[SDL_SCANCODE_T];
+        prevJump = jumpNow;
 
         // graphics toggles (edge triggered): F1 shadows, F2 bloom, F3 FXAA, F4 motion blur, H help
         {
@@ -206,7 +293,7 @@ int main(int argc, char** argv) {
             game.update(in, dt);
             rem -= dt;
         }
-        in.setMarker = in.goMarker = false; // edge-triggered consumed
+        in.setMarker = in.goMarker = in.nextSpot = in.jump = false; // edge triggers consumed
         if (game.landKick > 0) {                 // landing: camera dips, then recovers
             camDip = std::max(camDip, game.landKick * 0.28f);
             game.landKick = 0;
@@ -522,6 +609,7 @@ int main(int argc, char** argv) {
         SDL_GL_SwapWindow(win);
     }
 
+    if (pad) SDL_GameControllerClose(pad);
     SDL_GL_DeleteContext(ctx);
     SDL_DestroyWindow(win);
     SDL_Quit();

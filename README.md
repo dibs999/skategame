@@ -6,24 +6,68 @@ Alle Texturen, Modelle und die Karte werden zur Laufzeit prozedural erzeugt. Es 
 
 ## Steuerung
 
+Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, oder die Maus mit gehaltener rechter Maustaste) wird zurueckgezogen und dann in eine Richtung geschnippt. Das Zurueckziehen laedt den Pop (der Skater geht in die Hocke), die Bewegung danach bestimmt den Trick. Je laenger der Stick hinten gehalten wird und je schneller der Flick ist, desto hoeher der Ollie.
+
+**Gamepad** (erster angeschlossener Controller, Hot-Plug wird unterstuetzt):
+
+| Eingabe | Aktion |
+|---|---|
+| Linker Stick | Lenken, in der Luft Grab-Variante (vorne Nosegrab, hinten Tailgrab) |
+| Rechter Stick | Stick-Flick (siehe Tabelle unten) |
+| A oder X | Anschieben |
+| B | Bremsen |
+| LT / RT | Grab mit der vorderen / hinteren Hand (Melon / Indy) |
+| Y | Zum Marker teleportieren |
+| Steuerkreuz unten | Marker setzen |
+| Steuerkreuz rechts | Zum naechsten Session-Spot springen |
+
+**Maus:** rechte Maustaste halten und die Maus bewegen. Die Bewegung ergibt einen virtuellen rechten Stick, der von selbst in die Mitte zurueckfedert. Maus zu dir ziehen ist "Stick zurueck", Maus wegschieben ist "Stick vor".
+
+**Tastatur:**
+
 | Taste | Aktion |
 |---|---|
-| W / Pfeil hoch | Anschieben |
-| S / Pfeil runter | Bremsen (am Boden) |
-| A / D, Pfeil links/rechts | Lenken (am Boden) |
-| Strg / C (halten) | Ollie aufladen |
-| Leertaste | Ollie abspringen, aus Grind springen |
-| Pfeiltasten (in der Luft) | Flip-Tricks: links Kickflip, rechts Heelflip, runter Pop Shove-it, hoch 360 Flip |
-| Q / E / F / G (in der Luft) | Grabs: Indy, Melon, Nose, Tail |
+| W | Anschieben (in der Luft: Grab-Variante vorne) |
+| S | Bremsen (in der Luft: Grab-Variante hinten) |
+| A / D | Lenken |
+| Pfeiltasten | Virtueller rechter Stick fuer Stick-Flick: runter = zurueck, hoch = vor, links/rechts = seitlich. Die zuletzt gedrueckte Taste zaehlt, zwei gleichzeitig (innerhalb 80 ms) gedrueckte Tasten ergeben eine Diagonale. Runter, dann hoch = Ollie; runter, dann links = Kickflip |
+| Leertaste | Schneller Ollie, aus dem Grind springen |
+| Strg / C (halten) | Ollie aufladen, Loslassen springt ab |
+| Q / E (in der Luft) | Grab vordere / hintere Hand (Melon / Indy, mit W Nosegrab, mit S Tailgrab) |
+| F / G (in der Luft) | Nosegrab / Tailgrab direkt |
 | F1 | Schatten: Aus / Mittel (2048, PCF) / Hoch (4096, Poisson) |
 | F2 | Bloom an/aus |
 | F3 | FXAA an/aus |
 | F4 | Bewegungsunschaerfe an/aus |
-| H | Grafik-Overlay mit den aktuellen Einstellungen |
+| H | Overlay mit Grafikeinstellungen und Stick-Flick-Uebersicht |
 | N | Zum naechsten Session-Spot springen |
 | M | Marker setzen |
 | T | Zum Marker teleportieren |
 | Esc | Beenden |
+
+**Stick-Flick-Tricks** (Regular-Stance; "zurueck" heisst Stick zu dir ziehen, "rollen" heisst den Stick am Rand entlang drehen):
+
+| Geste | Trick |
+|---|---|
+| zurueck, dann vor | Ollie |
+| vor, dann zurueck | Nollie |
+| zurueck, dann links | Kickflip |
+| zurueck, dann rechts | Heelflip |
+| zurueck, dann schraeg hinten links | Pop Shove-It |
+| zurueck, dann schraeg hinten rechts | FS Shove-It |
+| zurueck, dann schraeg vorne (links oder rechts) | Hardflip |
+| zurueck, nach links rollen und zurueck nach schraeg hinten links | Varial Kickflip |
+| zurueck, nach rechts rollen und zurueck nach schraeg hinten rechts | Varial Heelflip |
+| zurueck, Halbkreis ueber links nach vorne | 360 Flip |
+| zurueck, Halbkreis ueber rechts nach vorne | Laser Flip |
+| zurueck, ganze Umdrehung | Impossible |
+| vor, dann links / rechts | Nollie Kickflip / Nollie Heelflip |
+| vor, dann schraeg vorne links / rechts | Nollie Shove-It / Nollie FS Shove-It |
+| vor, Halbkreis ueber links / rechts nach hinten | Nollie 360 Flip / Nollie Laser Flip |
+| in der Luft: direkt zur Seite oder schraeg schnippen (ohne Zurueckziehen) | Spaeter Flip (Late Flick), z. B. links = Kickflip |
+| im Grind: Flip-Geste | Aus dem Grind herausflippen |
+
+Die Gesten-Tabelle steht datengetrieben in `src/flick.cpp` und ist oben in `src/flick.h` dokumentiert.
 
 Start mit `--fullscreen` fuer Vollbild.
 
@@ -72,7 +116,7 @@ CMake-Optionen: `SKATE_BUILD_GAME` (Spiel, Standard ON), `SKATE_BUILD_TESTS` (Te
 
 ## Tests und Pruefung
 
-Die Kollisionslogik der Welt (`src/world_query.cpp`) braucht kein OpenGL und wird von `tests/test_world.cpp` getestet:
+Die Kollisionslogik der Welt (`src/world_query.cpp`) wird von `tests/test_world.cpp` getestet, die Skater-Simulation (`src/game_sim.cpp`) und die Stick-Flick-Erkennung (`src/flick.cpp`) von `tests/test_game.cpp`. Beides braucht kein OpenGL:
 
     ctest --test-dir build
 
@@ -95,7 +139,9 @@ Das ersetzt keinen echten Build und keinen Lauf mit Grafik.
 | `src/world.h`, `src/world.cpp` | Meshes der Karte, nach Zonen und Material gebatcht (Bounding-Spheres fuer Culling) |
 | `src/world_layout.cpp` | `World::buildCollision`: Boxen, Hoehenfelder, Grind-Kanten, Props und Spots (ohne GL, getestet) |
 | `src/world_query.cpp`, `src/world_fields.h` | Kollisionsabfragen (Gelaende, Boxen, Hoehenfelder, Grind-Kanten) |
-| `src/game.*` | Skater-Zustandsmaschine, Tricks, Grinds, Bail, Punkte, Partikel, Skater-Modell |
+| `src/game.h`, `src/game_sim.cpp` | Skater-Zustandsmaschine, Flip-Tabelle, Grinds, Bail, Punkte, Partikel (ohne GL, getestet) |
+| `src/game.cpp` | Meshes und Zeichnen von Skater und Board |
+| `src/flick.h`, `src/flick.cpp` | Stick-Flick-Gestenerkennung fuer den rechten Stick (ohne GL, getestet) |
 | `src/hud.h`, `src/vfont.h` | HUD und Vektorschrift |
 | `src/gfx_settings.h` | Laufzeit-Grafikeinstellungen (F1 bis F4) |
 | `src/math3d.h` | Vektor- und Matrixmathematik |
