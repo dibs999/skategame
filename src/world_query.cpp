@@ -69,9 +69,13 @@ bool World::insideSolid(const Vec3& p, float margin) const {
     return false;
 }
 
-bool World::collideWalls(Vec3& pos, Vec3& vel) const {
+bool World::collideWalls(Vec3& pos, Vec3& vel, WallHit* out) const {
     bool hit = false;
     const float r = 0.26f;
+    auto report = [&](const Vec3& n, float top, float height) {
+        hit = true;
+        if (out) { out->normal = n; out->top = top; out->height = height; }
+    };
     for (auto& b : solids) {
         if (pos.x > b.mn.x - r && pos.x < b.mx.x + r &&
             pos.z > b.mn.z - r && pos.z < b.mx.z + r &&
@@ -79,17 +83,18 @@ bool World::collideWalls(Vec3& pos, Vec3& vel) const {
             float px0 = pos.x - (b.mn.x - r), px1 = (b.mx.x + r) - pos.x;
             float pz0 = pos.z - (b.mn.z - r), pz1 = (b.mx.z + r) - pos.z;
             float m = std::min(std::min(px0, px1), std::min(pz0, pz1));
-            if (m == px0) { pos.x = b.mn.x - r; if (vel.x > 0) vel.x = 0; }
-            else if (m == px1) { pos.x = b.mx.x + r; if (vel.x < 0) vel.x = 0; }
-            else if (m == pz0) { pos.z = b.mn.z - r; if (vel.z > 0) vel.z = 0; }
-            else { pos.z = b.mx.z + r; if (vel.z < 0) vel.z = 0; }
-            hit = true;
+            Vec3 n;
+            if (m == px0) { pos.x = b.mn.x - r; if (vel.x > 0) vel.x = 0; n = {-1, 0, 0}; }
+            else if (m == px1) { pos.x = b.mx.x + r; if (vel.x < 0) vel.x = 0; n = {1, 0, 0}; }
+            else if (m == pz0) { pos.z = b.mn.z - r; if (vel.z > 0) vel.z = 0; n = {0, 0, -1}; }
+            else { pos.z = b.mx.z + r; if (vel.z < 0) vel.z = 0; n = {0, 0, 1}; }
+            report(n, b.mx.y, b.mx.y - b.mn.y);
         }
     }
-    if (pos.x < WX0) { pos.x = WX0; if (vel.x < 0) vel.x = 0; hit = true; }
-    if (pos.x > WX1) { pos.x = WX1; if (vel.x > 0) vel.x = 0; hit = true; }
-    if (pos.z < WZ0) { pos.z = WZ0; if (vel.z < 0) vel.z = 0; hit = true; }
-    if (pos.z > WZ1) { pos.z = WZ1; if (vel.z > 0) vel.z = 0; hit = true; }
+    if (pos.x < WX0) { pos.x = WX0; if (vel.x < 0) vel.x = 0; report({1, 0, 0}, 0, 0); }
+    if (pos.x > WX1) { pos.x = WX1; if (vel.x > 0) vel.x = 0; report({-1, 0, 0}, 0, 0); }
+    if (pos.z < WZ0) { pos.z = WZ0; if (vel.z < 0) vel.z = 0; report({0, 0, 1}, 0, 0); }
+    if (pos.z > WZ1) { pos.z = WZ1; if (vel.z > 0) vel.z = 0; report({0, 0, -1}, 0, 0); }
     return hit;
 }
 

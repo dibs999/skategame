@@ -12,10 +12,10 @@ Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, ode
 
 | Eingabe | Aktion |
 |---|---|
-| Linker Stick | Lenken, in der Luft Grab-Variante (vorne Nosegrab, hinten Tailgrab) |
+| Linker Stick | Lenken; in der Luft seitlich: Body-Spin, vor/zurueck: Grab-Variante (vorne Nosegrab, hinten Tailgrab) |
 | Rechter Stick | Stick-Flick (siehe Tabelle unten) |
 | A oder X | Anschieben |
-| B | Bremsen |
+| B | Bremsen; B + linker Stick hart zur Seite (ab 4 m/s): Powerslide |
 | LT / RT | Grab mit der vorderen / hinteren Hand (Melon / Indy) |
 | Y | Zum Marker teleportieren |
 | Steuerkreuz unten | Marker setzen |
@@ -29,7 +29,9 @@ Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, ode
 |---|---|
 | W | Anschieben (in der Luft: Grab-Variante vorne) |
 | S | Bremsen (in der Luft: Grab-Variante hinten) |
-| A / D | Lenken |
+| A / D | Lenken, in der Luft Body-Spin (links / rechts) |
+| Umschalt + Pfeil runter / hoch (halten) | Manual / Nose Manual (halber Stick-Ausschlag) |
+| S + A / D | Powerslide (ab 4 m/s) |
 | Pfeiltasten | Virtueller rechter Stick fuer Stick-Flick: runter = zurueck, hoch = vor, links/rechts = seitlich. Die zuletzt gedrueckte Taste zaehlt, zwei gleichzeitig (innerhalb 80 ms) gedrueckte Tasten ergeben eine Diagonale. Runter, dann hoch = Ollie; runter, dann links = Kickflip |
 | Leertaste | Schneller Ollie, aus dem Grind springen |
 | Strg / C (halten) | Ollie aufladen, Loslassen springt ab |
@@ -70,6 +72,24 @@ Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, ode
 Die Gesten-Tabelle steht datengetrieben in `src/flick.cpp` und ist oben in `src/flick.h` dokumentiert.
 
 Start mit `--fullscreen` fuer Vollbild.
+
+## Tricks
+
+Alle Tricks laufen in `src/game_sim.cpp` (ohne GL) und sind in `tests/test_game.cpp` getestet. Jeder Trick verlaengert die laufende Line: Punkte mal Multiplikator, die Line wird bei der Landung oder nach 3 s ohne neuen Trick gutgeschrieben. Die letzten fuenf Tricks der Line stehen ueber dem Trick-Popup. Trick-Namen setzen sich aus ihren Teilen zusammen, z. B. `NOLLIE 360 KICKFLIP INDY` oder `SWITCH FS 180 HEELFLIP`.
+
+| Trick | Steuerung | Details |
+|---|---|---|
+| Manual / Nose Manual | Rechter Stick leicht zurueck / leicht vor halten (etwa halber Ausschlag), Tastatur Umschalt + Pfeil runter / hoch | Balance wie beim Grind: zu tief gehalten kippt das Board (Bail "CASED THE MANUAL"), Stick loslassen beendet den Manual. Punkte pro Meter. Aus dem Manual geht jeder Stick-Flick (Ollie, Flips). Wer mit dem Stick im Manual-Bereich landet, faehrt direkt in den Manual und die Line laeuft weiter. Manual-Pads der Karte funktionieren damit wie erwartet. |
+| Powerslide | Bremsen + hart lenken ab 4 m/s (Gamepad B + linker Stick, Tastatur S + A/D) | Das Board dreht quer, starke Reibung, Staub und Funken. Endet unter 1,5 m/s oder beim Loslassen. |
+| Body-Spin | In der Luft linker Stick seitlich (Tastatur A/D) | Bis 2,5 Umdrehungen pro Sekunde, Schwung vom Carven vor dem Absprung wird mitgenommen. Bei der Landung wird auf das naechste Vielfache von 180 Grad eingerastet: innerhalb von 35 Grad zaehlt der Spin (`FS 180`, `BS 180`, `360`, `540`), sonst Bail "OVER-ROTATED". Nach einer halben Drehung faehrt der Skater Switch, folgende Tricks bekommen das Praefix `SWITCH`. |
+| Revert | Nach einem 180 bei der Landung bremsen oder lenken | Der Skater dreht auf dem Boden weiter in die alte Stance zurueck. Die Line wird nicht gutgeschrieben, sondern laeuft weiter. |
+| Grinds | Board laengs zur Kante landen, rechter Stick beim Aufsetzen: Mitte 50-50, vor Nosegrind, zurueck 5-0, schraeg vorne Crooked, schraeg hinten links Smith, schraeg hinten rechts Feeble | Jede Variante hat eigene Board-Haltung und Punkte (Grundpunkte plus Punkte pro Meter). Balance mit dem linken Stick. |
+| Slides | Board quer zur Kante landen (z. B. mit einem 90-Grad-Spin): Boardslide; Stick vor Noseslide, zurueck Tailslide; auf Ledge oder Coping mit Schwung ueber die Kante Lipslide | Slides bremsen staerker als Grinds. |
+| Wallride | In der Luft schraeg (unter 40 Grad) und schneller als 5 m/s an eine Wand, die hoeher als 1,2 m ist | Bis 0,9 s an der Wand mit verringerter Schwerkraft. Leertaste oder ein Stick-Flick springt ab (Wallie-Bonus, auch mit Flip). Frontal gegen die Wand bleibt ein Bail. |
+| Slow-Motion | automatisch | Am Scheitelpunkt, wenn Line mal Multiplikator ueber 5000 liegt oder ein Trick aus Spin, Flip und Grab besteht: die Zeit laeuft fuer etwa 0,8 s mit 45 Prozent, das Bild wird leicht entsaettigt. Kamera und Gesten laufen in Echtzeit weiter. |
+| Slam-Wertung | automatisch beim Bail | Banner "SLAM SCORE": Punkte aus Aufprallgeschwindigkeit, Fallhoehe und Ueberschlagen, dazu die getroffenen Koerperteile (z. B. `LEFT WRIST`, `TAILBONE`, `RIBS`). Beim Aufstehen erscheint `SLAM SCORE` mit dem Ergebnis, der beste Wert steht oben links unter dem Gesamtscore. |
+
+Board und Skater: Das Board liegt jetzt laengs zur Fahrtrichtung und der Skater steht seitlich darauf (Regular: linker Fuss vorne, Brust zur Zehenseite). Manual, Nose Manual, Powerslide, Wallride, Spins und jede Grind- und Slide-Variante haben eigene Posen in `src/game.cpp`.
 
 ## Grafik
 
@@ -139,7 +159,7 @@ Das ersetzt keinen echten Build und keinen Lauf mit Grafik.
 | `src/world.h`, `src/world.cpp` | Meshes der Karte, nach Zonen und Material gebatcht (Bounding-Spheres fuer Culling) |
 | `src/world_layout.cpp` | `World::buildCollision`: Boxen, Hoehenfelder, Grind-Kanten, Props und Spots (ohne GL, getestet) |
 | `src/world_query.cpp`, `src/world_fields.h` | Kollisionsabfragen (Gelaende, Boxen, Hoehenfelder, Grind-Kanten) |
-| `src/game.h`, `src/game_sim.cpp` | Skater-Zustandsmaschine, Flip-Tabelle, Grinds, Bail, Punkte, Partikel (ohne GL, getestet) |
+| `src/game.h`, `src/game_sim.cpp` | Skater-Zustandsmaschine, Flip- und Grind-Tabelle, Manuals, Powerslides, Spins, Wallrides, Slow-Motion, Bail mit Slam-Wertung, Punkte, Partikel (ohne GL, getestet) |
 | `src/game.cpp` | Meshes und Zeichnen von Skater und Board |
 | `src/flick.h`, `src/flick.cpp` | Stick-Flick-Gestenerkennung fuer den rechten Stick (ohne GL, getestet) |
 | `src/hud.h`, `src/vfont.h` | HUD und Vektorschrift |

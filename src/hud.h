@@ -128,8 +128,28 @@ struct HUD {
             float aw = font.textWidth(buf, 2.4f * u);
             font.draw(lb, buf, W - 20 * u - aw, H - 80 * u, 2.4f * u, white);
         }
-        // balance meter while grinding
-        if (s.state == S_GRIND) {
+        // combo list: the last tricks of the running line, newest at the bottom, above the popup
+        if ((s.lineScore > 0 || !s.trickName.empty()) && s.comboLog.size() > 1) {
+            float ly = ty - 22 * u;
+            for (int i = (int)s.comboLog.size() - 2; i >= 0; i--) {   // newest is the popup itself
+                float a = 0.85f - 0.15f * (float)((int)s.comboLog.size() - 2 - i);
+                font.draw(lb, s.comboLog[i], tx, ly, 1.8f * u, dim, a);
+                ly -= 18 * u;
+            }
+        }
+        // best slam under the total
+        if (s.bestSlam > 0) {
+            snprintf(buf, sizeof buf, "BEST SLAM %d", s.bestSlam);
+            font.draw(lb, buf, 18 * u, 46 * u, 2.0f * u, dim, 0.8f);
+        }
+        // slow motion marker
+        if (g.timeScale < 0.98f) {
+            const char* sm = "SLOW-MO";
+            float k = clampf((1.f - g.timeScale) / 0.55f, 0.f, 1.f);
+            font.draw(lb, sm, W / 2 - font.textWidth(sm, 2.2f * u) / 2, 26 * u, 2.2f * u, accent, k);
+        }
+        // balance meter while grinding or in a manual
+        if (s.state == S_GRIND || s.state == S_MANUAL) {
             float mw = 140 * u, mx = W / 2 - mw / 2, my = H - 70 * u;
             lb.line({mx, my, z}, {mx + mw, my, z}, dim, 0.9f);
             lb.line({mx, my + 10 * u, z}, {mx + mw, my + 10 * u, z}, dim, 0.9f);
@@ -142,18 +162,27 @@ struct HUD {
             lb.line({c - 4 * u, my - 2 * u, z}, {c + 4 * u, my - 2 * u, z}, mc, 1.f);
             lb.line({c - 4 * u, my + 12 * u, z}, {c + 4 * u, my + 12 * u, z}, mc, 1.f);
         }
-        // bail readout: slam score
+        // bail readout: slam score banner, live points, bail text and the hit body parts
         if (s.state == S_BAIL) {
             const char* t = "SLAM SCORE";
             float tw = font.textWidth(t, 6.4f * u);
             font.drawBold(lb, t, W / 2 - tw / 2, H * 0.30f, 6.4f * u, {1, 0.3f, 0.2f});
+            snprintf(buf, sizeof buf, "%d", s.slamScore);
+            float nw = font.textWidth(buf, 4.4f * u);
+            font.drawBold(lb, buf, W / 2 - nw / 2, H * 0.30f + 50 * u, 4.4f * u, accent);
             float bw2 = font.textWidth(s.bailText, 3.2f * u);
-            font.draw(lb, s.bailText, W / 2 - bw2 / 2, H * 0.30f + 52 * u, 3.2f * u, white);
+            font.draw(lb, s.bailText, W / 2 - bw2 / 2, H * 0.30f + 92 * u, 3.2f * u, white);
+            float py = H * 0.30f + 124 * u;
+            for (auto& p : s.slamParts) {
+                float pw = font.textWidth(p, 2.0f * u);
+                font.draw(lb, p, W / 2 - pw / 2, py, 2.0f * u, dim);
+                py += 20 * u;
+            }
         }
         drawMinimap(lb, g, W, u, white, dim, accent);
 
         // controls hint (always small, bottom-center)
-        const char* hint = "W PUSH  S BRAKE  A/D CARVE  ARROWS OR RMB+MOUSE STICK-FLICK  SPACE POP  Q/E GRAB  M MARKER  T TELEPORT  N NEXT SPOT  H HELP";
+        const char* hint = "W PUSH  S BRAKE  A/D CARVE+SPIN  ARROWS OR RMB+MOUSE STICK-FLICK  SHIFT+ARROW MANUAL  S+A/D POWERSLIDE  SPACE POP  Q/E GRAB  M/T MARKER  N NEXT SPOT  H HELP";
         font.draw(lb, hint, W / 2 - font.textWidth(hint, 1.6f * u) / 2, H - 22 * u, 1.6f * u, dim, 0.75f);
 
         // graphics settings overlay

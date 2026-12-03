@@ -104,31 +104,56 @@ Mat4 Game::boardMatrix() const {
         Mat4 basis = Mat4::fromBasis(-r, {0,1,0}, f, p);
         return Mat4::mul(basis, Mat4::rotateAxis({0,0,1}, s.looseBoard.spin));
     }
-    Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
-    Vec3 n{0, 1, 0};
-    if (s.state == S_GROUND) n = world.supportNormal(s.pos.x, s.pos.z, s.pos.y);
-    if (s.state == S_GRIND && s.grindEdge >= 0 && !s.grindBoardslide) {
-        // pitch board to the edge slope for 50-50
+    // riding switch turns the board half way round in place (applied last, travel frame first)
+    Mat4 switchRot = Mat4::rotateY(s.switchStance ? 3.14159265f : 0.f);
+    if (s.state == S_GRIND && s.grindEdge >= 0) {
+        // board along the edge (pitched to its slope), then the grind / slide pose
+        Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
         auto& e = world.edges[s.grindEdge];
         Vec3 d = (e.b - e.a).normalized();
         if (d.dot(f) < 0) d = -d;
         Vec3 upG = (Vec3(0, 1, 0) - d * d.y).normalized();
         Vec3 rightG = d.cross(upG).normalized();
         Vec3 up2 = rightG.cross(d);
-        float boardY = s.pos.y + 0.075f;
-        Mat4 basis = Mat4::fromBasis(rightG, up2, d, {s.pos.x, boardY, s.pos.z});
-        Mat4 m = basis;
-        m = Mat4::mul(m, Mat4::rotateY(s.boardSpin));
-        m = Mat4::mul(m, Mat4::rotateX(s.boardRoll));
-        return m;
+        const GrindDef& gd = grindDef(s.grindType);
+        float boardY = s.pos.y + (gd.slide ? 0.03f : 0.075f);
+        Mat4 m = Mat4::fromBasis(d, up2, rightG, {s.pos.x, boardY, s.pos.z});
+        m = Mat4::mul(m, Mat4::rotateY(gd.yawOff * s.grindSide));
+        m = Mat4::mul(m, Mat4::rotateZ(gd.pitch));
+        m = Mat4::mul(m, Mat4::translation({gd.shiftX, 0, 0}));
+        m = Mat4::mul(m, Mat4::rotateX(gd.roll * s.grindSide));
+        return Mat4::mul(m, switchRot);
     }
+    if (s.state == S_WALLRIDE) {
+        // wheels on the wall: board up = wall normal, nose along the travel direction
+        Vec3 n = s.wallN;
+        Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
+        Vec3 fwd = (f - n * f.dot(n)).normalized();
+        fwd = (fwd + Vec3(0, clampf(s.vel.y * 0.08f, -0.4f, 0.4f), 0)).normalized();
+        Vec3 right = fwd.cross(n).normalized();
+        Vec3 up = right.cross(fwd);
+        Vec3 c = s.pos - n * 0.19f + Vec3(0, 0.1f, 0);
+        return Mat4::mul(Mat4::fromBasis(fwd, up, right, c), switchRot);
+    }
+    float vy = s.visYaw();
+    Vec3 f(std::cos(vy), 0, std::sin(vy));
+    Vec3 n{0, 1, 0};
+    if (s.state == S_GROUND || s.state == S_MANUAL) n = world.supportNormal(s.pos.x, s.pos.z, s.pos.y);
     Vec3 fwd = (f - n * f.dot(n)).normalized();
     Vec3 right = fwd.cross(n).normalized();
     Vec3 up = right.cross(fwd);
     float boardY = s.pos.y + 0.075f; // wheels+trucks+deck height above surface
-    Mat4 basis = Mat4::fromBasis(right, up, fwd, {s.pos.x, boardY, s.pos.z});
-    // flip anims in board space
+    // board space: x = deck length (nose), y = up, z = axles (toe side); right-handed
+    Mat4 basis = Mat4::fromBasis(fwd, up, right, {s.pos.x, boardY, s.pos.z});
     Mat4 m = basis;
+    if (s.manualPitch != 0.f) {
+        // manual: pivot on the back wheels (nose up), nose manual on the front wheels
+        float px = s.manualPitch > 0 ? -0.30f : 0.30f;
+        m = Mat4::mul(m, Mat4::translation({px, -0.05f, 0}));
+        m = Mat4::mul(m, Mat4::rotateZ(s.manualPitch));
+        m = Mat4::mul(m, Mat4::translation({-px, 0.05f, 0}));
+    }
+    // flip anims in board space
     m = Mat4::mul(m, Mat4::rotateY(s.boardSpin));
     if (s.boardPitch != 0.f) {
         // end-over-end around the pivot foot (impossible wraps around the back foot)
@@ -138,7 +163,7 @@ Mat4 Game::boardMatrix() const {
         m = Mat4::mul(m, Mat4::translation({-px, 0, 0}));
     }
     m = Mat4::mul(m, Mat4::rotateX(s.boardRoll));
-    return m;
+    return Mat4::mul(m, switchRot);
 }
 
 
@@ -154,6 +179,11 @@ static Mat4 taperXform(const Vec3& a, const Vec3& b, float r) {
 }
 static Mat4 ballXform(const Vec3& p, float r) {
     return Mat4::mul(Mat4::translation(p), Mat4::scale({r, r, r}));
+}
+// Upright frame at p with local x along the horizontal direction dir (shoes, cap).
+static Mat4 faceXform(const Vec3& p, const Vec3& dir) {
+    Vec3 up(0, 1, 0);
+    return Mat4::fromBasis(dir, up, dir.cross(up).normalized(), p);
 }
 
 void Game::drawBoard(std::vector<DrawItem>& out, const Mat4& bm, bool loose) const {
@@ -189,24 +219,58 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     if (s.state != S_BAIL) drawBoard(out, bm, false);
 
     // ---- pose ----
-    Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
-    Vec3 rgt(-std::sin(s.yaw), 0, std::cos(s.yaw));
+    // Heading frame (f = board nose / travel, rgt = toe side) and the sideways body frame:
+    // the rider faces the toe side (bF) with the left shoulder toward the nose (bR = -f);
+    // switch stance turns the body round. Spins, reverts, powerslides and slides turn the
+    // whole frame (visYaw plus a share of the slide angle).
+    bool grind = s.state == S_GRIND && s.grindEdge >= 0;
+    bool manual = s.state == S_MANUAL;
+    bool wallride = s.state == S_WALLRIDE;
+    const GrindDef& gd = grindDef(s.grindType);
+    float yawB = s.visYaw() + (grind ? gd.yawOff * s.grindSide * 0.85f : 0.f);
+    Vec3 f(std::cos(yawB), 0, std::sin(yawB));
+    Vec3 rgt(-std::sin(yawB), 0, std::cos(yawB));
+    float yawBody = yawB + (s.switchStance ? 3.14159265f : 0.f);
+    Vec3 bF(-std::sin(yawBody), 0, std::cos(yawBody));     // chest / toes
+    Vec3 bR(-std::cos(yawBody), 0, -std::sin(yawBody));    // body right (toward the tail)
+    Vec3 travel(std::cos(s.yaw), 0, std::sin(s.yaw));
     float cr = s.crouchVis;
     bool air = (s.state == S_AIR);
     bool bail_ = (s.state == S_BAIL);
     bool push = s.pushAnim > 0;
+    if (s.powerslide) cr = std::max(cr, 0.55f);              // low and braced
+    if (grind && (s.grindType == GT_SMITH || s.grindType == GT_FEEBLE)) cr = std::max(cr, 0.4f);
     float hipH = (0.95f - cr * 0.32f) + (air ? 0.15f : 0.f);
     Vec3 hipPos = s.pos + Vec3(0, bail_ ? 0.35f : hipH, 0);
+    // weight shift along the board: manuals over the wheels on the ground, grinds over
+    // the truck on the edge
+    float shift = 0;
+    if (manual) shift = s.manualNose ? 0.10f : -0.10f;
+    if (grind) {
+        switch (s.grindType) {
+        case GT_NOSEGRIND: case GT_CROOKED: case GT_NOSESLIDE: shift = 0.09f; break;
+        case GT_50: case GT_SMITH: case GT_FEEBLE: case GT_TAILSLIDE: shift = -0.09f; break;
+        default: break;
+        }
+    }
+    hipPos = hipPos + travel * shift;
+    Vec3 bodyUp(0, 1, 0);
+    if (wallride) {
+        // body leans off the wall, standing on the board that sits on the wall
+        bodyUp = (Vec3(0, 0.65f, 0) + s.wallN * 0.75f).normalized();
+        hipPos = bm.transformPoint({0, 0.03f, 0}) + bodyUp * (0.80f - cr * 0.2f);
+    }
     // bail: body topples over in about half a second, then flops on the ground
     float fall = bail_ ? smoothstepf(0.f, 0.45f, s.bailT) : 0.f;
     float flop = bail_ ? s.bailT * 7.f : 0.f;
     if (bail_) hipPos = s.pos + Vec3(0, lerpf(0.75f, 0.22f, fall) + 0.04f * std::sin(flop * 1.7f), 0);
-    Vec3 bodyUp(0, 1, 0);
     if (bail_) bodyUp = (Vec3(0, 1, 0).lerp(f * 0.85f + rgt * 0.35f + Vec3(0, 0.15f, 0), fall)).normalized();
-    Vec3 leanF = f * (cr * 0.10f + (air ? 0.02f : 0.f) + (push ? 0.05f : 0.f)) + rgt * (s.lean * 0.12f);
-    if (s.state == S_GRIND) leanF = leanF + rgt * (s.balance * 0.1f);
+    Vec3 leanF = bF * (cr * 0.10f + (air ? 0.02f : 0.f) + (push ? 0.05f : 0.f)) + rgt * (s.lean * 0.12f);
+    if (grind) leanF = leanF + rgt * (s.balance * 0.1f);
+    if (manual) leanF = leanF + travel * (shift * 0.9f + s.balance * 0.05f * (s.manualNose ? 1.f : -1.f));
+    if (s.powerslide) leanF = leanF - travel * 0.14f;        // lean back against the slide
     Vec3 neck = hipPos + bodyUp * 0.46f + (bail_ ? Vec3(0, 0, 0) : leanF);
-    Vec3 head = neck + bodyUp * 0.17f + (bail_ ? Vec3(0, 0, 0) : f * (cr * 0.03f));
+    Vec3 head = neck + bodyUp * 0.17f + (bail_ ? Vec3(0, 0, 0) : bF * (cr * 0.03f));
 
     // feet on board (or flailing)
     Vec3 footL, footR;
@@ -217,23 +281,25 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
         if (footL.y < s.pos.y + 0.05f) footL.y = s.pos.y + 0.05f;
         if (footR.y < s.pos.y + 0.05f) footR.y = s.pos.y + 0.05f;
     } else {
-        Vec3 up(0, 1, 0);
+        // feet on the bolts, lifted off the grip along the board's up axis
+        Vec3 up = bm.transformDir({0, 1, 0}).normalized();
         footL = bm.transformPoint({0.24f, 0.028f, 0.025f});
         footR = bm.transformPoint({-0.24f, 0.028f, -0.025f});
         footL = footL + up * 0.02f; footR = footR + up * 0.02f;
         if (push) {
             // back foot pushes off behind
             float ph = s.pushAnim / 0.75f;
-            footR = s.pos - f * (0.35f + 0.5f * (1 - ph)) + Vec3(0, 0.03f + 0.15f * ph, 0) - rgt * 0.12f;
+            footR = s.pos - travel * (0.35f + 0.5f * (1 - ph)) + Vec3(0, 0.03f + 0.15f * ph, 0) + bF * 0.10f;
         }
-        if (s.grab == G_NOSE) footL = footL + f * -0.06f;
+        if (s.grab == G_NOSE) footL = footL - f * 0.06f;
     }
 
-    // legs via IK
-    Vec3 hipL = hipPos - rgt * 0.10f, hipR = hipPos + rgt * 0.10f;
+    // legs via IK, knees toward the toes and slightly out
+    Vec3 hipL = hipPos - bR * 0.10f, hipR = hipPos + bR * 0.10f;
     Vec3 ankL = footL + Vec3(0, 0.085f, 0), ankR = footR + Vec3(0, 0.085f, 0);
-    Vec3 kneeL = twoBoneIK(hipL, ankL, 0.42f, 0.42f, f * 0.7f - rgt * 0.15f);
-    Vec3 kneeR = twoBoneIK(hipR, ankR, 0.42f, 0.42f, f * 0.7f + rgt * 0.15f);
+    if (wallride) { ankL = footL + bodyUp * 0.085f; ankR = footR + bodyUp * 0.085f; }
+    Vec3 kneeL = twoBoneIK(hipL, ankL, 0.42f, 0.42f, bF * 0.7f - bR * 0.15f);
+    Vec3 kneeR = twoBoneIK(hipR, ankR, 0.42f, 0.42f, bF * 0.7f + bR * 0.15f);
 
     // clothing: warm red tee, dark denim, white/red sneakers, navy cap, brown hair
     Material shirt{tex.fabric, 1.f, {1,1,1}, 0.12f, 16.f, 0.9f, 0.f, 0.f};
@@ -256,9 +322,9 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     out.push_back({&mSphere, ballXform(hipR, 0.088f), denim});
     for (int ft = 0; ft < 2; ft++) {
         Vec3 fp = ft == 0 ? footL : footR;
-        float yaw = s.yaw + (ft == 0 ? 0.15f : -0.15f);
-        // mesh length lies along local x; rotateY convention matches the old shoe box
-        Mat4 sm = Mat4::translation(fp + Vec3(0, 0.020f, 0)) * Mat4::rotateY(yaw);
+        // shoes point to the toe side across the deck, splayed a little toward the ends
+        Vec3 toe = (bF - bR * (ft == 0 ? 0.15f : -0.15f)).normalized();
+        Mat4 sm = faceXform(fp + Vec3(0, 0.020f, 0), toe);
         out.push_back({&mShoeSole, sm, sole});
         out.push_back({&mShoeUpper, Mat4::mul(Mat4::mul(sm, Mat4::translation({0.01f, 0.045f, 0})),
                        Mat4::scale({0.115f, 0.050f, 0.050f})), upper});
@@ -278,19 +344,22 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     out.push_back({&mTaper, taperXform(neck - bodyUp * 0.02f, head - bodyUp * 0.04f, 0.045f), skin});
     out.push_back({&mSphere, Mat4::mul(Mat4::translation(head),
                    Mat4::scale({0.108f, 0.125f, 0.105f})), skin});
-    out.push_back({&mSphere, Mat4::mul(Mat4::translation(head - f * 0.035f + Vec3(0, 0.01f, 0)),
+    out.push_back({&mSphere, Mat4::mul(Mat4::translation(head - bF * 0.035f + Vec3(0, 0.01f, 0)),
                    Mat4::scale({0.112f, 0.11f, 0.108f})), hair});               // hair mass behind the cap
-    Mat4 capm = Mat4::translation(head + Vec3(0, 0.07f, 0)) * Mat4::rotateY(s.yaw);
+    // the head looks along the travel direction a bit (riders watch where they go)
+    Vec3 look = (bF + f * 0.6f).normalized();
+    Vec3 lookR = look.cross({0, 1, 0}).normalized();
+    Mat4 capm = faceXform(head + Vec3(0, 0.07f, 0), look);
     out.push_back({&mSphere, Mat4::mul(capm, Mat4::scale({0.122f, 0.085f, 0.120f})), cap});
-    out.push_back({&mBox, Mat4::mul(Mat4::translation(head + f * 0.12f + Vec3(0, 0.060f, 0)),
-                   Mat4::rotateY(s.yaw) * Mat4::scale({0.16f, 0.018f, 0.12f})), cap});
-    out.push_back({&mSphere, ballXform(head + f * 0.095f + rgt * 0.035f + Vec3(0, 0.005f, 0), 0.012f), hair}); // eye L
-    out.push_back({&mSphere, ballXform(head + f * 0.095f - rgt * 0.035f + Vec3(0, 0.005f, 0), 0.012f), hair}); // eye R
+    out.push_back({&mBox, Mat4::mul(faceXform(head + look * 0.12f + Vec3(0, 0.060f, 0), look),
+                   Mat4::scale({0.16f, 0.018f, 0.12f})), cap});
+    out.push_back({&mSphere, ballXform(head + look * 0.095f - lookR * 0.035f + Vec3(0, 0.005f, 0), 0.012f), hair}); // eye L
+    out.push_back({&mSphere, ballXform(head + look * 0.095f + lookR * 0.035f + Vec3(0, 0.005f, 0), 0.012f), hair}); // eye R
 
     // arms: counter-rotate shoulders with the carve
-    Vec3 shTwist = f * (s.lean * 0.05f);
-    Vec3 shoL = neck - rgt * 0.20f + Vec3(0, -0.04f, 0) - shTwist;
-    Vec3 shoR = neck + rgt * 0.20f + Vec3(0, -0.04f, 0) + shTwist;
+    Vec3 shTwist = bF * (s.lean * 0.05f);
+    Vec3 shoL = neck - bR * 0.20f + Vec3(0, -0.04f, 0) - shTwist;
+    Vec3 shoR = neck + bR * 0.20f + Vec3(0, -0.04f, 0) + shTwist;
     Vec3 handL, handR;
     if (bail_) {
         handL = shoL + Vec3(std::sin(flop * 1.6f), -0.25f + 0.5f * std::sin(flop * 2.3f), std::cos(flop * 1.2f)) * 0.55f;
@@ -306,24 +375,37 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
         default:      gp = bm.transformPoint({-0.40f, 0.0f, 0.0f}); break;
         }
         handR = gp; // trailing hand grabs
-        handL = shoL + Vec3(-0.25f, -0.28f, 0.15f) + f * 0.1f;
+        handL = shoL - bR * 0.25f + Vec3(0, -0.28f, 0) + bF * 0.1f;
     } else {
         float swing = push ? std::sin((1 - s.pushAnim / 0.75f) * 6.28f) * 0.3f : 0;
-        float outAmt = 0.22f + std::abs(s.lean) * 0.35f + (s.state == S_GRIND ? 0.15f : 0) + (air ? 0.10f : 0.f);
-        handL = shoL + (rgt * -outAmt) + Vec3(0, -0.30f + cr * -0.05f + (air ? 0.12f : 0.f), 0) + f * (0.08f + swing);
-        handR = shoR + (rgt * outAmt) + Vec3(0, -0.30f + cr * -0.05f + (air ? 0.12f : 0.f), 0) + f * (0.05f - swing);
-        if (s.state == S_GRIND) {
+        float outAmt = 0.22f + std::abs(s.lean) * 0.35f + (grind ? 0.15f : 0) + (air ? 0.10f : 0.f)
+                     + (manual ? 0.28f : 0.f) + (wallride ? 0.18f : 0.f);
+        float handY = -0.30f + cr * -0.05f + (air ? 0.12f : 0.f) + (manual ? 0.20f : 0.f);
+        handL = shoL - bR * outAmt + Vec3(0, handY, 0) + bF * (0.08f + swing);
+        handR = shoR + bR * outAmt + Vec3(0, handY, 0) + bF * (0.05f - swing);
+        if (grind || manual) {
+            // arms work the balance
             float wb = s.balance * 0.35f;
-            handL = handL + Vec3(0, wb, 0) + f * 0.12f;
-            handR = handR + Vec3(0, -wb, 0) + f * -0.05f;
+            handL = handL + Vec3(0, wb, 0) + bF * 0.12f;
+            handR = handR + Vec3(0, -wb, 0) + bF * -0.05f;
         }
-        if (cr > 0.5f) { // hands toward knees when crouched
+        if (s.powerslide) {
+            // trailing hand reaches down toward the ground, lead arm out for balance
+            Vec3 down = s.pos - travel * 0.25f + bF * 0.25f + Vec3(0, 0.25f, 0);
+            handR = handR.lerp(down, 0.6f);
+            handL = handL - travel * 0.15f;
+        }
+        if (wallride) {
+            // inside hand pushes off the wall
+            handR = handR.lerp(s.pos - s.wallN * 0.15f + Vec3(0, 0.55f, 0), 0.5f);
+        }
+        if (cr > 0.5f && !s.powerslide) { // hands toward knees when crouched
             handL = handL.lerp(kneeL + Vec3(0, 0.05f, 0), 0.35f);
             handR = handR.lerp(kneeR + Vec3(0, 0.05f, 0), 0.35f);
         }
     }
-    Vec3 elbL = twoBoneIK(shoL, handL, 0.30f, 0.27f, Vec3(0, -1, 0) - f * 0.4f - rgt * 0.4f);
-    Vec3 elbR = twoBoneIK(shoR, handR, 0.30f, 0.27f, Vec3(0, -1, 0) - f * 0.4f + rgt * 0.4f);
+    Vec3 elbL = twoBoneIK(shoL, handL, 0.30f, 0.27f, Vec3(0, -1, 0) - bF * 0.4f - bR * 0.4f);
+    Vec3 elbR = twoBoneIK(shoR, handR, 0.30f, 0.27f, Vec3(0, -1, 0) - bF * 0.4f + bR * 0.4f);
     out.push_back({&mSphere, ballXform(shoL, 0.068f), shirt});
     out.push_back({&mSphere, ballXform(shoR, 0.068f), shirt});
     out.push_back({&mTaper, taperXform(shoL, elbL, 0.058f), shirt});   // short sleeve covers the upper arm

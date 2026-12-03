@@ -208,6 +208,8 @@ int main(int argc, char** argv) {
                 }
                 float l = std::sqrt(rsX * rsX + rsY * rsY);
                 rsX /= l; rsY /= l;
+                // Shift: half deflection, so Shift + Down holds a manual, Shift + Up a nose manual
+                if (k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT]) { rsX *= 0.5f; rsY *= 0.5f; }
             }
         }
         {
@@ -286,8 +288,8 @@ int main(int argc, char** argv) {
             prevH = nowH;
         }
 
-        // physics substeps
-        float rem = frameDt;
+        // physics substeps; slow motion scales the simulated time (camera stays on real time)
+        float rem = frameDt * game.timeScale;
         while (rem > 0) {
             float dt = std::min(rem, 1.f / 120.f);
             game.update(in, dt);
@@ -312,6 +314,8 @@ int main(int argc, char** argv) {
             Vec3 desired = game.s.pos - f * dist + Vec3(0, 0.62f + sp * 0.012f, 0)
                          + rgt * (game.s.lean * 0.5f);
             if (game.s.state == S_AIR) desired.y += 0.12f;
+            if (game.s.state == S_WALLRIDE) desired = desired + game.s.wallN * 0.8f + Vec3(0, 0.25f, 0); // step off the wall
+            if (game.s.state == S_MANUAL || game.s.powerslide) desired.y -= 0.12f;               // lower filmer angle
             // collision-free pull-in: march from the pivot to the desired spot, stop before geometry
             {
                 Vec3 last = pivot;
@@ -581,6 +585,7 @@ int main(int argc, char** argv) {
         comp.setF("uCA", 0.0015f + spN * 0.004f + game.shake * 0.002f);
         comp.setF("uGrain", 0.035f);
         comp.setF("uGrade", 1.0f);
+        comp.setF("uSlowMo", clampf((1.f - game.timeScale) / 0.55f, 0.f, 1.f));
         drawFSQ();
         if (gfx.fxaa) {
             glBindFramebuffer(GL_FRAMEBUFFER, 0);

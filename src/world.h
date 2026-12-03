@@ -17,6 +17,13 @@ struct SolidBox {
     Vec3 mn, mx;
 };
 
+// Optional result of World::collideWalls: outward wall normal (horizontal) of the last
+// face hit, plus top y and height of that solid (both 0 for the map boundary).
+struct WallHit {
+    Vec3 normal{0, 0, 0};
+    float top = 0, height = 0;
+};
+
 // Scenery prop placed by the layout, turned into meshes by World::build.
 enum PropType { P_BUILDING, P_TREE, P_LAMP, P_BENCH, P_TRASH, P_BOLLARD, P_HYDRANT,
                 P_DUMPSTER, P_CAR, P_BILLBOARD, P_FENCE, P_PLANTER, P_WALL };
@@ -60,7 +67,8 @@ struct World {
     // True if p is inside any solid box, whatever its height (used by the camera).
     bool insideSolid(const Vec3& p, float margin) const;
     // Push a position out of solid box walls horizontally; returns true if collided.
-    bool collideWalls(Vec3& pos, Vec3& vel) const;
+    // If hit is given it receives the wall normal and the solid's top and height.
+    bool collideWalls(Vec3& pos, Vec3& vel, WallHit* hit = nullptr) const;
     // Find grind edge near point; returns edge index or -1.
     int findGrindEdge(const Vec3& p) const;
 

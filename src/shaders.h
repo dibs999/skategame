@@ -307,6 +307,7 @@ uniform float uMotionBlur;   // radial speed blur strength (0 = off)
 uniform float uCA;           // chromatic aberration (uv offset at the screen edge)
 uniform float uGrain;        // film grain amplitude
 uniform float uGrade;        // 0..1 amount of colour grade
+uniform float uSlowMo;       // 0..1 slow motion amount: slight desaturation
 out vec4 fragColor;
 
 vec3 aces(vec3 x){
@@ -354,6 +355,7 @@ void main(){
     graded *= mix(shadowTint, highTint, smoothstep(0.12, 0.75, l));
     graded = mix(graded, graded*graded*(3.0-2.0*graded), 0.22);  // gentle S-curve contrast
     col = mix(col, graded, uGrade);
+    col = mix(col, vec3(dot(col, vec3(0.2126,0.7152,0.0722))), uSlowMo * 0.45);
 
     // vignette
     float vg = 1.0 - uVignette*smoothstep(0.3, 1.6, r2);

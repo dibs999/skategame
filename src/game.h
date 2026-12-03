@@ -43,7 +43,9 @@ struct Particles {
     void fill(SpriteBatch& sb) const;
 };
 
-enum SState { S_GROUND, S_AIR, S_GRIND, S_BAIL };
+// S_MANUAL covers manual and nose manual (Skater::manualNose). Powerslides are a flag
+// (Skater::powerslide) inside S_GROUND.
+enum SState { S_GROUND, S_AIR, S_GRIND, S_BAIL, S_MANUAL, S_WALLRIDE };
 enum Flip { F_NONE, F_KICK, F_HEEL, F_SHOVE, F_TREFLIP, F_FS_SHOVE, F_LASER, F_HARD,
             F_VARIAL_KICK, F_VARIAL_HEEL, F_IMPOSSIBLE, F_COUNT };
 
@@ -61,6 +63,27 @@ const FlipDef& flipDef(Flip f);
 // Maps a Stick-Flick gesture to the flip it starts (F_NONE for a plain ollie / nollie).
 Flip gestureFlip(GestureId id);
 enum Grab { G_NONE, G_INDY, G_MELON, G_NOSE, G_TAIL };
+
+// Grinds and slides, picked in Game::tryGrind from the board angle to the edge and the
+// right stick at contact (table in game_sim.cpp):
+//   board along the edge: neutral 50-50, forward NOSEGRIND, back 5-0, forward-diagonal
+//   CROOKED, back-diagonal left SMITH / right FEEBLE
+//   board across the edge: BOARDSLIDE, forward NOSESLIDE, back TAILSLIDE, on a ledge or
+//   coping with the body carried over the lip LIPSLIDE
+enum GrindType { GT_5050, GT_NOSEGRIND, GT_50, GT_CROOKED, GT_SMITH, GT_FEEBLE,
+                 GT_BOARDSLIDE, GT_NOSESLIDE, GT_TAILSLIDE, GT_LIPSLIDE, GT_COUNT };
+// Board pose on the edge, in the travel frame (x forward along the edge, y up):
+// rotateY(yawOff * side), rotateZ(pitch, nose up > 0), translate shiftX (which truck
+// or end sits on the edge), rotateX(roll * side).
+struct GrindDef {
+    GrindType type;
+    const char* name;
+    int points;         // base points
+    float perMeter;     // points per meter
+    bool slide;         // board across the edge
+    float yawOff, pitch, shiftX, roll;
+};
+const GrindDef& grindDef(GrindType t);
 
 struct Board {
     Vec3 pos, vel;          // only used ballistically during bail
@@ -86,22 +109,52 @@ struct Skater {
     Grab grab = G_NONE;
     float popTimer = 0;
     float fallStart = 0;    // y at leaving ground
+    // body spin (air): visual rotation on top of the heading yaw, snapped to 180s on landing
+    float bodySpin = 0;     // rad, > 0 in the steer-left sense
+    float spinRate = 0;     // rad/s
+    float carveRate = 0;    // last ground yaw rate, carried into the spin at the pop
+    bool switchStance = false;
+    float revertYaw = 0, revertTarget = 0; // ground 180 after a revert, unwinds to the target
+    bool slowMoUsed = false; // one slow motion per air
+    bool popped = false;    // this air started with an ollie / nollie (plain OLLIE credit)
     // grind
     int grindEdge = -1;
     float grindT = 0;       // param along edge
-    float balance = 0;      // -1..1, |1| = bail
+    float balance = 0;      // -1..1, |1| = bail (grinds and manuals)
     float grindDist = 0;
-    bool grindBoardslide = false;
+    GrindType grindType = GT_5050;
+    float grindSide = 1;    // +1 / -1: which way slides and angled grinds turn
+    // manual
+    bool manualNose = false;
+    float manualHoldT = 0;  // time the stick sat in the manual band on the ground
+    float manualOffT = 0;   // time the stick was released while in a manual
+    float manualDist = 0;
+    float manualPitch = 0;  // displayed board pitch (nose up > 0)
+    // powerslide
+    bool powerslide = false;
+    float slideDir = 1;     // +1 / -1
+    float slideDist = 0;
+    float slideYaw = 0;     // displayed board turn
+    // wallride
+    Vec3 wallN{0, 0, 0};    // outward wall normal
+    float wallT = 0, wallTop = 0;
+    float wallCooldown = 0;
     // bail
     float bailT = 0;
     std::string bailText;
     Board looseBoard;
     unsigned flailSeed = 1;
+    // slam score (bail scoring)
+    int slamScore = 0, bestSlam = 0;
+    float slamAcc = 0;      // fractional tumble points
+    std::vector<std::string> slamParts;
     // score
     int lineScore = 0, totalScore = 0, mult = 1;
     float comboT = 0;
     std::string trickName;
     float trickT = 0;
+    std::deque<std::string> comboLog; // last tricks of the current line, newest at the back
+    bool lineOpen = false;  // a line is running (comboLog belongs to it)
     bool pendingLand = false;
     float speed = 0;
     float pushAnim = 0;
@@ -109,9 +162,15 @@ struct Skater {
     bool prevCrouchKey = false; // crouch key state of the last update (release pops)
 
     void resetBoardAnim() { flip = F_NONE; flipPhase = 0; boardRoll = boardSpin = boardPitch = 0; }
+    bool grindIsSlide() const { return grindDef(grindType).slide; }
+    // heading plus the visual body spin and revert (without the switch half turn)
+    float visYaw() const { return yaw + bodySpin + revertYaw + slideYaw; }
 };
 
 struct Game {
+    // body spin in the air: full left stick spins at SPIN_MAX rad/s (2.5 turns/s),
+    // the spin rate follows the stick with rate SPIN_DAMP (1/s)
+    static constexpr float SPIN_MAX = 2.5f * 6.2831853f, SPIN_DAMP = 7.f;
     World world;
     TexSet tex;
     Skater s;
@@ -127,6 +186,10 @@ struct Game {
     float fovBoost = 0;
     float trailT = 0;       // wheel trail emit timer
     float landKick = 0;     // set on landing, consumed by the camera (0..1)
+    // slow motion: main.cpp multiplies the physics dt by timeScale
+    float timeScale = 1.f;
+    float slowT = 0;        // real seconds of slow motion left
+    Input cur;              // input of the current substep (landing reads stick and brake)
     // skater/board meshes (built once)
     Mesh mCapsule, mSphere, mBox, mDeck, mDeckTop, mTruck, mWheel, mMarker, mFlag;
     Mesh mTaper, mWheelHub, mBolts, mShoeSole, mShoeUpper;
@@ -140,11 +203,25 @@ struct Game {
 
     void doOllie(float power, bool nollie = false);
     void startFlip(Flip f);
-    void tryGrind();
+    // Picks the grind or slide from the board angle and the right stick (stickX, stickY).
+    void tryGrind(float stickX = 0, float stickY = 0);
     void endGrind(bool popOut);
+    void startManual(bool nose);
+    void endManual();
+    void endPowerslide();
+    void startWallride(const WallHit& h);
+    void endWallride(bool wallie);
     void bail(const char* text);
     void land();
-    void score(int pts, const char* name);
+    void score(int pts, const std::string& name);
+    void logTrick(const std::string& name);
+    // Trick name built from parts: SWITCH, NOLLIE, spin, flip, grab.
+    std::string airTrickName() const;
+    int airParts() const;   // spin + flip + grab parts of the current air trick
+    // Shared rolling physics for S_GROUND and S_MANUAL (push, carve, grip, friction,
+    // slope, walls, edges). Returns false if the state changed (bail or rolled off).
+    bool rideGround(const Input& in, float dt, float steer, bool manual);
+    void leaveGround(float trickWindow); // S_GROUND / S_MANUAL to S_AIR without a pop
     void setMarkerHere();
     void teleportMarker();
     void gotoSpot(int i);

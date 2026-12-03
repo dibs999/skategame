@@ -8,6 +8,7 @@
 #include <vector>
 #include "flick.h"
 #include "game.h"
+#include "world_fields.h"
 
 static const float DT = 1.f / 120.f;
 static const float DEG = 3.14159265f / 180.f;
@@ -350,9 +351,357 @@ static void testGame() {
     }
 }
 
+static Vec3 heading(const Game& g) { return {std::cos(g.s.yaw), 0, std::sin(g.s.yaw)}; }
+static bool logged(const Game& g, const char* name) {
+    for (auto& n : g.s.comboLog) if (n == name) return true;
+    return false;
+}
+static bool contains(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
+
+// pull back, hold, flick forward: ollie with a high pop
+static void ollieGesture(Driver& d) {
+    d.move(0, 0, 0, -1, 0.04f);
+    d.hold(0, -1, 0.3f);
+    d.move(0, -1, 0, 1, 0.05f);
+    d.move(0, 1, 0, 0, 0.03f);
+}
+
+// spins with the left stick until the spin coasts out at about `target` rad, then lets go
+static void spinTo(Driver& d, float target) {
+    d.in.lsX = 1.f;                                   // steer right: bodySpin goes negative
+    for (int i = 0; i < 240 && d.g.s.state == S_AIR; i++) {
+        float coast = d.g.s.bodySpin + d.g.s.spinRate / Game::SPIN_DAMP;
+        if (std::fabs(coast) >= target) break;
+        d.step(0, 0);
+    }
+    d.in.lsX = 0.f;
+}
+
+// world with nothing but what the test adds (height fields are global: cleared too)
+static void emptyWorld(Game& g) {
+    g.resetSim(false);
+    g_fields.clear();
+    g.world.solids.clear();
+    g.world.edges.clear();
+}
+
+static void testTricks() {
+    const float PI = 3.14159265f;
+    // manual: stick slightly back tips onto the tail, letting go scores it and keeps the line
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.vel = heading(g) * 3.f;
+        Driver d(g);
+        d.move(0, 0, 0, -0.5f, 0.03f);
+        d.hold(0, -0.5f, 0.2f);
+        assert(g.s.state == S_MANUAL && !g.s.manualNose);
+        d.hold(0, -0.5f, 0.3f);
+        assert(g.s.state == S_MANUAL);
+        assert(g.s.manualPitch > 0.1f);              // nose up
+        d.move(0, -0.5f, 0, 0, 0.03f);
+        d.hold(0, 0, 0.3f);
+        assert(g.s.state == S_GROUND);
+        assert(g.s.lineScore > 0 && g.s.totalScore == 0);
+        assert(logged(g, "MANUAL"));
+    }
+    // nose manual: slightly forward
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.vel = heading(g) * 3.f;
+        Driver d(g);
+        d.move(0, 0, 0, 0.5f, 0.03f);
+        d.hold(0, 0.5f, 0.2f);
+        assert(g.s.state == S_MANUAL && g.s.manualNose);
+        d.hold(0, 0.5f, 0.2f);
+        assert(g.s.manualPitch < -0.1f);             // nose down
+    }
+    // holding the manual too deep tips it over: balance bail
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.vel = heading(g) * 3.f;
+        Driver d(g);
+        d.move(0, 0, 0, -0.5f, 0.03f);
+        d.hold(0, -0.5f, 0.2f);
+        assert(g.s.state == S_MANUAL);
+        for (int i = 0; i < 600 && g.s.state == S_MANUAL; i++) d.step(0, -0.75f);
+        assert(g.s.state == S_BAIL);
+        assert(g.s.bailText == "CASED THE MANUAL");
+    }
+    // landing a kickflip into a manual keeps the line open (not banked)
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.vel = heading(g) * 2.f;
+        Driver d(g);
+        ollieGesture(d);
+        assert(g.s.state == S_AIR);
+        d.hold(0, 0, 0.08f);
+        d.move(0, 0, -1, 0, 0.03f);
+        d.move(-1, 0, 0, 0, 0.03f);
+        assert(g.s.flip == F_KICK);
+        int line = g.s.lineScore;
+        d.move(0, 0, 0, -0.5f, 0.03f);
+        for (int i = 0; i < 240 && g.s.state == S_AIR; i++) d.step(0, -0.5f);
+        assert(g.s.state == S_MANUAL);
+        assert(g.s.lineScore >= line && g.s.totalScore == 0);
+        assert(logged(g, "KICKFLIP"));
+    }
+    // powerslide: brake + hard steer at speed scrubs speed much faster than rolling
+    {
+        Game a, b;
+        placeOnFlat(a);
+        placeOnFlat(b);
+        a.s.vel = heading(a) * 8.f;
+        b.s.vel = heading(b) * 8.f;
+        Input slide, roll;
+        slide.brake = true;
+        slide.lsX = 1.f;
+        bool saw = false;
+        for (int i = 0; i < 60; i++) {
+            a.update(slide, DT);
+            b.update(roll, DT);
+            saw = saw || a.s.powerslide;
+            if (a.s.powerslide) assert(std::fabs(a.s.slideYaw) < 1.6f);
+        }
+        assert(saw);
+        assert(a.s.state == S_GROUND && b.s.state == S_GROUND);
+        float va = std::hypot(a.s.vel.x, a.s.vel.z), vb = std::hypot(b.s.vel.x, b.s.vel.z);
+        assert(va < vb * 0.5f);
+        assert(logged(a, "POWERSLIDE"));
+        // slow roll with brake + steer: no powerslide below 4 m/s
+        Game c;
+        placeOnFlat(c);
+        c.s.vel = heading(c) * 3.f;
+        c.update(slide, DT);
+        assert(!c.s.powerslide);
+    }
+    // body spin: 180 lands, names the spin and rides away switch
+    {
+        Game g;
+        placeOnFlat(g);
+        Driver d(g);
+        ollieGesture(d);
+        assert(g.s.state == S_AIR);
+        spinTo(d, PI);
+        assert(std::fabs(g.s.bodySpin) > 1.f && g.s.state == S_AIR);
+        assert(d.untilGround(2.f));
+        assert(g.s.state == S_GROUND);
+        assert(g.s.switchStance);
+        assert(contains(g.s.trickName, "180"));
+        assert(g.s.totalScore >= 150);
+        assert(g.s.bodySpin == 0.f);
+        // next plain ollie is a switch ollie
+        d.hold(0, 0, 0.3f);
+        d.in.jump = true; d.step(0, 0); d.in.jump = false;
+        assert(g.s.state == S_AIR);
+        assert(d.untilGround(2.f));
+        assert(g.s.trickName == "SWITCH OLLIE");
+    }
+    // revert: land the 180 with the brake held, back to the old stance, line stays open
+    {
+        Game g;
+        placeOnFlat(g);
+        Driver d(g);
+        ollieGesture(d);
+        spinTo(d, PI);
+        d.in.brake = true;
+        assert(d.untilGround(2.f));
+        assert(!g.s.switchStance);
+        assert(contains(g.s.trickName, "REVERT"));
+        assert(g.s.lineScore > 0 && g.s.totalScore == 0);
+        d.in.brake = false;
+        d.hold(0, 0, 0.5f);
+        assert(g.s.revertYaw == 0.f);                // ground 180 has unwound
+    }
+    // badly aligned spin (90 degrees) bails
+    {
+        Game g;
+        placeOnFlat(g);
+        Driver d(g);
+        ollieGesture(d);
+        spinTo(d, PI * 0.5f);
+        assert(!d.untilGround(2.f));
+        assert(g.s.state == S_BAIL);
+        assert(g.s.bailText == "OVER-ROTATED");
+    }
+    // trick names from parts
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.state = S_AIR;
+        g.s.nollie = true;
+        g.s.bodySpin = 2 * PI;
+        g.startFlip(F_KICK);
+        g.s.grab = G_INDY;
+        assert(g.airTrickName() == "NOLLIE 360 KICKFLIP INDY");
+        assert(g.airParts() == 3);
+        g.s.resetBoardAnim();
+        g.s.nollie = false; g.s.grab = G_NONE;
+        g.s.switchStance = true;
+        g.s.bodySpin = -PI;
+        g.startFlip(F_HEEL);
+        assert(g.airTrickName() == "SWITCH FS 180 HEELFLIP");
+        // combo list keeps the last five
+        for (int i = 0; i < 7; i++) g.score(10, "T" + std::to_string(i));
+        assert(g.s.comboLog.size() == 5 && g.s.comboLog.back() == "T6");
+    }
+    // grind variety from the board angle and the right stick at contact
+    {
+        Game g;
+        emptyWorld(g);
+        g.world.edges.push_back({{0, 1, 0}, {10, 1, 0}, true});
+        auto setup = [&](float yaw, float spin) {
+            g.s = Skater();
+            g.s.state = S_AIR;
+            g.s.pos = {5, 1.1f, 0.05f};
+            g.s.vel = {5, -1, 0};
+            g.s.yaw = yaw;
+            g.s.bodySpin = spin;
+        };
+        setup(0, 0); g.tryGrind(0, 0);
+        assert(g.s.state == S_GRIND && g.s.grindType == GT_5050);
+        setup(0, 0); g.tryGrind(0, 1);
+        assert(g.s.grindType == GT_NOSEGRIND && g.s.trickName == "NOSEGRIND");
+        setup(0, 0); g.tryGrind(0, -1);
+        assert(g.s.grindType == GT_50);
+        setup(0, 0); g.tryGrind(0.7f, 0.7f);
+        assert(g.s.grindType == GT_CROOKED);
+        setup(0, 0); g.tryGrind(-0.7f, -0.7f);
+        assert(g.s.grindType == GT_SMITH);
+        setup(0, 0); g.tryGrind(0.7f, -0.7f);
+        assert(g.s.grindType == GT_FEEBLE);
+        setup(PI * 0.5f, 0); g.tryGrind(0, 0);
+        assert(g.s.grindType == GT_BOARDSLIDE && g.s.grindIsSlide());
+        setup(PI * 0.5f, 0); g.tryGrind(0, 1);
+        assert(g.s.grindType == GT_NOSESLIDE);
+        setup(PI * 0.5f, 0); g.tryGrind(0, -1);
+        assert(g.s.grindType == GT_TAILSLIDE);
+        setup(0, PI * 0.5f); g.tryGrind(0, 0);          // spun 90 degrees onto the rail
+        assert(g.s.grindType == GT_BOARDSLIDE);
+        setup(PI, 0); g.tryGrind(0, 0);                 // rode onto it backwards
+        assert(g.s.grindType == GT_5050 && g.s.switchStance);
+        assert(std::fabs(g.s.yaw) < 1e-4f);             // heading follows the edge
+        // a ledge crossed with the body carried over the lip: lipslide
+        g.world.edges[0].rail = false;
+        setup(PI * 0.5f, 0); g.s.vel = {5, -1, 3}; g.tryGrind(0, 0);
+        assert(g.s.grindType == GT_LIPSLIDE);
+        // per-type points when the grind ends
+        g.world.edges[0].rail = true;
+        setup(0, 0); g.tryGrind(0, 1);
+        g.s.grindDist = 2.f;
+        g.endGrind(false);
+        assert(g.s.trickName == "NOSEGRIND");
+        assert(g.s.lineScore == grindDef(GT_NOSEGRIND).points + (int)(2.f * grindDef(GT_NOSEGRIND).perMeter));
+        // every grind type has a name and points
+        for (int t = 0; t < GT_COUNT; t++) {
+            const GrindDef& gd = grindDef((GrindType)t);
+            assert(gd.type == t && gd.name[0] && gd.points > 0);
+        }
+    }
+    // wallride: shallow hit on a tall wall at speed rides it, then drops off
+    {
+        Game g;
+        emptyWorld(g);
+        g.world.solids.push_back({{0, 0, 0}, {10, 3, 1}});
+        g.s.state = S_AIR;
+        g.s.pos = {2, 1.0f, -0.5f};
+        g.s.vel = {7, 1, 1.5f};
+        g.s.fallStart = 1.f;
+        Input none;
+        for (int i = 0; i < 60 && g.s.state == S_AIR; i++) g.update(none, DT);
+        assert(g.s.state == S_WALLRIDE);
+        assert(std::fabs(g.s.wallN.z + 1.f) < 1e-4f);
+        assert(g.s.vel.z == 0.f && g.s.vel.x > 5.f);
+        for (int i = 0; i < 240 && g.s.state == S_WALLRIDE; i++) g.update(none, DT);
+        assert(g.s.state == S_AIR || g.s.state == S_GROUND);
+        assert(g.s.wallT <= 0.95f);
+        assert(logged(g, "WALLRIDE"));
+        assert(g.s.vel.z < 0.f);                        // pushed off the wall
+    }
+    // wallie: pop off the wall
+    {
+        Game g;
+        emptyWorld(g);
+        g.world.solids.push_back({{0, 0, 0}, {10, 3, 1}});
+        g.s.state = S_AIR;
+        g.s.pos = {2, 1.0f, -0.5f};
+        g.s.vel = {7, 1, 1.5f};
+        Input none, pop;
+        pop.jump = true;
+        for (int i = 0; i < 60 && g.s.state == S_AIR; i++) g.update(none, DT);
+        assert(g.s.state == S_WALLRIDE);
+        g.update(none, DT);
+        g.update(pop, DT);
+        assert(g.s.state == S_AIR);
+        assert(logged(g, "WALLIE"));
+        assert(g.s.vel.y > 3.f && g.s.vel.z < -2.f);
+    }
+    // head-on into the same wall bails
+    {
+        Game g;
+        emptyWorld(g);
+        g.world.solids.push_back({{0, 0, 0}, {10, 3, 1}});
+        g.s.state = S_AIR;
+        g.s.pos = {5, 1.0f, -0.6f};
+        g.s.vel = {0, 1, 7};
+        Input none;
+        for (int i = 0; i < 60 && g.s.state == S_AIR; i++) g.update(none, DT);
+        assert(g.s.state == S_BAIL);
+    }
+    // slow motion: a big line near the apex eases time down, then back to normal
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.lineScore = 6000;
+        Input pop, none;
+        pop.jump = true;
+        g.update(pop, DT);
+        assert(g.s.state == S_AIR && g.timeScale == 1.f);
+        float minTs = 1.f;
+        for (int i = 0; i < 240; i++) { g.update(none, DT * g.timeScale); minTs = std::min(minTs, g.timeScale); }
+        assert(minTs < 0.7f);
+        for (int i = 0; i < 480; i++) g.update(none, DT * g.timeScale);
+        assert(g.timeScale == 1.f);
+        // a normal ollie with a small line stays at full speed
+        Game h;
+        placeOnFlat(h);
+        h.update(pop, DT);
+        for (int i = 0; i < 240; i++) { h.update(none, DT); assert(h.timeScale == 1.f); }
+    }
+    // slam score: a bail from height scores, names body parts, shows the score on getting up
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.state = S_AIR;
+        g.s.pos.y = 13.f;
+        g.s.fallStart = 13.f;
+        Input none;
+        for (int i = 0; i < 480 && g.s.state == S_AIR; i++) g.update(none, DT);
+        assert(g.s.state == S_BAIL);
+        assert(g.s.bailText == "SLAMMED HARD");
+        assert(g.s.slamScore > 0 && !g.s.slamParts.empty());
+        int s0 = g.s.slamScore;
+        for (int i = 0; i < 480 && g.s.state == S_BAIL; i++) g.update(none, DT);
+        assert(g.s.state == S_GROUND);
+        assert(g.s.slamScore >= s0);
+        assert(g.s.trickName == "SLAM SCORE " + std::to_string(g.s.slamScore));
+        assert(g.s.bestSlam == g.s.slamScore);
+        // a small slam afterwards does not lower the best
+        int best = g.s.bestSlam;
+        g.bail("CLIPPED A WALL");
+        assert(g.s.slamScore < best);
+        for (int i = 0; i < 480 && g.s.state == S_BAIL; i++) g.update(none, DT);
+        assert(g.s.bestSlam == best);
+    }
+}
+
 int main() {
     testGestures();
     testGame();
+    testTricks();
     std::printf("all game tests passed\n");
     return 0;
 }

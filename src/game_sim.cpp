@@ -1,12 +1,22 @@
 // Skater simulation (GL-free, unit tested): particles, physics state machine,
-// Stick-Flick tricks, grinds, bail, scoring, session marker and spots.
+// Stick-Flick tricks, body spins, reverts, manuals, powerslides, grinds and slides,
+// wallrides, slow motion, bail with slam score, scoring, session marker and spots.
 #include "game.h"
 #include <cmath>
+#include <cstdlib>
+#include <string>
 #include <algorithm>
 
 static const float GRAV = 12.5f;
 static const float PUSH_ACCEL = 4.2f, PUSH_CAP = 9.0f;
 static const float PI = 3.14159265f, TAU = 6.2831853f;
+static const float DEG = PI / 180.f;
+static const float GRIP = 10.f;              // how fast the wheels pull the velocity onto the heading
+static const float SLIDE_FRICTION = 3.6f;    // extra friction while powersliding
+static const float SPIN_OK = 35.f * DEG;     // landing tolerance around a multiple of 180
+static const float WALL_MAX_ANGLE = 40.f * DEG;
+static const float WALLRIDE_TIME = 0.9f;
+static const float SLOWMO_SCALE = 0.45f, SLOWMO_TIME = 0.8f;
 
 // Flip table, indexed by Flip. Roll < 0 = kickflip direction, spin > 0 = backside.
 static const FlipDef kFlips[] = {
@@ -25,8 +35,35 @@ static const FlipDef kFlips[] = {
 };
 static_assert(sizeof(kFlips) / sizeof(kFlips[0]) == F_COUNT, "flip table out of sync with enum Flip");
 
+// Grind / slide table, indexed by GrindType (pose fields: see GrindDef in game.h).
+static const GrindDef kGrinds[] = {
+    //  type            name             pts  /m   slide  yawOff        pitch   shiftX  roll
+    {GT_5050,       "50-50",          100, 45, false, 0,            0,      0,      0},
+    {GT_NOSEGRIND,  "NOSEGRIND",      150, 55, false, 0,           -0.22f, -0.26f,  0},
+    {GT_50,         "5-0",            140, 55, false, 0,            0.22f,  0.26f,  0},
+    {GT_CROOKED,    "CROOKED GRIND",  180, 60, false, 0.35f,       -0.20f, -0.26f,  0.15f},
+    {GT_SMITH,      "SMITH GRIND",    200, 60, false, 0.15f,       -0.25f,  0.26f,  0.35f},
+    {GT_FEEBLE,     "FEEBLE GRIND",   200, 60, false, -0.30f,      -0.12f,  0.26f, -0.20f},
+    {GT_BOARDSLIDE, "BOARDSLIDE",     120, 50, true,  PI * 0.5f,    0,      0,      0},
+    {GT_NOSESLIDE,  "NOSESLIDE",      160, 55, true,  PI * 0.45f,   0.12f, -0.34f,  0},
+    {GT_TAILSLIDE,  "TAILSLIDE",      160, 55, true,  PI * 0.45f,  -0.12f,  0.34f,  0},
+    {GT_LIPSLIDE,   "LIPSLIDE",       170, 55, true, -PI * 0.5f,    0,      0,      0},
+};
+static_assert(sizeof(kGrinds) / sizeof(kGrinds[0]) == GT_COUNT, "grind table out of sync with enum GrindType");
+
+// Procedural body part names for the slam score.
+static const char* kSlamParts[] = {
+    "LEFT WRIST", "RIGHT WRIST", "TAILBONE", "RIBS", "LEFT KNEE", "RIGHT KNEE",
+    "LEFT ELBOW", "RIGHT ELBOW", "COLLARBONE", "LEFT ANKLE", "RIGHT ANKLE", "SHIN",
+    "SHOULDER", "HIP", "CHIN", "PRIDE",
+};
+
 const FlipDef& flipDef(Flip f) {
     return (f > F_NONE && f < F_COUNT) ? kFlips[f] : kFlips[0];
+}
+
+const GrindDef& grindDef(GrindType t) {
+    return (t >= 0 && t < GT_COUNT) ? kGrinds[t] : kGrinds[0];
 }
 
 Flip gestureFlip(GestureId id) {
@@ -43,6 +80,35 @@ Flip gestureFlip(GestureId id) {
     case GS_IMPOSSIBLE: case GS_NOLLIE_IMPOSSIBLE: return F_IMPOSSIBLE;
     default: return F_NONE;
     }
+}
+
+static const char* grabName(Grab g) {
+    switch (g) {
+    case G_INDY: return "INDY";
+    case G_MELON: return "MELON";
+    case G_NOSE: return "NOSEGRAB";
+    case G_TAIL: return "TAILGRAB";
+    default: return "";
+    }
+}
+
+// Right stick inside the manual band: slightly back = manual (-1), slightly forward =
+// nose manual (+1), below the ollie range so a full pull still loads a pop.
+static int manualBand(float x, float y) {
+    if (std::abs(x) > 0.35f) return 0;
+    if (y <= -0.3f && y >= -0.7f) return -1;
+    if (y >= 0.3f && y <= 0.7f) return 1;
+    return 0;
+}
+
+// Clears spin, revert, slide and manual display state (teleport, spot jump, bail).
+static void resetRide(Skater& s) {
+    s.bodySpin = s.spinRate = s.carveRate = 0;
+    s.revertYaw = s.revertTarget = 0;
+    s.powerslide = false; s.slideYaw = 0; s.slideDist = 0;
+    s.manualPitch = 0; s.manualHoldT = s.manualOffT = 0; s.manualDist = 0;
+    s.balance = 0;
+    s.wallT = 0; s.wallCooldown = 0;
 }
 
 void Particles::emit(const Vec3& p, const Vec3& v, float life, float size,
@@ -102,17 +168,79 @@ void Game::resetSim(bool buildWorld) {
     hasMarker = false;
     spotIdx = -1;
     shake = flash = fovBoost = trailT = landKick = 0;
+    timeScale = 1.f; slowT = 0;
+    cur = Input();
 }
 
-void Game::score(int pts, const char* name) {
+void Game::logTrick(const std::string& name) {
+    if (name.empty()) return;
+    if (!s.lineOpen) { s.comboLog.clear(); s.lineOpen = true; }
+    s.comboLog.push_back(name);
+    while (s.comboLog.size() > 5) s.comboLog.pop_front();
+}
+
+void Game::score(int pts, const std::string& name) {
     s.lineScore += pts * s.mult;
     s.mult = std::min(s.mult + 1, 9);
     s.comboT = 3.0f;
     s.trickName = name;
     s.trickT = 2.2f;
+    logTrick(name);
+}
+
+// Moves the running line into the total.
+static void bankLine(Skater& s) {
+    if (s.lineScore > 0) s.totalScore += s.lineScore;
+    s.lineScore = 0;
+    s.mult = 1;
+    s.lineOpen = false;
+}
+
+std::string Game::airTrickName() const {
+    std::string n;
+    auto add = [&](const std::string& p) { if (!n.empty()) n += ' '; n += p; };
+    if (s.switchStance) add("SWITCH");
+    if (s.nollie) add("NOLLIE");
+    long k = std::lround(s.bodySpin / PI);
+    if (k != 0) {
+        long a = std::labs(k);
+        if (a == 1) {
+            bool fs = (k > 0) != s.switchStance;
+            add(fs ? "FS 180" : "BS 180");
+        } else {
+            add(std::to_string(a * 180));
+        }
+    }
+    if (s.flip != F_NONE) add(flipDef(s.flip).name);
+    if (s.grab != G_NONE) add(grabName(s.grab));
+    return n;
+}
+
+int Game::airParts() const {
+    int n = 0;
+    if (std::abs(s.bodySpin) > PI * 0.75f) n++;
+    if (s.flip != F_NONE) n++;
+    if (s.grab != G_NONE) n++;
+    return n;
+}
+
+void Game::leaveGround(float trickWindow) {
+    if (s.state == S_MANUAL) endManual();
+    if (s.powerslide) endPowerslide();
+    s.state = S_AIR;
+    s.airTime = 0; s.fallStart = s.pos.y;
+    s.trickWindow = trickWindow;
+    s.resetBoardAnim(); s.nollie = false;
+    s.grab = G_NONE;
+    s.bodySpin = 0; s.spinRate = s.carveRate * 0.8f;
+    s.manualPitch = 0;
+    s.slowMoUsed = false;
+    s.popped = false;
 }
 
 void Game::doOllie(float power, bool nollie) {
+    if (s.state == S_MANUAL) endManual();
+    if (s.powerslide) endPowerslide();
     s.vel.y = 2.6f + power * 3.6f;
     s.state = S_AIR;
     s.airTime = 0;
@@ -122,6 +250,11 @@ void Game::doOllie(float power, bool nollie) {
     s.nollie = nollie;
     s.grab = G_NONE;
     s.popTimer = 0.18f;
+    // carve momentum carries into the body spin
+    s.bodySpin = 0; s.spinRate = s.carveRate * 0.8f;
+    s.manualPitch = 0;
+    s.slowMoUsed = false;
+    s.popped = true;
     fx.dust(s.pos, 4, 0.5f);
 }
 
@@ -130,44 +263,72 @@ void Game::startFlip(Flip f) {
     const FlipDef& d = flipDef(f);
     s.flip = f;
     s.flipPhase = 0;
-    int pts = d.points + (s.nollie ? 50 : 0);
+    int pts = d.points + (s.nollie ? 50 : 0) + (s.switchStance ? 50 : 0);
     s.lineScore += pts * s.mult;
     s.mult = std::min(s.mult + 1, 9);
     s.comboT = 3.0f;
-    s.trickName = std::string(s.nollie ? "NOLLIE " : "") + d.name;
+    s.trickName = airTrickName();
     s.trickT = 2.2f;
 }
 
-void Game::tryGrind() {
+void Game::tryGrind(float stickX, float stickY) {
     int e = world.findGrindEdge(s.pos);
     if (e < 0) return;
     auto& g = world.edges[e];
     Vec3 ab = (g.b - g.a);
     Vec3 dir = ab.normalized();
-    Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
-    float align = std::abs(f.dot(dir));
-    s.grindBoardslide = align < 0.55f;
+    // travel direction along the edge, signed with current velocity
+    Vec3 dirV = s.vel.dot(dir) >= 0 ? dir : -dir;
+    float travelYaw = std::atan2(dirV.z, dirV.x);
+    // board angle to the edge: heading plus the body spin of this air
+    float rel = wrapAngle(s.yaw + s.bodySpin - travelYaw);
+    float align = std::abs(std::cos(rel));
+    bool slide = align < 0.55f;
+    // air trick before the grind goes into the combo list
+    if (s.flip != F_NONE || s.grab != G_NONE || std::abs(s.bodySpin) > PI * 0.75f) logTrick(airTrickName());
+
+    GrindType t;
+    if (!slide) {
+        if (std::cos(rel) < 0) s.switchStance = !s.switchStance;   // rode onto it backwards
+        if (stickY < -0.3f && std::abs(stickX) > 0.4f) t = stickX < 0 ? GT_SMITH : GT_FEEBLE;
+        else if (stickY > 0.3f && std::abs(stickX) > 0.4f) t = GT_CROOKED;
+        else if (stickY > 0.5f) t = GT_NOSEGRIND;
+        else if (stickY < -0.5f) t = GT_50;
+        else t = GT_5050;
+        s.grindSide = stickX < 0 ? -1.f : 1.f;
+    } else {
+        Vec3 perp(-dirV.z, 0, dirV.x);
+        float across = std::abs(s.vel.dot(perp));
+        if (stickY > 0.5f) t = GT_NOSESLIDE;
+        else if (stickY < -0.5f) t = GT_TAILSLIDE;
+        else if (!g.rail && across > 2.f) t = GT_LIPSLIDE;
+        else t = GT_BOARDSLIDE;
+        s.grindSide = std::sin(rel) >= 0 ? 1.f : -1.f;
+    }
+    s.grindType = t;
     s.grindEdge = e;
     s.state = S_GRIND;
     s.balance = 0;
     s.grindDist = 0;
-    // travel direction along the edge, signed with current velocity
-    Vec3 dirV = s.vel.dot(dir) >= 0 ? dir : -dir;
-    if (!s.grindBoardslide) s.yaw = std::atan2(dirV.z, dirV.x);
-    float t = clampf((s.pos - g.a).dot(ab) / std::max(ab.dot(ab), 1e-5f), 0.f, 1.f);
-    s.grindT = t;
-    Vec3 c = g.a + ab * t;
+    s.yaw = travelYaw;
+    s.bodySpin = 0; s.spinRate = 0;
+    s.resetBoardAnim();
+    s.grab = G_NONE;
+    float tt = clampf((s.pos - g.a).dot(ab) / std::max(ab.dot(ab), 1e-5f), 0.f, 1.f);
+    s.grindT = tt;
+    Vec3 c = g.a + ab * tt;
     s.pos = {c.x, c.y + 0.02f, c.z};
     s.vel = dirV * std::max(s.vel.len() * 0.9f, 2.f);
-    s.trickName = s.grindBoardslide ? "BOARDSLIDE" : "50-50";
+    s.trickName = std::string(s.switchStance ? "SWITCH " : "") + grindDef(t).name;
     s.trickT = 2.2f;
     fx.sparks(s.pos, dir * -1.f, 6);
     shake = std::max(shake, 0.25f);
 }
 
 void Game::endGrind(bool popOut) {
-    int pts = 100 + (int)(s.grindDist * 45.f);
-    score(pts, s.grindBoardslide ? "BOARDSLIDE" : "50-50");
+    const GrindDef& gd = grindDef(s.grindType);
+    int pts = gd.points + (int)(s.grindDist * gd.perMeter);
+    score(pts, std::string(s.switchStance ? "SWITCH " : "") + gd.name);
     s.grindEdge = -1;
     if (popOut) {
         s.vel.y = 3.6f;
@@ -184,21 +345,108 @@ void Game::endGrind(bool popOut) {
         s.fallStart = s.pos.y;
         s.resetBoardAnim();
     }
+    s.bodySpin = 0; s.spinRate = 0;
+    s.slowMoUsed = false;
+    s.popped = false;
     s.nollie = false;
+}
+
+void Game::startManual(bool nose) {
+    if (s.powerslide) endPowerslide();
+    s.state = S_MANUAL;
+    s.manualNose = nose;
+    s.balance = 0;
+    s.manualOffT = s.manualHoldT = 0;
+    s.manualDist = 0;
+    s.trickName = nose ? "NOSE MANUAL" : "MANUAL";
+    s.trickT = 2.2f;
+}
+
+void Game::endManual() {
+    int pts = 60 + (int)(s.manualDist * 35.f);
+    score(pts, std::string(s.switchStance ? "SWITCH " : "") + (s.manualNose ? "NOSE MANUAL" : "MANUAL"));
+    s.manualDist = 0;
+    s.balance = 0;
+    s.manualOffT = s.manualHoldT = 0;
+}
+
+void Game::endPowerslide() {
+    if (!s.powerslide) return;
+    s.powerslide = false;
+    if (s.slideDist > 0.4f) score(80 + (int)(s.slideDist * 30.f), "POWERSLIDE");
+    s.slideDist = 0;
+}
+
+void Game::startWallride(const WallHit& h) {
+    s.state = S_WALLRIDE;
+    s.wallN = h.normal;
+    s.wallTop = h.top;
+    s.wallT = 0;
+    // collideWalls already removed the velocity into the wall: ride along it
+    Vec3 along(s.vel.x, 0, s.vel.z);
+    if (along.len() > 0.1f) s.yaw = std::atan2(along.z, along.x);
+    s.vel.y = std::max(s.vel.y, 0.f) + 1.2f;
+    s.bodySpin = 0; s.spinRate = 0;
+    s.resetBoardAnim();
+    s.grab = G_NONE;
+    s.trickName = "WALLRIDE"; s.trickT = 2.2f;
+    fx.dust(s.pos - s.wallN * 0.2f, 6, 0.8f);
+    shake = std::max(shake, 0.2f);
+}
+
+void Game::endWallride(bool wallie) {
+    score(120 + (int)(s.wallT * 250.f), "WALLRIDE");
+    if (wallie) {
+        s.vel += s.wallN * 3.0f;
+        s.vel.y = std::max(s.vel.y, 0.f) + 3.8f;
+        score(250, "WALLIE");
+        fx.dust(s.pos - s.wallN * 0.2f, 8, 1.0f);
+    } else {
+        s.vel += s.wallN * 1.2f;
+    }
+    s.state = S_AIR;
+    s.airTime = 0;
+    s.trickWindow = 0.35f;
+    s.fallStart = s.pos.y;
+    s.resetBoardAnim();
+    s.nollie = false;
+    s.grab = G_NONE;
+    s.slowMoUsed = false;
+    s.popped = false;
+    s.wallCooldown = 0.35f;
 }
 
 void Game::bail(const char* text) {
     if (s.state == S_BAIL) return;
+    int prev = s.state;
     s.state = S_BAIL;
     s.bailT = 0;
     s.bailText = text;
     s.flailSeed = (unsigned)(s.pos.x * 977 + s.pos.z * 131 + s.vel.x * 7) + 1;
+    // slam score: impact speed, fall height, later the tumble
+    float impact = s.vel.len();
+    bool airborne = prev == S_AIR || prev == S_WALLRIDE || prev == S_GRIND;
+    float height = airborne ? std::max(0.f, s.fallStart - s.pos.y) : 0.f;
+    s.slamScore = 50 + (int)(impact * 35.f + height * 120.f);
+    s.slamAcc = 0;
+    s.slamParts.clear();
+    int nParts = 1 + (impact > 8.f) + (height > 2.f) + (impact > 14.f);
+    const int total = (int)(sizeof(kSlamParts) / sizeof(kSlamParts[0]));
+    unsigned seed = s.flailSeed * 2654435761u + 17;
+    for (int i = 0; i < nParts; i++) {
+        const char* p = kSlamParts[(int)(randf(seed) * total) % total];
+        if (std::find(s.slamParts.begin(), s.slamParts.end(), p) == s.slamParts.end())
+            s.slamParts.push_back(p);
+    }
     s.looseBoard.pos = s.pos + Vec3(0, 0.12f, 0);
     s.looseBoard.vel = s.vel * 0.7f + Vec3(randf(s.flailSeed) * 2 - 1, 2.5f, randf(s.flailSeed) * 2 - 1);
     s.looseBoard.spin = 0;
     s.lineScore = 0;
     s.mult = 1;
+    s.lineOpen = false;
+    s.comboLog.clear();
     s.grindEdge = -1;
+    resetRide(s);
     shake = std::max(shake, 0.8f);
     flash = 0.5f;
     fx.dust(s.pos, 14, 2.5f, s.vel * 0.3f);
@@ -215,16 +463,46 @@ void Game::land() {
     if (bad) { bail("UNDER-ROTATED"); return; }
     if (upsideDown) { bail("LANDED PRIMO"); return; }
     if (impact > 17.f) { bail("SLAMMED HARD"); return; }
+    // body spin: snap to the nearest 180, too far off bails
+    long k = std::lround(s.bodySpin / PI);
+    if (std::abs(s.bodySpin - k * PI) > SPIN_OK) { bail("OVER-ROTATED"); return; }
+    bool hasParts = s.flip != F_NONE || s.grab != G_NONE || k != 0;
+    std::string name = airTrickName();       // stance at take-off, spin already rounded
+    bool halfTurn = (k % 2) != 0;
+    float steer = clampf((cur.left ? 1.f : 0.f) - (cur.right ? 1.f : 0.f) - cur.lsX, -1.f, 1.f);
+    bool revert = halfTurn && (cur.brake || std::abs(steer) > 0.5f);
+    int band = manualBand(cur.rsX, cur.rsY);
+
     s.state = S_GROUND;
     s.pos.y = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.3f);
     s.vel.y = 0;
     s.resetBoardAnim(); s.grab = G_NONE;
+    s.bodySpin = 0; s.spinRate = 0;
+    if (halfTurn && !revert) s.switchStance = !s.switchStance;
+    if (revert) {
+        // ground 180 that keeps turning the same way, back to the take-off stance
+        s.revertYaw = k * PI;
+        s.revertTarget = (k > 0 ? k + 1 : k - 1) * PI;
+    }
     landKick = clampf(impact / 14.f, 0.f, 1.f);
     if (impact > 7.f) { shake = std::max(shake, 0.55f); fx.dust(s.pos, 12, 1.6f, s.vel * 0.2f); fx.ring(s.pos, 22, 3.8f); }
     else if (impact > 2.5f) { shake = std::max(shake, 0.2f); fx.dust(s.pos, 5, 0.9f); fx.ring(s.pos, 12, 2.0f); }
-    if (s.airTime > 0.5f && s.trickName.empty()) score(50, s.nollie ? "NOLLIE" : "OLLIE");
-    // bank the line
-    if (s.lineScore > 0) { s.totalScore += s.lineScore; s.lineScore = 0; s.mult = 1; }
+    if (hasParts) {
+        if (k != 0) score(150 * (int)std::labs(k), name);
+        else { logTrick(name); s.trickName = name; s.trickT = 2.2f; }
+    } else if (s.airTime > 0.5f && s.popped) {
+        score(50, std::string(s.switchStance ? "SWITCH " : "") + (s.nollie ? "NOLLIE" : "OLLIE"));
+    }
+    if (revert) {
+        score(120, "REVERT");
+        s.trickName = name.empty() ? "REVERT" : name + " REVERT";
+        fx.dust(s.pos, 8, 1.2f, s.vel * 0.2f);
+    }
+    s.nollie = false;
+    s.popped = false;
+    // landing into a manual or a revert keeps the line alive, otherwise bank it
+    if (band != 0) { startManual(band > 0); return; }
+    if (!revert) bankLine(s);
 }
 
 void Game::setMarkerHere() {
@@ -241,7 +519,8 @@ void Game::teleportMarker() {
     s.state = S_GROUND;
     s.resetBoardAnim(); s.nollie = false;
     s.grab = G_NONE; s.grindT = 0; s.bailT = 0; s.popTimer = 0;
-    s.lineScore = 0; s.mult = 1;
+    s.lineScore = 0; s.mult = 1; s.lineOpen = false;
+    resetRide(s);
     flash = 0.25f;
 }
 
@@ -254,18 +533,80 @@ void Game::gotoSpot(int i) {
     s.yaw = sp.yaw;
     s.vel = {0, 0, 0};
     s.state = S_GROUND;
-    s.lineScore = 0; s.mult = 1;
+    s.resetBoardAnim(); s.nollie = false; s.grab = G_NONE;
+    s.lineScore = 0; s.mult = 1; s.lineOpen = false;
+    resetRide(s);
     flash = 0.25f;
     s.trickName = sp.name; s.trickT = 1.6f;
 }
 
+bool Game::rideGround(const Input& in, float dt, float steer, bool manual) {
+    Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
+    // pushing (not in a manual)
+    if (!manual) {
+        if (in.push && s.pushAnim <= 0 && s.speed < PUSH_CAP && !s.powerslide) s.pushAnim = 0.75f;
+        if (s.pushAnim > 0) s.vel += f * (PUSH_ACCEL * dt);
+    }
+    // carving (a powerslide holds the heading)
+    float yawRate = s.powerslide ? 0.f : steer * (1.6f + s.speed * 0.12f);
+    s.yaw += yawRate * dt;
+    s.carveRate = yawRate;
+    s.lean = dampf(s.lean, s.powerslide ? -s.slideDir * 0.35f : steer * 0.5f, 8, dt);
+    float scrub = std::abs(yawRate) * 0.05f;
+    f = Vec3(std::cos(s.yaw), 0, std::sin(s.yaw));
+    // gravity along the surface
+    Vec3 n = world.supportNormal(s.pos.x, s.pos.z, s.pos.y);
+    Vec3 g(0, -GRAV, 0);
+    Vec3 a = g - n * g.dot(n);
+    s.vel += a * dt;
+    // wheel grip: the velocity follows the board (forward or rolling backwards);
+    // a powerslide lets the board skid sideways instead
+    float hsp = std::hypot(s.vel.x, s.vel.z);
+    if (!s.powerslide && hsp > 0.05f) {
+        float sgn = (s.vel.x * f.x + s.vel.z * f.z) >= 0 ? 1.f : -1.f;
+        float k = 1.f - std::exp(-GRIP * dt);
+        Vec3 tgt = f * (sgn * hsp);
+        s.vel.x += (tgt.x - s.vel.x) * k;
+        s.vel.z += (tgt.z - s.vel.z) * k;
+    }
+    // friction
+    float fr = 0.4f + scrub;
+    if (manual) fr += 0.15f;
+    if (s.powerslide) fr += SLIDE_FRICTION;
+    else if (in.brake && !manual) fr += 3.0f;
+    s.vel.x -= s.vel.x * fr * dt;
+    s.vel.z -= s.vel.z * fr * dt;
+    if (s.speed > PUSH_CAP * 1.02f && s.pushAnim > 0) {
+        Vec3 hv = s.vel * (1.f / std::max(s.speed, 0.01f));
+        s.vel.x = hv.x * std::min(s.speed, 22.f); s.vel.z = hv.z * std::min(s.speed, 22.f);
+    }
+    s.vel.y = 0;
+    // move
+    Vec3 np = s.pos + Vec3(s.vel.x, 0, s.vel.z) * dt;
+    bool wall = world.collideWalls(np, s.vel);
+    s.pos.x = np.x; s.pos.z = np.z;
+    float ground = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.3f);
+    if (wall && s.speed > 7.f) { bail("SKATED INTO A WALL"); return false; }
+    if (ground < s.pos.y - 0.3f) { leaveGround(0.25f); return false; }  // rolled off an edge
+    s.pos.y = ground;
+    return true;
+}
+
 void Game::update(const Input& in, float dt) {
     Skater& s = this->s;
+    cur = in;
+    // slow motion runs on real time: dt here is already scaled by timeScale
+    float realDt = dt / std::max(timeScale, 0.05f);
+    if (slowT > 0) slowT -= realDt;
+    float tsTarget = slowT > 0 ? SLOWMO_SCALE : 1.f;
+    timeScale = dampf(timeScale, tsTarget, 9.f, realDt);
+    if (tsTarget == 1.f && timeScale > 0.997f) timeScale = 1.f;
+
     if (in.setMarker) setMarkerHere();
     if (in.goMarker) teleportMarker();
     if (in.nextSpot) gotoSpot(spotIdx + 1);
-    // Stick-Flick: sampled every substep (120 Hz)
-    Gesture gest = flick.update(in.rsX, in.rsY, dt);
+    // Stick-Flick: sampled every substep (120 Hz) on real time
+    Gesture gest = flick.update(in.rsX, in.rsY, realDt);
     Flip gestFlip = gestureFlip(gest.id);
 
     s.speed = std::hypot(s.vel.x, s.vel.z);
@@ -274,25 +615,36 @@ void Game::update(const Input& in, float dt) {
     s.trickT = std::max(0.f, s.trickT - dt);
     if (s.trickT <= 0) s.trickName.clear();
     s.popTimer = std::max(0.f, s.popTimer - dt);
-    if (s.comboT > 0) { s.comboT -= dt; if (s.comboT <= 0 && s.lineScore > 0) { s.totalScore += s.lineScore; s.lineScore = 0; s.mult = 1; } }
+    s.wallCooldown = std::max(0.f, s.wallCooldown - dt);
+    if (s.comboT > 0) {
+        s.comboT -= dt;
+        bool riding = s.state == S_MANUAL || s.state == S_GRIND || s.state == S_WALLRIDE || s.powerslide;
+        if (riding) s.comboT = std::max(s.comboT, 0.5f);   // the line runs while a trick is held
+        if (s.comboT <= 0 && s.lineScore > 0) bankLine(s);
+    }
     shake = dampf(shake, 0, 6, dt);
     flash = dampf(flash, 0, 7, dt);
+    // revert: ground 180 unwinds
+    if (s.revertTarget != 0.f) {
+        s.revertYaw = dampf(s.revertYaw, s.revertTarget, 14, dt);
+        if (std::abs(s.revertYaw - s.revertTarget) < 0.02f) s.revertYaw = s.revertTarget = 0;
+    }
     // wheel trail marks while rolling fast on the ground
     trailT -= dt;
-    if (s.state == S_GROUND && s.speed > 5.f && trailT <= 0) {
-        trailT = 0.04f;
-        Vec3 tf(std::cos(s.yaw), 0, std::sin(s.yaw));
-        Vec3 tr(-std::sin(s.yaw), 0, std::cos(s.yaw));
+    if ((s.state == S_GROUND || s.state == S_MANUAL) && s.speed > 5.f && trailT <= 0) {
+        trailT = s.powerslide ? 0.02f : 0.04f;
+        float ty = s.visYaw();
+        Vec3 tf(std::cos(ty), 0, std::sin(ty));
+        Vec3 tr(-std::sin(ty), 0, std::cos(ty));
         float wy = s.pos.y + 0.02f;
         for (int sd = -1; sd <= 1; sd += 2) {
             Vec3 wp = s.pos - tf * 0.26f + tr * (0.115f * sd);
             wp.y = wy;
-            fx.trail(wp, 0.028f);
+            fx.trail(wp, s.powerslide ? 0.05f : 0.028f);
         }
     }
     s.crouchVis = dampf(s.crouchVis, s.crouch, 12, dt);
 
-    Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
     // left stick x > 0 is right, steer > 0 turns left (yaw grows)
     float steer = clampf((in.left ? 1.f : 0.f) - (in.right ? 1.f : 0.f) - in.lsX, -1.f, 1.f);
 
@@ -315,50 +667,65 @@ void Game::update(const Input& in, float dt) {
             s.crouch = 0;
             break;
         }
-        // pushing
-        if (in.push && s.pushAnim <= 0 && s.speed < PUSH_CAP) s.pushAnim = 0.75f;
-        if (s.pushAnim > 0) s.vel += f * (PUSH_ACCEL * dt);
-        // carving
-        float yawRate = steer * (1.6f + s.speed * 0.12f);
-        s.yaw += yawRate * dt;
-        s.lean = dampf(s.lean, steer * 0.5f, 8, dt);
-        float scrub = std::abs(yawRate) * 0.05f;
-        // friction + slope
-        Vec3 n = world.supportNormal(s.pos.x, s.pos.z, s.pos.y);
-        Vec3 g(0, -GRAV, 0);
-        Vec3 a = g - n * g.dot(n);           // gravity along surface
-        s.vel += a * dt;
-        float fr = 0.4f + scrub;
-        if (in.brake) fr += 3.0f;
-        s.vel.x -= s.vel.x * fr * dt;
-        s.vel.z -= s.vel.z * fr * dt;
-        if (s.speed > PUSH_CAP * 1.02f && s.pushAnim > 0) {
-            Vec3 hv = s.vel * (1.f / std::max(s.speed, 0.01f));
-            s.vel.x = hv.x * std::min(s.speed, 22.f); s.vel.z = hv.z * std::min(s.speed, 22.f);
-        }
-        s.vel.y = 0;
-        // move
-        Vec3 np = s.pos + Vec3(s.vel.x, 0, s.vel.z) * dt;
-        bool wall = world.collideWalls(np, s.vel);
-        s.pos.x = np.x; s.pos.z = np.z;
-        float ground = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.3f);
-        if (wall && s.speed > 7.f) { bail("SKATED INTO A WALL"); break; }
-        if (ground < s.pos.y - 0.3f) {
-            // rolled off an edge
-            s.state = S_AIR;
-            s.airTime = 0; s.fallStart = s.pos.y;
-            s.trickWindow = 0.25f;
-            s.resetBoardAnim(); s.nollie = false;
-            s.grab = G_NONE;
+        // manual: right stick slightly back (or forward for a nose manual) for a moment
+        int band = manualBand(in.rsX, in.rsY);
+        if (band != 0 && s.speed > 0.5f && !s.powerslide) {
+            s.manualHoldT += dt;
+            if (s.manualHoldT >= 0.1f) { startManual(band > 0); break; }
         } else {
-            s.pos.y = ground;
+            s.manualHoldT = 0;
         }
+        // powerslide: brake + hard steer at speed turns the board across
+        bool wantSlide = in.brake && std::abs(steer) > 0.5f && s.speed > (s.powerslide ? 1.5f : 4.f);
+        if (wantSlide && !s.powerslide) {
+            s.powerslide = true;
+            s.slideDir = steer > 0 ? 1.f : -1.f;
+            s.slideDist = 0;
+            s.trickName = "POWERSLIDE"; s.trickT = 2.2f;
+        } else if (!wantSlide && s.powerslide) {
+            endPowerslide();
+        }
+        if (s.powerslide) {
+            s.slideDist += s.speed * dt;
+            if (randf(fx.seed) < 0.35f) fx.dust(s.pos, 1, 0.7f, s.vel * 0.3f);
+            if (randf(fx.seed) < 0.15f) fx.sparks(s.pos, s.vel.normalized(), 1);
+            shake = std::max(shake, 0.08f);
+        }
+        s.slideYaw = dampf(s.slideYaw, s.powerslide ? s.slideDir * PI * 0.45f : 0.f, 12, dt);
+        s.manualPitch = dampf(s.manualPitch, 0.f, 14, dt);
+        rideGround(in, dt, steer, false);
+        break;
+    }
+    case S_MANUAL: {
+        s.prevCrouchKey = in.crouch;
+        s.crouch = dampf(s.crouch, 0.25f, 8, dt);
+        if (gest.pops()) {
+            // ollie (or flip) out of the manual
+            doOllie(gest.power, gest.family == FAM_NOSE);
+            startFlip(gestFlip);
+            break;
+        }
+        if (in.jump) { doOllie(0.55f); break; }
+        float depth = s.manualNose ? in.rsY : -in.rsY;
+        if (depth < 0.2f) s.manualOffT += dt; else s.manualOffT = 0;
+        if (s.manualOffT > 0.12f) { endManual(); s.state = S_GROUND; break; }
+        // balance: drifts and tips further when the stick is held deeper than the band centre
+        s.balance += (randf(s.flailSeed) - 0.5f) * 1.0f * dt + (depth - 0.5f) * 2.4f * dt + s.balance * 0.6f * dt;
+        if (std::abs(s.balance) > 1.f) { bail("CASED THE MANUAL"); break; }
+        s.manualDist += s.speed * dt;
+        float target = (s.manualNose ? -1.f : 1.f) * (0.22f + 0.10f * s.balance);
+        s.manualPitch = dampf(s.manualPitch, target, 14, dt);
+        s.slideYaw = dampf(s.slideYaw, 0.f, 12, dt);
+        rideGround(in, dt, steer * 0.6f, true);
         break;
     }
     case S_AIR: {
         s.airTime += dt;
         s.trickWindow -= dt;
         s.vel.y -= GRAV * dt;
+        // body spin from the left stick, with momentum
+        s.spinRate = dampf(s.spinRate, steer * SPIN_MAX, SPIN_DAMP, dt);
+        s.bodySpin += s.spinRate * dt;
         // late flick: any flip gesture in the air starts a flip if none is running
         if (gestFlip != F_NONE) startFlip(gestFlip);
         // flip animation (curves from the flip table)
@@ -379,26 +746,69 @@ void Game::update(const Input& in, float dt) {
         else if (in.grab[3]) s.grab = G_TAIL;
         else if (in.grabR) s.grab = in.lsY < -0.5f ? G_TAIL : G_INDY;
         else if (in.grabL) s.grab = in.lsY > 0.5f ? G_NOSE : G_MELON;
-        if (s.grab != G_NONE) {
-            const char* gn = s.grab == G_INDY ? "INDY" : s.grab == G_MELON ? "MELON" :
-                             s.grab == G_NOSE ? "NOSEGRAB" : "TAILGRAB";
-            s.trickName = gn; s.trickT = 0.4f;
-            s.lineScore += (int)(70 * dt * s.mult);
+        if (s.grab != G_NONE) s.lineScore += (int)(70 * dt * s.mult);
+        // live trick name from its parts
+        if (s.flip != F_NONE || s.grab != G_NONE || std::abs(s.bodySpin) > PI * 0.75f) {
+            s.trickName = airTrickName();
+            s.trickT = std::max(s.trickT, 0.6f);
+        }
+        // slow motion near the apex of a big line or a 3-part trick
+        if (!s.slowMoUsed && s.airTime > 0.15f && std::abs(s.vel.y) < 1.5f &&
+            (s.lineScore * s.mult > 5000 || airParts() >= 3)) {
+            s.slowMoUsed = true;
+            slowT = SLOWMO_TIME;
         }
         // move
+        Vec3 vIn = s.vel;
         Vec3 np = s.pos + s.vel * dt;
-        bool wall = world.collideWalls(np, s.vel);
+        WallHit wh;
+        bool wall = world.collideWalls(np, s.vel, &wh);
         s.pos = np;
-        if (wall) { bail(s.speed > 6.f ? "SLAMMED INTO A WALL" : "CLIPPED A WALL"); break; }
+        if (wall) {
+            // shallow hit on a tall wall at speed: wallride, otherwise bail
+            float hs = std::hypot(vIn.x, vIn.z);
+            float into = -(vIn.x * wh.normal.x + vIn.z * wh.normal.z);
+            float sinA = hs > 0.01f ? into / hs : 1.f;
+            bool tall = wh.height > 1.2f && wh.top > s.pos.y + 0.6f;
+            if (tall && hs > 5.f && sinA < std::sin(WALL_MAX_ANGLE) && s.wallCooldown <= 0) {
+                startWallride(wh);
+                break;
+            }
+            bail(s.speed > 6.f ? "SLAMMED INTO A WALL" : "CLIPPED A WALL");
+            break;
+        }
         float ground = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.25f);
         if (s.vel.y <= 0) {
             // try grind first when crossing an edge lip
             if (world.findGrindEdge(s.pos) >= 0 && s.pos.y < ground + 0.45f + 0.35f) {
-                tryGrind();
+                tryGrind(in.rsX, in.rsY);
                 break;
             }
             if (s.pos.y <= ground + 0.02f) land();
         }
+        break;
+    }
+    case S_WALLRIDE: {
+        s.airTime += dt;
+        s.wallT += dt;
+        if (in.jump || gest.pops() || gestFlip != F_NONE) {
+            // wallie: pop off the wall, flip off it if the stroke had a flip
+            endWallride(true);
+            startFlip(gestFlip);
+            break;
+        }
+        s.vel.y -= GRAV * 0.35f * dt;                 // the wall carries some of the weight
+        s.vel.x -= s.vel.x * 0.15f * dt;
+        s.vel.z -= s.vel.z * 0.15f * dt;
+        Vec3 np = s.pos + s.vel * dt - s.wallN * 0.03f; // keep pressing into the wall
+        WallHit wh;
+        bool touch = world.collideWalls(np, s.vel, &wh);
+        s.pos = np;
+        bool sameWall = touch && wh.normal.dot(s.wallN) > 0.9f;
+        float ground = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.25f);
+        if (s.vel.y <= 0 && s.pos.y <= ground + 0.02f) { endWallride(false); land(); break; }
+        if (!sameWall || s.wallT > WALLRIDE_TIME || s.pos.y > s.wallTop - 0.4f) { endWallride(false); break; }
+        s.lean = dampf(s.lean, 0.f, 6, dt);
         break;
     }
     case S_GRIND: {
@@ -407,7 +817,7 @@ void Game::update(const Input& in, float dt) {
         Vec3 dir = ab.normalized();
         float sp = s.vel.dot(dir);   // signed speed along edge param
         Vec3 dirV = sp >= 0 ? dir : -dir;
-        sp -= sp * 0.4f * dt; // grind friction
+        sp -= sp * (s.grindIsSlide() ? 0.6f : 0.4f) * dt; // grind / slide friction
         if (in.jump || gest.pops() || gestFlip != F_NONE) {
             // pop out of the grind, flip out if the stroke had a flip
             bool nose = gest.family == FAM_NOSE;
@@ -437,6 +847,9 @@ void Game::update(const Input& in, float dt) {
         Vec3 np = s.pos + s.vel * dt;
         world.collideWalls(np, s.vel);
         s.pos = np;
+        // a spinning tumble keeps adding to the slam score
+        s.slamAcc += s.vel.len() * 30.f * dt;
+        if (s.slamAcc >= 1.f) { s.slamScore += (int)s.slamAcc; s.slamAcc -= (int)s.slamAcc; }
         float ground = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.5f);
         if (s.pos.y < ground + 0.05f) {
             s.pos.y = ground + 0.05f;
@@ -456,11 +869,14 @@ void Game::update(const Input& in, float dt) {
             b.vel.x *= 0.7f; b.vel.z *= 0.7f;
         }
         if (s.bailT > 1.5f) {
-            // stand back up where we fell
+            // stand back up where we fell, show the slam score
             s.state = S_GROUND;
             s.pos.y = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 1.f);
             s.vel = {0, 0, 0};
             s.balance = 0; s.crouch = 0; s.lean = 0;
+            s.bestSlam = std::max(s.bestSlam, s.slamScore);
+            s.trickName = "SLAM SCORE " + std::to_string(s.slamScore);
+            s.trickT = 2.2f;
         }
         break;
     }

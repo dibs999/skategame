@@ -45,6 +45,18 @@ int main() {
     Vec3 pos(11.9f, 0.2f, -10), vel(3, 0, 0);
     assert(w.collideWalls(pos, vel));
     assert(near(pos.x, 12.f - 0.26f) && near(vel.x, 0.f));
+    {   // optional hit report: normal points out of the face, top and height of the solid
+        Vec3 p(11.9f, 0.2f, -10), v(3, 0, 1);
+        WallHit h;
+        assert(w.collideWalls(p, v, &h));
+        assert(near(h.normal.x, -1.f) && near(h.normal.z, 0.f) && near(h.normal.y, 0.f));
+        assert(near(h.top, World::PLAT_H) && near(h.height, World::PLAT_H));
+        assert(near(v.z, 1.f));                                   // motion along the wall is kept
+        Vec3 q(20, 0.2f, -5.9f), vq(0, 0, -2);                    // south face of the plateau
+        assert(w.collideWalls(q, vq, &h) && near(h.normal.z, 1.f) && near(h.normal.x, 0.f));
+        Vec3 o(World::WX1 + 3, 0, 0), vo2(1, 0, 0);               // boundary: inward normal, no height
+        assert(w.collideWalls(o, vo2, &h) && near(h.normal.x, -1.f) && near(h.height, 0.f));
+    }
     // within STEP of the box top the skater rides up instead of colliding
     Vec3 hi(11.9f, 1.3f, -10), vh(1, 0, 0);
     assert(!w.collideWalls(hi, vh));
