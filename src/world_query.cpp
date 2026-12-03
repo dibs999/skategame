@@ -114,10 +114,11 @@ bool World::collideWalls(Vec3& pos, Vec3& vel, WallHit* out) const {
     return hit;
 }
 
-int World::findGrindEdge(const Vec3& p) const {
+int World::findGrindEdge(const Vec3& p, int skip) const {
     int best = -1;
     float bestD = 1e9f;
     for (size_t i = 0; i < edges.size(); i++) {
+        if ((int)i == skip) continue;
         auto& e = edges[i];
         Vec3 ab = e.b - e.a;
         float t = clampf((p - e.a).dot(ab) / std::max(ab.dot(ab), 1e-5f), 0.f, 1.f);

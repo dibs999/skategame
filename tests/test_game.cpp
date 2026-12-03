@@ -995,6 +995,83 @@ static void testStickInterplay() {
         for (int i = 0; i < 240 && g.s.state == S_AIR; i++) d.step(0, 0);
         assert(g.s.state == S_BAIL && g.s.bailText == "FLIPPED INTO THE RAIL");
     }
+    // review v2: a grind pose taken just before contact on a short edge and released
+    // right after the exit (within MAX_STROKE) fires no late flip, the rider lands clean
+    for (float len : {1.0f, 1.5f, 2.0f})
+        for (const Pose& p : poses) {
+            Game g;
+            emptyWorld(g);
+            g.world.edges.push_back({{0, 0.6f, 0}, {len, 0.6f, 0}, true});
+            g.s = Skater();
+            g.s.state = S_AIR;
+            g.s.pos = {-2.3f, 1.4f, 0};
+            g.s.vel = {6, 0, 0};
+            g.s.yaw = 0;
+            g.s.fallStart = 1.4f;
+            Driver d(g);
+            for (int i = 0; i < 240 && g.s.state == S_AIR && g.s.pos.y > 0.9f; i++) d.step(0, 0);
+            assert(g.s.state == S_AIR);
+            float poseT = 0;
+            for (int i = 0; i < 240 && g.s.state == S_AIR; i++) { d.step(p.x, p.y); poseT += DT; }
+            assert(g.s.state == S_GRIND && g.s.grindType == p.t);
+            for (int i = 0; i < 240 && g.s.state == S_GRIND; i++) { d.step(p.x, p.y); poseT += DT; }
+            assert(g.s.state == S_AIR);                    // rolled off the end
+            for (int i = 0; i < 4; i++) { d.step(p.x, p.y); poseT += DT; }
+            assert(poseT < FlickDetector::MAX_STROKE);     // the release would still fire
+            d.move(p.x, p.y, 0, 0, 0.03f);
+            for (int i = 0; i < 240 && g.s.state == S_AIR; i++) {
+                d.step(0, 0);
+                assert(g.s.flip == F_NONE);
+            }
+            assert(g.s.flip == F_NONE);
+            assert(g.s.state == S_GROUND);
+            assert(g.s.totalScore > 0);                    // the grind was banked
+        }
+    // rolling off the end of an edge does not snap back onto that end (it used to
+    // re-grind and re-score the same end every frame); a joined next segment still grinds
+    {
+        Game g;
+        emptyWorld(g);
+        g.world.edges.push_back({{0, 0.6f, 0}, {3, 0.6f, 0}, true});
+        g.world.edges.push_back({{3, 0.6f, 0}, {6, 0.6f, 0}, true});
+        g.s = Skater();
+        g.s.state = S_AIR;
+        g.s.pos = {-2.3f, 1.4f, 0};
+        g.s.vel = {6, 0, 0};
+        g.s.fallStart = 1.4f;
+        Driver d(g);
+        bool second = false;
+        int grinds = 0;
+        int prev = g.s.state;
+        for (int i = 0; i < 600 && g.s.state != S_GROUND; i++) {
+            d.step(0, 0);
+            if (g.s.state == S_GRIND && prev != S_GRIND) grinds++;
+            if (g.s.state == S_GRIND && g.s.grindEdge == 1) second = true;
+            prev = g.s.state;
+        }
+        assert(second && grinds == 2);
+        assert(g.s.state == S_GROUND && g.s.pos.x > 6.f);
+    }
+    // after a grind exit a real late flick (a new stroke) still works
+    {
+        Game g;
+        emptyWorld(g);
+        g.world.edges.push_back({{0, 0.6f, 0}, {1.5f, 0.6f, 0}, true});
+        g.s = Skater();
+        g.s.state = S_AIR;
+        g.s.pos = {-2.3f, 1.4f, 0};
+        g.s.vel = {6, 0, 0};
+        g.s.fallStart = 1.4f;
+        Driver d(g);
+        for (int i = 0; i < 240 && g.s.state == S_AIR; i++) d.step(0.7f, 0.7f);
+        assert(g.s.state == S_GRIND);
+        d.move(0.7f, 0.7f, 0, 0, 0.03f);                 // pose released in the grind
+        for (int i = 0; i < 240 && g.s.state == S_GRIND; i++) d.step(0, 0);
+        assert(g.s.state == S_AIR && g.s.flip == F_NONE);
+        d.move(0, 0, -1, 0, 0.03f);
+        d.move(-1, 0, 0, 0, 0.03f);
+        assert(g.s.flip == F_KICK);
+    }
     // a free flick during a wallride keeps riding the wall
     {
         Game g;
@@ -1044,6 +1121,45 @@ static void testStickInterplay() {
             g.s.vel = heading(g) * 5.f;
         }
         assert(g.s.mult == 2 && g.s.lineTricks == 1);
+    }
+    // review v2: from an open x9 line, chaining short manuals (pushing in between) pays
+    // no more than holding one manual for the same time, whether the line already ends
+    // in a manual (every pass is a repeat) or in a flip (the first pass scores in full)
+    for (const char* last : {"MANUAL", "KICKFLIP"}) {
+        auto openLine = [last](Game& g) {
+            placeOnFlat(g);
+            g.s.vel = heading(g) * 5.f;
+            g.s.lineOpen = true;
+            g.s.comboLog.push_back(last);
+            g.s.lineTricks = 1;
+            g.s.mult = 9;
+            g.s.comboT = 3.f;
+        };
+        Game held;
+        openLine(held);
+        Driver dh(held);
+        dh.hold(0, -0.5f, 4.0f);
+        assert(held.s.state == S_MANUAL);
+        dh.hold(0, 0, 0.14f);
+        assert(held.s.state == S_GROUND);
+        int heldScore = held.s.lineScore;
+        Game chain;
+        openLine(chain);
+        Driver dc(chain);
+        int passes = 0;
+        for (float t = 0; t + 0.62f <= 4.0f + 1e-3f; t += 0.76f) {
+            dc.in.push = false;
+            dc.hold(0, -0.5f, 0.62f);
+            passes += chain.s.state == S_MANUAL;
+            dc.in.push = true;
+            dc.hold(0, 0, 0.14f);
+            assert(chain.s.state == S_GROUND);
+        }
+        int chainScore = chain.s.lineScore;
+        assert(passes >= 5);
+        assert(heldScore > 0 && chainScore > 0);
+        assert(chainScore <= heldScore);
+        assert(chain.s.mult == 9 && chain.s.lineTricks == held.s.lineTricks);
     }
     // slow motion compares the (already multiplied) line score, not line times mult
     {

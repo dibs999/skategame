@@ -154,6 +154,12 @@ Gesture FlickDetector::finish() {
     return g;
 }
 
+void FlickDetector::cancelFree() {
+    if (st != STROKE || fam != FAM_FREE) return;
+    st = WAIT_RELEASE;
+    discard();
+}
+
 void FlickDetector::discard() {
     charge = 0;
     peakSpeed = 0;

@@ -18,6 +18,7 @@ static const float SLIDE_FRICTION = 3.6f;    // extra friction while powerslidin
 static const float SPIN_OK = 35.f * DEG;     // landing tolerance around a multiple of 180
 static const float WALL_MAX_ANGLE = 40.f * DEG;
 static const float WALLRIDE_TIME = 0.9f;
+static const float REGRIND_TIME = 0.3f;      // the edge just rolled off is skipped this long
 static const float SLOWMO_SCALE = 0.45f, SLOWMO_TIME = 0.8f;
 
 // Flip table, indexed by Flip. Roll < 0 = kickflip direction, spin > 0 = backside.
@@ -111,6 +112,7 @@ static void resetRide(Skater& s) {
     s.manualPitch = 0; s.manualHoldT = s.manualOffT = 0; s.manualDist = 0; s.manualTime = 0;
     s.balance = 0;
     s.wallT = 0; s.wallCooldown = 0;
+    s.lastGrindEdge = -1; s.regrindT = 0;
 }
 
 void Particles::emit(const Vec3& p, const Vec3& v, float life, float size,
@@ -301,7 +303,7 @@ void Game::startFlip(Flip f) {
 }
 
 void Game::tryGrind(float stickX, float stickY) {
-    int e = world.findGrindEdge(s.pos);
+    int e = world.findGrindEdge(s.pos, s.regrindT > 0 ? s.lastGrindEdge : -1);
     if (e < 0) return;
     auto& g = world.edges[e];
     Vec3 ab = (g.b - g.a);
@@ -334,6 +336,9 @@ void Game::tryGrind(float stickX, float stickY) {
         else t = GT_BOARDSLIDE;
         s.grindSide = std::sin(rel) >= 0 ? 1.f : -1.f;
     }
+    // the stick was read as a grind pose: a free stroke still running is no late flick
+    // (on a short edge its release would come in the air after the exit)
+    flick.cancelFree();
     s.grindType = t;
     s.grindEdge = e;
     s.state = S_GRIND;
@@ -361,8 +366,8 @@ void Game::endGrind(bool popOut) {
     score(pts, std::string(s.switchStance ? "SWITCH " : "") + gd.name);
     challenges.onGrind(s.grindDist);
     pushEvent(EV_GRIND_END, s.grindDist);
-    s.grindEdge = -1;
     if (popOut) {
+        s.grindEdge = -1;
         pushEvent(EV_POP, 0.5f);
         s.vel.y = 3.6f;
         s.state = S_AIR;
@@ -372,6 +377,11 @@ void Game::endGrind(bool popOut) {
         s.resetBoardAnim();
         s.grab = G_NONE;
     } else {
+        // rolled off the end: that end stays within findGrindEdge reach for a moment,
+        // without the skip the skater would snap back onto it and score it again
+        s.lastGrindEdge = s.grindEdge;
+        s.regrindT = REGRIND_TIME;
+        s.grindEdge = -1;
         s.state = S_AIR;
         s.airTime = 0.15f;
         s.trickWindow = 0.3f;
@@ -403,11 +413,16 @@ void Game::endManual() {
         bool repeat = s.lineOpen && !s.comboLog.empty() &&
                       s.comboLog.back().find("MANUAL") != std::string::npos;
         if (repeat) {
-            // back-to-back manual: points at the current multiplier, nothing else
-            s.lineScore += pts * s.mult;
+            // back-to-back manual: distance points only, halved with every repeat, at
+            // the current multiplier; no base, no multiplier, no new trick
+            s.manualRepeats++;
+            float rate = std::pow(MANUAL_REPEAT_RATE, (float)s.manualRepeats);
+            int rep = (int)(s.manualDist * 35.f * rate);
+            s.lineScore += rep * s.mult;
             s.comboT = 3.0f;
             s.trickName = name; s.trickT = 2.2f;
         } else {
+            s.manualRepeats = 0;
             score(pts, name);
         }
     }
@@ -734,6 +749,7 @@ void Game::update(const Input& in, float dt) {
     if (s.trickT <= 0) s.trickName.clear();
     s.popTimer = std::max(0.f, s.popTimer - dt);
     s.wallCooldown = std::max(0.f, s.wallCooldown - dt);
+    s.regrindT = std::max(0.f, s.regrindT - dt);
     if (s.comboT > 0) {
         s.comboT -= dt;
         bool riding = s.state == S_MANUAL || s.state == S_GRIND || s.state == S_WALLRIDE || s.powerslide;
@@ -899,7 +915,8 @@ void Game::update(const Input& in, float dt) {
         float ground = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.25f);
         if (s.vel.y <= 0) {
             // try grind first when crossing an edge lip
-            if (world.findGrindEdge(s.pos) >= 0 && s.pos.y < ground + 0.45f + 0.35f) {
+            int skip = s.regrindT > 0 ? s.lastGrindEdge : -1;
+            if (world.findGrindEdge(s.pos, skip) >= 0 && s.pos.y < ground + 0.45f + 0.35f) {
                 // the board has to be caught before it meets the rail (as on landing)
                 if (s.flip != F_NONE && s.flipPhase < 0.8f) { bail("FLIPPED INTO THE RAIL"); break; }
                 tryGrind(in.rsX, in.rsY);

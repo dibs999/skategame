@@ -140,6 +140,7 @@ struct Skater {
     float manualOffT = 0;   // time the stick was released while in a manual
     float manualDist = 0;
     float manualTime = 0;   // seconds in the current manual
+    int manualRepeats = 0;  // back-to-back manuals since the last scored trick of the line
     float manualPitch = 0;  // displayed board pitch (nose up > 0)
     // powerslide
     bool powerslide = false;
@@ -150,6 +151,9 @@ struct Skater {
     Vec3 wallN{0, 0, 0};    // outward wall normal
     float wallT = 0, wallTop = 0;
     float wallCooldown = 0;
+    // grind edge left by rolling off its end; not grindable again for regrindT seconds
+    int lastGrindEdge = -1;
+    float regrindT = 0;
     // bail
     float bailT = 0;
     std::string bailText;
@@ -223,10 +227,14 @@ struct Game {
     void endGrind(bool popOut);
     void startManual(bool nose);
     // Scores the manual if it lasted MANUAL_MIN_TIME and MANUAL_MIN_DIST. A manual right
-    // after another manual of the same line (nothing in between) adds its points but no
-    // multiplier and no extra trick, so wiggling the stick in and out builds no combo.
+    // after another manual of the same line (nothing in between) adds no multiplier and
+    // no extra trick, so wiggling the stick in and out builds no combo. It also gets no
+    // 60-point base, and its per-metre points shrink by MANUAL_REPEAT_RATE with every
+    // repeat (x0.5, x0.25, ...): the pushes between two passes win back speed, so
+    // chaining short manuals must not pay more than holding one.
     void endManual();
     static constexpr float MANUAL_MIN_TIME = 0.5f, MANUAL_MIN_DIST = 1.0f;
+    static constexpr float MANUAL_REPEAT_RATE = 0.5f;
     static constexpr int SLOWMO_LINE = 5000;  // line score (already multiplied) for slow motion
     void endPowerslide();
     void startWallride(const WallHit& h);

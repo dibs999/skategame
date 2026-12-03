@@ -78,8 +78,9 @@ struct World {
     // Push a position out of solid box walls horizontally; returns true if collided.
     // If hit is given it receives the wall normal and the solid's top and height.
     bool collideWalls(Vec3& pos, Vec3& vel, WallHit* hit = nullptr) const;
-    // Find grind edge near point; returns edge index or -1.
-    int findGrindEdge(const Vec3& p) const;
+    // Find grind edge near point; returns edge index or -1. Edge `skip` is ignored (the
+    // edge the skater just rolled off, its end stays within reach for a moment).
+    int findGrindEdge(const Vec3& p, int skip = -1) const;
 
     // GL-free: fills solids, edges, height fields, props and spots.
     void buildCollision();

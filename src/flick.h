@@ -23,6 +23,8 @@
 //     gesture fired the stick has to come back to the centre before the next one.
 //     FREE strokes only end by returning to the deadzone within MAX_STROKE: a free
 //     stroke held longer is a pose (grind selection, manual band) and fires nothing.
+//     A free stroke that is still running when a grind starts is a grind pose too and
+//     is dropped (cancelFree), so its release after a short edge fires no flip.
 //  Power (0..1) of the pop = charge time (up to 0.6 s) plus peak flick speed measured
 //  over a HISTORY (0.4 s) ring of samples.
 //
@@ -90,6 +92,10 @@ struct FlickDetector {
     // True while the stick loads a pop (held back or forward, or mid-stroke of that).
     bool charging() const;
     float chargeTime() const { return charge; }
+    // Drops a running FREE stroke without a gesture (it was a pose, e.g. the grind
+    // selection at rail contact). The stick has to return to the centre before the
+    // next stroke. BACK / NOSE strokes and charges are kept (pop out of the grind).
+    void cancelFree();
 
     // Helpers, also used by the tests.
     static float angleOf(float x, float y);       // degrees, 0 forward, +90 right
