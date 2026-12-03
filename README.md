@@ -1,6 +1,7 @@
-# Port Carverton Sessions
+# Halvern Bay Sessions
 
-Ein Skateboard-Spiel im Stil von Skate 3 (EA). C++17, SDL2, OpenGL 3.3 Core.
+Ein Skateboard-Spiel, dessen Spielgefuehl von Skate 3 inspiriert ist. C++17, SDL2, OpenGL 3.3 Core.
+Alle Namen, Orte, Assets und Texte sind eigene Schoepfungen und stehen in keiner Verbindung zu EA.
 Alle Texturen, Modelle und die Karte werden zur Laufzeit prozedural erzeugt. Es gibt keine externen Assets.
 
 ## Steuerung
@@ -99,7 +100,7 @@ Das ersetzt keinen echten Build und keinen Lauf mit Grafik.
 | `src/gfx_settings.h` | Laufzeit-Grafikeinstellungen (F1 bis F4) |
 | `src/math3d.h` | Vektor- und Matrixmathematik |
 
-## Die Karte: Port Carverton
+## Die Karte: Halvern Bay
 
 Die Karte ist 212 x 146 m gross (x von -100 bis 112, z von -70 bis 76; Norden ist -z). Der Skater wird an diesen Grenzen festgehalten (`World::WX0..WZ1`, getestet). Im Norden und Westen schliessen Haeuserreihen die Karte ab, im Osten eine Graffiti-Mauer, im Sueden die Seemauer am Wasser. In der Ferne stehen Skyline und Meer.
 

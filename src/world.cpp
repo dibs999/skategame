@@ -1,4 +1,4 @@
-// Port Carverton meshes. Collision data, props and spots come from
+// Halvern Bay meshes. Collision data, props and spots come from
 // World::buildCollision() (world_layout.cpp); this file turns them into static
 // geometry. Static meshes are batched per material and per 53 m map cell so the
 // draw loop can cull whole chunks with the bounding sphere stored in DrawItem.

@@ -1,6 +1,6 @@
 // CPU-only tests for World collision queries (no GL context needed).
 // Part 1 fills solids/edges/fields by hand; part 2 runs World::buildCollision()
-// (the real Port Carverton layout, no meshes) and checks the new zones.
+// (the real Halvern Bay layout, no meshes) and checks the new zones.
 #undef NDEBUG
 #include <cassert>
 #include <cmath>

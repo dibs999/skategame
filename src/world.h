@@ -1,4 +1,4 @@
-// Port Carverton: a skate city district (plaza, skatepark, streets, boardwalk,
+// Halvern Bay: a skate city district (plaza, skatepark, streets, boardwalk,
 // rooftop, hill). Terrain is an analytic height field plus solid boxes; grind
 // edges are explicit segments. buildCollision() fills all collision data without
 // GL so it can be unit tested; build() adds the meshes on top.

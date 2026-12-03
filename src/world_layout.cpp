@@ -1,4 +1,4 @@
-// Port Carverton layout: every collision object (height fields, solid boxes, grind
+// Halvern Bay layout: every collision object (height fields, solid boxes, grind
 // edges), all scenery props and the session spots. No GL calls, so the tests can
 // call World::buildCollision() directly. Meshes are built from this data in world.cpp.
 //

@@ -142,9 +142,9 @@ struct HUD {
             lb.line({c - 4 * u, my - 2 * u, z}, {c + 4 * u, my - 2 * u, z}, mc, 1.f);
             lb.line({c - 4 * u, my + 12 * u, z}, {c + 4 * u, my + 12 * u, z}, mc, 1.f);
         }
-        // bail readout — Hall of Meat
+        // bail readout: slam score
         if (s.state == S_BAIL) {
-            const char* t = "HALL OF MEAT";
+            const char* t = "SLAM SCORE";
             float tw = font.textWidth(t, 6.4f * u);
             font.drawBold(lb, t, W / 2 - tw / 2, H * 0.30f, 6.4f * u, {1, 0.3f, 0.2f});
             float bw2 = font.textWidth(s.bailText, 3.2f * u);

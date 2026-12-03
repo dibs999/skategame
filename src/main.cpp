@@ -1,4 +1,4 @@
-// Port Carverton Sessions — a Skate 3-inspired 3D skateboarding sim.
+// Halvern Bay Sessions: a 3D skateboarding sim inspired by the feel of Skate 3.
 // SDL2 + OpenGL 3.3 core, procedural everything, no external assets.
 #include <SDL2/SDL.h>
 #include <GL/glew.h>
@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     int W = 1440, H = 810;
-    SDL_Window* win = SDL_CreateWindow("Port Carverton Sessions",
+    SDL_Window* win = SDL_CreateWindow("Halvern Bay Sessions",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H,
         SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
     if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
