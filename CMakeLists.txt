@@ -3,21 +3,58 @@ project(skategame CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(SDL2 REQUIRED)
-find_package(OpenGL REQUIRED)
-find_package(GLEW REQUIRED)
+option(SKATE_BUILD_GAME  "Build the game executable (needs SDL2, GLEW, OpenGL)" ON)
+option(SKATE_BUILD_TESTS "Build CPU-only tests (needs only the GLEW headers)" ON)
 
-add_executable(skategame
-    src/main.cpp
-    src/world.cpp
-    src/game.cpp
-    src/texgen.cpp
-)
+if(MSVC)
+    set(SKATE_WARN /W3)
+else()
+    set(SKATE_WARN -Wall -Wextra)
+endif()
 
-target_include_directories(skategame PRIVATE ${SDL2_INCLUDE_DIRS} ${GLEW_INCLUDE_DIRS})
-target_link_libraries(skategame PRIVATE ${SDL2_LIBRARIES} GLEW::GLEW OpenGL::GL)
-target_compile_options(skategame PRIVATE -O2 -Wall)
+# World collision logic has no GL calls; shared by game and tests.
+add_library(skate_world STATIC src/world_query.cpp)
+target_include_directories(skate_world PUBLIC src)
+
+if(SKATE_BUILD_GAME)
+    find_package(SDL2 REQUIRED)
+    find_package(OpenGL REQUIRED)
+    find_package(GLEW REQUIRED)
+
+    add_executable(skategame
+        src/main.cpp
+        src/world.cpp
+        src/game.cpp
+        src/texgen.cpp
+    )
+    target_include_directories(skategame PRIVATE ${SDL2_INCLUDE_DIRS} ${GLEW_INCLUDE_DIRS})
+    target_link_libraries(skategame PRIVATE skate_world ${SDL2_LIBRARIES} GLEW::GLEW OpenGL::GL)
+    target_compile_options(skategame PRIVATE -O2 ${SKATE_WARN})
+    target_include_directories(skate_world PRIVATE ${GLEW_INCLUDE_DIRS})
+endif()
+
+if(SKATE_BUILD_TESTS)
+    # Only the GLEW headers are needed (types and declarations, no linking).
+    if(NOT SKATE_BUILD_GAME)
+        find_package(GLEW QUIET)
+        if(GLEW_FOUND)
+            target_include_directories(skate_world PRIVATE ${GLEW_INCLUDE_DIRS})
+        else()
+            message(WARNING "GLEW headers not found: tests need GL/glew.h "
+                            "(set GLEW_INCLUDE_DIR or see scripts/run_tests.sh)")
+        endif()
+    endif()
+    enable_testing()
+    add_executable(skategame_tests tests/test_world.cpp)
+    target_link_libraries(skategame_tests PRIVATE skate_world)
+    if(GLEW_FOUND)
+        target_include_directories(skategame_tests PRIVATE ${GLEW_INCLUDE_DIRS})
+    endif()
+    target_compile_options(skategame_tests PRIVATE ${SKATE_WARN})
+    add_test(NAME world COMMAND skategame_tests)
+endif()

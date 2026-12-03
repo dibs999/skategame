@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Baut und startet die CPU-only Tests ohne SDL2/GLEW (GL-Stubs im Temp-Ordner).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+"$ROOT/scripts/gen_stubs.sh" "$TMP/stubs"
+CXX="${CXX:-g++}"
+"$CXX" -std=c++17 -Wall -Wextra -O0 -I"$ROOT/src" -I"$TMP/stubs" \
+  "$ROOT/tests/test_world.cpp" "$ROOT/src/world_query.cpp" -o "$TMP/test_world"
+"$TMP/test_world"

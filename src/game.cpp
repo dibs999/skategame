@@ -495,8 +495,6 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     float cr = s.crouchVis;
     bool air = (s.state == S_AIR);
     bool bail_ = (s.state == S_BAIL);
-    float tuck = air ? clampf(s.airTime * 3.f, 0, 1) * 0.55f : 0;
-    if (s.flip != F_NONE) tuck = 0.7f;
     float hipH = (0.95f - cr * 0.32f) + (air ? 0.15f : 0.f);
     Vec3 hipPos = s.pos + Vec3(0, bail_ ? 0.35f : hipH, 0);
     if (bail_) {
