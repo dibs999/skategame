@@ -924,6 +924,7 @@ static void testTransitions() {
 // Review round 2: the right stick drives grind selection, manual scoring and slow motion
 // through Game::update (the earlier tests called tryGrind / endManual directly).
 static void testStickInterplay() {
+    const float PI = 3.14159265f;
     // a 12 m rail at 0.6 m on empty ground, skater falling onto it moving +x
     auto railSetup = [](Game& g) {
         emptyWorld(g);
@@ -1027,13 +1028,16 @@ static void testStickInterplay() {
             assert(g.s.state == S_GROUND);
             assert(g.s.totalScore > 0);                    // the grind was banked
         }
-    // rolling off the end of an edge does not snap back onto that end (it used to
-    // re-grind and re-score the same end every frame); a joined next segment still grinds
-    {
+    // joined segments, review v3: a joint that runs on (collinear or a non-collinear kink
+    // of 25 degrees) continues the same grind, one trick for the whole run; a 90 degree
+    // joint ends it and the rider lands past the end instead of turning onto the next edge
+    struct Joint { Vec3 b; bool continues; };
+    const Joint joints[] = {{{6, 0.6f, 0}, true}, {{5.5f, 0.6f, 1.2f}, true}, {{3, 0.6f, 3}, false}};
+    for (const Joint& jt : joints) {
         Game g;
         emptyWorld(g);
         g.world.edges.push_back({{0, 0.6f, 0}, {3, 0.6f, 0}, true});
-        g.world.edges.push_back({{3, 0.6f, 0}, {6, 0.6f, 0}, true});
+        g.world.edges.push_back({{3, 0.6f, 0}, jt.b, true});
         g.s = Skater();
         g.s.state = S_AIR;
         g.s.pos = {-2.3f, 1.4f, 0};
@@ -1043,14 +1047,175 @@ static void testStickInterplay() {
         bool second = false;
         int grinds = 0;
         int prev = g.s.state;
-        for (int i = 0; i < 600 && g.s.state != S_GROUND; i++) {
+        for (int i = 0; i < 1200; i++) {
             d.step(0, 0);
             if (g.s.state == S_GRIND && prev != S_GRIND) grinds++;
             if (g.s.state == S_GRIND && g.s.grindEdge == 1) second = true;
             prev = g.s.state;
         }
-        assert(second && grinds == 2);
-        assert(g.s.state == S_GROUND && g.s.pos.x > 6.f);
+        assert(grinds == 1);
+        assert(second == jt.continues);
+        assert(g.s.state == S_GROUND);
+        assert(g.s.comboLog.size() == 1 && g.s.lineScore == 0 && g.s.totalScore > 0);   // one trick, banked
+        if (jt.continues) assert(g.s.pos.x > jt.b.x - 0.01f && g.s.pos.z >= jt.b.z - 0.01f);
+        else assert(g.s.pos.x > 3.2f && std::fabs(g.s.pos.z) < 0.05f);         // straight on
+    }
+    // review v3: no-input ride off a corner of a four-edge ledge box (ledgeBox: solid
+    // plus four top edges sharing their corner points). It used to ping-pong between the
+    // edge just left and the perpendicular edge from that corner forever (546 grinds and
+    // a line of 587 295 in 10 s at the real bench). Every edge, both directions
+    {
+        auto boxSetup = [](Game& g) {
+            emptyWorld(g);
+            const float x0 = 0, z0 = 0, x1 = 2.2f, z1 = 0.8f, h = 0.42f;
+            g.world.solids.push_back({{x0, 0, z0}, {x1, h, z1}});
+            g.world.edges.push_back({{x0, h, z0}, {x1, h, z0}, false});
+            g.world.edges.push_back({{x0, h, z1}, {x1, h, z1}, false});
+            g.world.edges.push_back({{x0, h, z0}, {x0, h, z1}, false});
+            g.world.edges.push_back({{x1, h, z0}, {x1, h, z1}, false});
+        };
+        for (int e = 0; e < 4; e++)
+            for (int dir = 0; dir < 2; dir++) {
+                Game g;
+                boxSetup(g);
+                GrindEdge ed = g.world.edges[e];
+                Vec3 a = dir ? ed.b : ed.a, b = dir ? ed.a : ed.b;
+                Vec3 u = (b - a).normalized();
+                Vec3 p = a + (b - a) * 0.3f;
+                g.s = Skater();
+                g.s.state = S_AIR;
+                g.s.pos = {p.x, p.y + 0.3f, p.z};
+                g.s.vel = u * 5.f;
+                g.s.yaw = std::atan2(u.z, u.x);
+                g.s.fallStart = g.s.pos.y;
+                Driver d(g);
+                int grinds = 0, prev = g.s.state;
+                for (int i = 0; i < 1200; i++) {          // 10 s, no input
+                    d.step(0, 0);
+                    if (g.s.state == S_GRIND && prev != S_GRIND) grinds++;
+                    prev = g.s.state;
+                }
+                assert(grinds == 1);
+                assert(g.s.state == S_GROUND && g.s.mult == 1 && g.s.lineScore == 0);
+                assert(g.s.totalScore > 0 && g.s.totalScore < 400);
+                assert((g.s.pos - b).dot(u) > 0.5f);     // rode on past the corner
+            }
+    }
+    // the same on real ledge corners of Halvern Bay: bench, ledge 1, hump block,
+    // pyramid top (hip lines meet its corners), lip ledge, funbox top
+    {
+        struct Box { float x0, z0, x1, z1, h; };
+        const Box boxes[] = {{7.0f, 29.6f, 9.2f, 30.4f, 0.42f}, {-4.5f, -4, 0, -2.2f, 0.45f},
+                             {3, -20, 7, -17, 0.3f}, {-54, -53, -48, -47, 1.0f},
+                             {74, World::DITCH_Z - World::DITCH_RW - 1.8f, 92, World::DITCH_Z - World::DITCH_RW - 1.0f, 0.45f},
+                             {-4, 12, 0, 16, 0.9f}};
+        Game base;
+        base.resetSim(true);
+        for (const Box& bx : boxes) {
+            int found = 0;
+            for (size_t e = 0; e < base.world.edges.size(); e++) {
+                const GrindEdge& ed = base.world.edges[e];
+                auto onBox = [&bx](const Vec3& q) {
+                    return std::fabs(q.y - bx.h) < 1e-3f &&
+                           (std::fabs(q.x - bx.x0) < 1e-3f || std::fabs(q.x - bx.x1) < 1e-3f) &&
+                           (std::fabs(q.z - bx.z0) < 1e-3f || std::fabs(q.z - bx.z1) < 1e-3f);
+                };
+                if (!onBox(ed.a) || !onBox(ed.b)) continue;
+                found++;
+                for (int dir = 0; dir < 2; dir++) {
+                    Game g;
+                    g.resetSim(true);
+                    Vec3 a = dir ? ed.b : ed.a, b = dir ? ed.a : ed.b;
+                    Vec3 u = (b - a).normalized();
+                    Vec3 p = b - u * std::min(1.2f, (b - a).len() * 0.7f);
+                    g.s = Skater();
+                    g.s.state = S_AIR;
+                    g.s.pos = {p.x, p.y + 0.3f, p.z};
+                    g.s.vel = u * 5.f;
+                    g.s.yaw = std::atan2(u.z, u.x);
+                    g.s.fallStart = g.s.pos.y;
+                    Driver d(g);
+                    int grinds = 0, prev = g.s.state;
+                    for (int i = 0; i < 1200; i++) {
+                        d.step(0, 0);
+                        if (g.s.state == S_GRIND && prev != S_GRIND) grinds++;
+                        prev = g.s.state;
+                    }
+                    assert(grinds == 1);
+                    assert(g.s.state == S_GROUND && g.s.mult == 1 && g.s.lineScore == 0);
+                    assert(g.s.totalScore > 0 && g.s.totalScore < 400);
+                }
+            }
+            assert(found == 4);
+        }
+    }
+    // the Backlot DIY kink rail (flat, down, flat): one grind over all three segments
+    {
+        Game g;
+        g.resetSim(true);
+        g.s = Skater();
+        g.s.state = S_AIR;
+        g.s.pos = {-10, 1.2f, -29.6f};
+        g.s.vel = {0, 0, 5};
+        g.s.yaw = PI * 0.5f;
+        g.s.fallStart = 1.2f;
+        Driver d(g);
+        int grinds = 0, prev = g.s.state;
+        std::vector<int> visited;
+        for (int i = 0; i < 1200; i++) {
+            d.step(0, 0);
+            if (g.s.state == S_GRIND && prev != S_GRIND) grinds++;
+            if (g.s.state == S_GRIND && (visited.empty() || visited.back() != g.s.grindEdge))
+                visited.push_back(g.s.grindEdge);
+            prev = g.s.state;
+        }
+        assert(grinds == 1 && visited.size() == 3 && g.s.comboLog.size() == 1);
+        assert(g.s.state == S_GROUND && g.s.pos.z > -21.5f);
+        assert(g.s.totalScore > 0);
+    }
+    // bowl and pool coping (24 and 18 segments, 15 and 20 degree joints): one grind
+    // around the rim until it gets too slow, then the rider drops off and lands
+    for (int k = 0; k < 2; k++) {
+        Game g;
+        g.resetSim(true);
+        float cx = k ? World::POOL_X : World::BOWL_X, cz = k ? World::POOL_Z : World::BOWL_Z;
+        float r = (k ? World::POOL_R : World::BOWL_R) + 0.02f;
+        g.s = Skater();
+        g.s.state = S_AIR;
+        g.s.pos = {cx + r, 0.35f, cz + 0.2f};          // just past the first joint at angle 0
+        g.s.vel = {0, 0, 6};                           // along the rim (counterclockwise in x-z)
+        g.s.yaw = PI * 0.5f;
+        g.s.fallStart = 0.35f;
+        Driver d(g);
+        int grinds = 0, prev = g.s.state;
+        std::vector<int> visited;
+        for (int i = 0; i < 1800; i++) {
+            d.step(0, 0);
+            if (g.s.state == S_GRIND && prev != S_GRIND) grinds++;
+            if (g.s.state == S_GRIND && (visited.empty() || visited.back() != g.s.grindEdge))
+                visited.push_back(g.s.grindEdge);
+            prev = g.s.state;
+        }
+        assert(grinds == 1 && visited.size() >= 4);
+        assert(g.s.state == S_GROUND || g.s.state == S_BAIL);
+        assert(g.s.state == S_BAIL || g.s.totalScore > 0);
+    }
+    // a slow grind on a long rail stalls: the rider drops off before the end and lands
+    {
+        Game g;
+        railSetup(g);
+        g.s.vel = {2.5f, 0, 0};
+        Driver d(g);
+        int grinds = 0, prev = g.s.state;
+        float maxX = 0;
+        for (int i = 0; i < 1800; i++) {
+            d.step(0, 0);
+            if (g.s.state == S_GRIND && prev != S_GRIND) grinds++;
+            if (g.s.state == S_GRIND) maxX = std::max(maxX, g.s.pos.x);
+            prev = g.s.state;
+        }
+        assert(grinds == 1 && maxX < 11.f);
+        assert(g.s.state == S_GROUND && g.s.totalScore > 0);
     }
     // after a grind exit a real late flick (a new stroke) still works
     {

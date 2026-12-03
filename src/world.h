@@ -78,9 +78,17 @@ struct World {
     // Push a position out of solid box walls horizontally; returns true if collided.
     // If hit is given it receives the wall normal and the solid's top and height.
     bool collideWalls(Vec3& pos, Vec3& vel, WallHit* hit = nullptr) const;
-    // Find grind edge near point; returns edge index or -1. Edge `skip` is ignored (the
-    // edge the skater just rolled off, its end stays within reach for a moment).
-    int findGrindEdge(const Vec3& p, int skip = -1) const;
+    // Find grind edge near point; returns edge index or -1. If `avoid` is given, edges
+    // whose nearest point to p lies within avoidR of it are ignored (the exit point of
+    // the edge just rolled off: that edge and every edge meeting it there). If `travel`
+    // is given (horizontal unit vector), edges whose horizontal direction is further
+    // than acos(minCos) from it either way are ignored (edges the skater crosses).
+    int findGrindEdge(const Vec3& p, const Vec3* avoid = nullptr, float avoidR = 0,
+                      const Vec3* travel = nullptr, float minCos = 0) const;
+    // Edge joined to edge `cur` at its end `atB ? b : a` that runs on in about the same
+    // direction as `travel` (unit vector, cosine of the turn >= minCos), or -1. The best
+    // aligned one wins. `startsAtA` tells which end of the result touches the joint.
+    int nextGrindEdge(int cur, bool atB, const Vec3& travel, float minCos, bool* startsAtA) const;
 
     // GL-free: fills solids, edges, height fields, props and spots.
     void buildCollision();

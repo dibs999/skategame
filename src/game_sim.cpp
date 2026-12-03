@@ -18,7 +18,9 @@ static const float SLIDE_FRICTION = 3.6f;    // extra friction while powerslidin
 static const float SPIN_OK = 35.f * DEG;     // landing tolerance around a multiple of 180
 static const float WALL_MAX_ANGLE = 40.f * DEG;
 static const float WALLRIDE_TIME = 0.9f;
-static const float REGRIND_TIME = 0.3f;      // the edge just rolled off is skipped this long
+static const float GRIND_EXIT_R = 0.3f;      // edges this close to the last grind exit are skipped
+static const float JOINT_MIN_COS = 0.82f;    // joined edge within about 35 degrees: same grind
+static const float GRIND_STALL_SPEED = 0.5f; // slower than this the rider drops off the edge
 static const float SLOWMO_SCALE = 0.45f, SLOWMO_TIME = 0.8f;
 
 // Flip table, indexed by Flip. Roll < 0 = kickflip direction, spin > 0 = backside.
@@ -112,7 +114,18 @@ static void resetRide(Skater& s) {
     s.manualPitch = 0; s.manualHoldT = s.manualOffT = 0; s.manualDist = 0; s.manualTime = 0;
     s.balance = 0;
     s.wallT = 0; s.wallCooldown = 0;
-    s.lastGrindEdge = -1; s.regrindT = 0;
+    s.grindExitR = 0;
+}
+
+// Grind edge in reach of the skater. In the air after rolling off an edge (exit zone
+// set) the edges at the exit point are skipped, and so is any edge the skater crosses
+// at more than the joint angle: rolling off a ledge corner does not turn him onto the
+// perpendicular edge, a hip line or a lip below.
+static int grindEdgeInReach(const World& w, const Skater& s) {
+    if (s.grindExitR <= 0) return w.findGrindEdge(s.pos);
+    float h = std::hypot(s.vel.x, s.vel.z);
+    Vec3 travel = h > 0.5f ? Vec3(s.vel.x / h, 0, s.vel.z / h) : Vec3(0, 0, 0);
+    return w.findGrindEdge(s.pos, &s.grindExit, s.grindExitR, h > 0.5f ? &travel : nullptr, JOINT_MIN_COS);
 }
 
 void Particles::emit(const Vec3& p, const Vec3& v, float life, float size,
@@ -303,13 +316,19 @@ void Game::startFlip(Flip f) {
 }
 
 void Game::tryGrind(float stickX, float stickY) {
-    int e = world.findGrindEdge(s.pos, s.regrindT > 0 ? s.lastGrindEdge : -1);
+    int e = grindEdgeInReach(world, s);
     if (e < 0) return;
     auto& g = world.edges[e];
     Vec3 ab = (g.b - g.a);
     Vec3 dir = ab.normalized();
-    // travel direction along the edge, signed with current velocity
-    Vec3 dirV = s.vel.dot(dir) >= 0 ? dir : -dir;
+    // travel direction along the edge, signed with current velocity; when the skater
+    // comes in (almost) straight across, the board heading picks the direction
+    float along = s.vel.x * dir.x + s.vel.z * dir.z;
+    if (std::abs(along) < 0.5f) {
+        float h = s.yaw + s.bodySpin;
+        along = std::cos(h) * dir.x + std::sin(h) * dir.z;
+    }
+    Vec3 dirV = along >= 0 ? dir : -dir;
     float travelYaw = std::atan2(dirV.z, dirV.x);
     // board angle to the edge: heading plus the body spin of this air
     float rel = wrapAngle(s.yaw + s.bodySpin - travelYaw);
@@ -339,6 +358,7 @@ void Game::tryGrind(float stickX, float stickY) {
     // the stick was read as a grind pose: a free stroke still running is no late flick
     // (on a short edge its release would come in the air after the exit)
     flick.cancelFree();
+    s.grindExitR = 0;
     s.grindType = t;
     s.grindEdge = e;
     s.state = S_GRIND;
@@ -377,10 +397,14 @@ void Game::endGrind(bool popOut) {
         s.resetBoardAnim();
         s.grab = G_NONE;
     } else {
-        // rolled off the end: that end stays within findGrindEdge reach for a moment,
-        // without the skip the skater would snap back onto it and score it again
-        s.lastGrindEdge = s.grindEdge;
-        s.regrindT = REGRIND_TIME;
+        // rolled off the end (or stalled): that end stays within findGrindEdge reach for
+        // a moment, and so does every edge meeting it at a ledge corner. Without the
+        // exit zone the skater snaps back onto one of them and scores it again
+        if (s.grindEdge >= 0 && s.grindEdge < (int)world.edges.size()) {
+            const GrindEdge& ge = world.edges[s.grindEdge];
+            s.grindExit = ge.a + (ge.b - ge.a) * clampf(s.grindT, 0.f, 1.f);
+            s.grindExitR = GRIND_EXIT_R;
+        }
         s.grindEdge = -1;
         s.state = S_AIR;
         s.airTime = 0.15f;
@@ -542,6 +566,7 @@ void Game::land() {
     int band = manualBand(cur.rsX, cur.rsY);
 
     s.state = S_GROUND;
+    s.grindExitR = 0;
     s.pos.y = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.3f);
     s.vel = s.vel - ln * vn;
     pushEvent(EV_LAND, impact);
@@ -749,7 +774,6 @@ void Game::update(const Input& in, float dt) {
     if (s.trickT <= 0) s.trickName.clear();
     s.popTimer = std::max(0.f, s.popTimer - dt);
     s.wallCooldown = std::max(0.f, s.wallCooldown - dt);
-    s.regrindT = std::max(0.f, s.regrindT - dt);
     if (s.comboT > 0) {
         s.comboT -= dt;
         bool riding = s.state == S_MANUAL || s.state == S_GRIND || s.state == S_WALLRIDE || s.powerslide;
@@ -915,8 +939,7 @@ void Game::update(const Input& in, float dt) {
         float ground = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.25f);
         if (s.vel.y <= 0) {
             // try grind first when crossing an edge lip
-            int skip = s.regrindT > 0 ? s.lastGrindEdge : -1;
-            if (world.findGrindEdge(s.pos, skip) >= 0 && s.pos.y < ground + 0.45f + 0.35f) {
+            if (grindEdgeInReach(world, s) >= 0 && s.pos.y < ground + 0.45f + 0.35f) {
                 // the board has to be caught before it meets the rail (as on landing)
                 if (s.flip != F_NONE && s.flipPhase < 0.8f) { bail("FLIPPED INTO THE RAIL"); break; }
                 tryGrind(in.rsX, in.rsY);
@@ -972,7 +995,33 @@ void Game::update(const Input& in, float dt) {
         // balance: drifts, corrected by steer input
         s.balance += (randf(s.flailSeed) - 0.5f) * 1.6f * dt + steer * 1.4f * dt;
         if (std::abs(s.balance) > 1.f) { bail("SLIPPED OUT"); break; }
-        if (s.grindT >= 1.f || s.grindT <= 0.f) { endGrind(false); break; }
+        // too slow to stay on: the rider drops off where he is (no endless creeping)
+        // (joined coping segments or a parallel edge stay in reach, so nothing is
+        // grindable until he has landed)
+        if (std::abs(sp) < GRIND_STALL_SPEED) { endGrind(false); s.grindExitR = 1e6f; break; }
+        if (s.grindT >= 1.f || s.grindT <= 0.f) {
+            // a joined edge that runs on in about the same direction (kink rail, bowl
+            // and pool coping) continues the same grind; a ledge corner ends it
+            bool atB = s.grindT >= 1.f;
+            bool startsAtA = true;
+            int next = world.nextGrindEdge(s.grindEdge, atB, dirV, JOINT_MIN_COS, &startsAtA);
+            if (next < 0) { endGrind(false); break; }
+            float over = (atB ? s.grindT - 1.f : -s.grindT) * ab.len();
+            auto& ne = world.edges[next];
+            Vec3 nab = ne.b - ne.a;
+            float nlen = std::max(nab.len(), 0.01f);
+            Vec3 ndir = nab * (1.f / nlen);
+            Vec3 out = startsAtA ? ndir : -ndir;
+            float k = clampf(over / nlen, 0.f, 1.f);
+            s.grindEdge = next;
+            s.grindT = startsAtA ? k : 1.f - k;
+            s.vel = out * std::abs(sp);
+            s.yaw = std::atan2(out.z, out.x);
+            Vec3 c = ne.a + nab * s.grindT;
+            s.pos = {c.x, c.y + 0.02f, c.z};
+            s.lean = dampf(s.lean, s.balance * 0.4f, 6, dt);
+            break;
+        }
         Vec3 c = e.a + ab * s.grindT;
         s.pos = {c.x, c.y + 0.02f, c.z};
         if (e.rail && s.speed > 1.f) fx.sparks(s.pos - dirV * 0.1f, dirV * -1.f, 2);

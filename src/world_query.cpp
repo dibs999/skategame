@@ -114,21 +114,52 @@ bool World::collideWalls(Vec3& pos, Vec3& vel, WallHit* out) const {
     return hit;
 }
 
-int World::findGrindEdge(const Vec3& p, int skip) const {
+int World::findGrindEdge(const Vec3& p, const Vec3* avoid, float avoidR,
+                         const Vec3* travel, float minCos) const {
     int best = -1;
     float bestD = 1e9f;
     for (size_t i = 0; i < edges.size(); i++) {
-        if ((int)i == skip) continue;
         auto& e = edges[i];
         Vec3 ab = e.b - e.a;
+        if (travel) {
+            float h = std::hypot(ab.x, ab.z);
+            if (h < 1e-4f || std::abs(ab.x * travel->x + ab.z * travel->z) < minCos * h) continue;
+        }
         float t = clampf((p - e.a).dot(ab) / std::max(ab.dot(ab), 1e-5f), 0.f, 1.f);
         Vec3 c = e.a + ab * t;
+        if (avoid && (c - *avoid).len() < avoidR) continue;
         float dxz = std::hypot(p.x - c.x, p.z - c.z);
         float dy = std::abs(p.y - c.y);
         float tol = e.rail ? 0.42f : 0.5f;
         if (dxz < tol && dy < 0.5f && p.y < c.y + 0.4f && dxz + dy < bestD) {
             bestD = dxz + dy;
             best = (int)i;
+        }
+    }
+    return best;
+}
+
+int World::nextGrindEdge(int cur, bool atB, const Vec3& travel, float minCos, bool* startsAtA) const {
+    if (cur < 0 || cur >= (int)edges.size()) return -1;
+    const Vec3 joint = atB ? edges[cur].b : edges[cur].a;
+    const float JOINT_EPS = 0.05f;   // endpoints this close count as one joint
+    int best = -1;
+    float bestCos = minCos;
+    for (size_t i = 0; i < edges.size(); i++) {
+        if ((int)i == cur) continue;
+        auto& e = edges[i];
+        for (int end = 0; end < 2; end++) {
+            const Vec3& here = end ? e.b : e.a;
+            const Vec3& there = end ? e.a : e.b;
+            if ((here - joint).len() > JOINT_EPS) continue;
+            Vec3 out = there - here;
+            if (out.len() < 1e-3f) continue;
+            float c = out.normalized().dot(travel);
+            if (c >= bestCos) {
+                bestCos = c;
+                best = (int)i;
+                if (startsAtA) *startsAtA = end == 0;
+            }
         }
     }
     return best;

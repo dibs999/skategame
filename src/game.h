@@ -151,9 +151,12 @@ struct Skater {
     Vec3 wallN{0, 0, 0};    // outward wall normal
     float wallT = 0, wallTop = 0;
     float wallCooldown = 0;
-    // grind edge left by rolling off its end; not grindable again for regrindT seconds
-    int lastGrindEdge = -1;
-    float regrindT = 0;
+    // point where the last grind ended without a pop: until the next landing no edge is
+    // grinded whose nearest point lies within grindExitR of it (0 = no exit zone). At an
+    // edge end this keeps the edge just left and every edge meeting it at a ledge corner
+    // from pulling the skater back; after a stall the radius covers every edge
+    float grindExitR = 0;
+    Vec3 grindExit{0, 0, 0};
     // bail
     float bailT = 0;
     std::string bailText;
