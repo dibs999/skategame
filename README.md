@@ -93,6 +93,7 @@ Alle Tricks laufen in `src/game_sim.cpp` (ohne GL) und sind in `tests/test_game.
 | Slides | Board quer zur Kante landen (z. B. mit einem 90-Grad-Spin): Boardslide; Stick vor Noseslide, zurueck Tailslide; auf Ledge oder Coping mit Schwung ueber die Kante Lipslide | Slides bremsen staerker als Grinds. |
 | Wallride | In der Luft schraeg (unter 40 Grad) und schneller als 5 m/s an eine Wand, die hoeher als 1,2 m ist | Bis 0,9 s an der Wand mit verringerter Schwerkraft. Leertaste oder ein Stick-Flick springt ab (Wallie-Bonus, auch mit Flip). Frontal gegen die Wand bleibt ein Bail. |
 | Slow-Motion | automatisch | Am Scheitelpunkt, wenn Line mal Multiplikator ueber 5000 liegt oder ein Trick aus Spin, Flip und Grab besteht: die Zeit laeuft fuer etwa 0,8 s mit 45 Prozent, das Bild wird leicht entsaettigt. Kamera und Gesten laufen in Echtzeit weiter. |
+| Rampen und Vert | automatisch | Kicker, Bank-Kanten und Copings schiessen den Skater auch ohne Ollie entlang der Rampe in die Luft; auf fast senkrechten Quarterpipes geht es gerade nach oben ueber das Coping und zurueck auf die Transition (ohne Deck dahinter, z. B. am Spine, fliegt der Skater hinueber), vom Deck aus rollt er in die Rampe ein, und Landungen auf Schraegen behalten die Geschwindigkeit entlang der Flaeche. |
 | Slam-Wertung | automatisch beim Bail | Banner "SLAM SCORE": Punkte aus Aufprallgeschwindigkeit, Fallhoehe und Ueberschlagen, dazu die getroffenen Koerperteile (z. B. `LEFT WRIST`, `TAILBONE`, `RIBS`). Beim Aufstehen erscheint `SLAM SCORE` mit dem Ergebnis, der beste Wert steht oben links unter dem Gesamtscore. |
 
 Board und Skater: Das Board liegt jetzt laengs zur Fahrtrichtung und der Skater steht seitlich darauf (Regular: linker Fuss vorne, Brust zur Zehenseite). Manual, Nose Manual, Powerslide, Wallride, Spins und jede Grind- und Slide-Variante haben eigene Posen in `src/game.cpp`.
@@ -228,7 +229,7 @@ Die Karte ist 212 x 146 m gross (x von -100 bis 112, z von -70 bis 76; Norden is
 | 6 | Pyramid | -62, -50 | echte Pyramide: vier Banks (je zwei in x und z), Top mit Ledges, Hip-Ecken mit grindbaren Hip-Kanten, daneben die Quarter |
 | 7 | Euro Gap | -37, -50 | Quarter-Pipe, Bank, zwei Decks mit 8 m Gap, Abfahrtsbank |
 | 8 | Spine | -6, -52 | zwei Rueckseite an Rueckseite stehende Quarters mit Coping-Grat |
-| 9 | Mega Ramp | 53, 40 | Tower, Roll-in, Kicker, Landung, Big Quarter (bestehend) |
+| 9 | Mega Ramp | 53, 40 | Tower, Roll-in, Kicker (2,6 m), Landung ab 2,2 m, Big Quarter (bestehend) |
 | 10 | Rooftop | -80, 7 | 3 m hohes Podest mit Ledges und Roof-Rail, Zufahrt ueber eine Bank |
 | 11 | Hilltop | 64, -43 | Plateau mit Rail, 36 m lange Downhill-Strasse mit 6 m Gefaelle |
 | 12 | Main Street | -60, 57 | Strasse mit Mittellinie, Zebrastreifen, Kerbs mit Kerb Cuts, parkende Autos |

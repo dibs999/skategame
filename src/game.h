@@ -233,9 +233,17 @@ struct Game {
     std::string airTrickName() const;
     int airParts() const;   // spin + flip + grab parts of the current air trick
     // Shared rolling physics for S_GROUND and S_MANUAL (push, carve, grip, friction,
-    // slope, walls, edges). Returns false if the state changed (bail or rolled off).
+    // slope, walls, edges). On the ground Skater::vel is the surface tangent velocity
+    // (vel.y follows the slope), so convex lips launch the skater along the tangent.
+    // Returns false if the state changed (bail, rolled off, launched).
     bool rideGround(const Input& in, float dt, float steer, bool manual);
     void leaveGround(float trickWindow); // S_GROUND / S_MANUAL to S_AIR without a pop
+    // Launch off a near-vertical transition: straight up (drifting back over the ramp) when a
+    // deck or wall is behind the coping, otherwise keep the speed (spine transfer).
+    void vertLaunch(const Vec3& vPre, const Vec3& n);
+    static constexpr float LAUNCH_VY = 0.5f;  // min upward surface speed for a lip launch
+    static constexpr float VERT_NY = 0.3f;    // normal.y below which a climb turns into vert air
+    static constexpr float VERT_DRIFT = 0.6f; // m/s back over the transition on a vert air
     void setMarkerHere();
     void teleportMarker();
     void gotoSpot(int i);

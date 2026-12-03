@@ -294,8 +294,8 @@ void zoneMega(Ctx& cx) {
     m.setColor({1, 1, 1});
     m.box({53, 4, zc}, {3, 4, mw / 2});
     m.quarterPipe({64, 0, zc}, {-1, 0, 0}, mw, 8, 18);
-    m.bank({69, 0, zc}, {1, 0, 0}, mw, 4, 1.4f);
-    m.bank({91, 0, zc}, {-1, 0, 0}, mw, 12, 4.0f);
+    m.bank({World::MEGA_KX0, 0, zc}, {1, 0, 0}, mw, World::MEGA_KX1 - World::MEGA_KX0, World::MEGA_KH);
+    m.bank({91, 0, zc}, {-1, 0, 0}, mw, 91 - World::MEGA_LX0, World::MEGA_LH);
     m.quarterPipe({91, 0, zc}, {1, 0, 0}, mw, 7, 18);
     m.box({102, 3.5f, zc}, {4, 3.5f, mw / 2});
     auto& r = cx.get(M_METAL, 80, zc);

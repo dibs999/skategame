@@ -228,8 +228,11 @@ void World::buildCollision() {
 
     // ================= mega ramp (existing) =================
     l.hf(56, MEGA_Z0, 64, MEGA_Z1, 2, 64, 8);
-    l.hf(69, MEGA_Z0, 73, MEGA_Z1, 1, 0.0f, 1.4f);
-    l.hf(79, MEGA_Z0, 91, MEGA_Z1, 1, 4.0f, 0.0f);
+    l.hf(MEGA_KX0, MEGA_Z0, MEGA_KX1, MEGA_Z1, 1, 0.0f, MEGA_KH);                   // kicker
+    l.hf(MEGA_LX0, MEGA_Z0, 91, MEGA_Z1, 1, MEGA_LH, 0.0f);                          // landing
+    // closed backs (just under the ramp surface): no riding under kicker or landing
+    l.solid(MEGA_KX1 - 0.3f, 0, MEGA_Z0, MEGA_KX1, MEGA_KH * (1 - 0.3f / (MEGA_KX1 - MEGA_KX0)) - 0.1f, MEGA_Z1);
+    l.solid(MEGA_LX0, 0, MEGA_Z0, MEGA_LX0 + 0.4f, MEGA_LH * (1 - 0.4f / (91 - MEGA_LX0)) - 0.1f, MEGA_Z1);
     l.hf(91, MEGA_Z0, 98, MEGA_Z1, 0, 91, 7);
     l.solid(50, 0, MEGA_Z0, 56, 8, MEGA_Z1);
     l.solid(98, 0, MEGA_Z0, 106, 7, MEGA_Z1);

@@ -59,6 +59,9 @@ struct World {
     // Playable area (the skater is clamped inside, buildings and walls close it visually)
     static constexpr float WX0 = -100, WX1 = 112, WZ0 = -70, WZ1 = 76;
     static constexpr float MEGA_Z0 = 30, MEGA_Z1 = 50;
+    // mega ramp kicker (linear, x KX0..KX1 up to KH) and landing (from LH at LX0 down to 0 at x 91)
+    static constexpr float MEGA_KX0 = 70, MEGA_KX1 = 73, MEGA_KH = 2.6f;
+    static constexpr float MEGA_LX0 = 78, MEGA_LH = 2.2f;
     // Floodway Ditch: sunken concrete channel along x (analytic, in terrainHeight).
     // Flat bottom within DITCH_BW of the centre line, smooth banks up to the lip at
     // DITCH_RW, graded roll-ins over DITCH_END at both ends.

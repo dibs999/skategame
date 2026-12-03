@@ -726,11 +726,186 @@ static void testKickerWall() {
     }
 }
 
+// Transition physics (FEAT-006): ground velocity follows the surface tangent, convex lips
+// launch, near-vertical quarters give vert air, landings keep the tangent speed.
+static void rollFrom(Game& g, Vec3 pos, float vx) {
+    g.s.state = S_GROUND;
+    g.s.pos = pos;
+    g.s.yaw = 0;
+    g.s.vel = {vx, 0, 0};
+}
+
+static void testTransitions() {
+    Input none;
+    // (a) rolling over a kicker lip without any input launches along the tangent
+    {
+        Game g;
+        emptyWorld(g);
+        g_fields.push_back({10, -5, 12.5f, 5, 1, 0.f, 0.9f});
+        rollFrom(g, {9.5f, 0, 0}, 8.f);                    // 8 m/s at the kicker
+        for (int i = 0; i < 240 && g.s.state == S_GROUND; i++) g.update(none, DT);
+        assert(g.s.state == S_AIR);
+        assert(g.s.vel.y > 1.f);
+        assert(g.s.pos.x > 12.3f && g.s.pos.y > 0.8f);
+        assert(!g.s.popped);
+        for (int i = 0; i < 240 && g.s.state == S_AIR; i++) g.update(none, DT);
+        assert(g.s.state == S_GROUND && g.s.vel.x > 4.f);   // lands rolling, no bail
+    }
+    // quarter pipe (foot x 10, radius 3) with a deck and a metal coping at x 13
+    auto quarter = [](Game& g) {
+        emptyWorld(g);
+        g_fields.push_back({10, -5, 13, 5, 0, 10.f, 3.f});
+        g.world.solids.push_back({{13, 0, -5}, {15, 3, 5}});
+        g.world.edges.push_back({{13, 3, -5}, {13, 3, 5}, true});
+    };
+    // (b) high speed: vert air above the coping, back down onto the transition, fakie
+    {
+        Game g;
+        quarter(g);
+        rollFrom(g, {8, 0, 0}, 12.f);
+        bool air = false;
+        float apex = 0;
+        for (int i = 0; i < 600; i++) {
+            g.update(none, DT);
+            assert(g.s.state != S_BAIL && g.s.state != S_GRIND);
+            if (g.s.state == S_AIR) {
+                air = true;
+                apex = std::max(apex, g.s.pos.y);
+                assert(g.s.pos.x < 13.f);                       // never over the deck
+            }
+            if (air && g.s.state == S_GROUND) break;
+        }
+        assert(air && g.s.state == S_GROUND);
+        assert(apex > 3.3f);
+        assert(g.s.vel.x < 0.f && g.s.pos.x < 13.f);           // rolling away from the coping
+        assert(std::cos(g.s.yaw) > 0.9f);                       // heading still to the wall: fakie
+        for (int i = 0; i < 120; i++) { g.update(none, DT); assert(g.s.state == S_GROUND); }
+        assert(g.s.vel.x < -3.f);                               // speed back from the drop
+    }
+    // vert air allows a spin: a full stick held turns the body
+    {
+        Game g;
+        quarter(g);
+        rollFrom(g, {8, 0, 0}, 12.f);
+        for (int i = 0; i < 600 && g.s.state != S_AIR; i++) g.update(none, DT);
+        assert(g.s.state == S_AIR);
+        Input spin;
+        spin.lsX = 1.f;
+        for (int i = 0; i < 20; i++) g.update(spin, DT);
+        assert(std::fabs(g.s.bodySpin) > 0.5f);
+    }
+    // (c) low speed: rolls up part of the way and back down without launching
+    {
+        Game g;
+        quarter(g);
+        rollFrom(g, {9.5f, 0, 0}, 5.f);
+        float top = 0;
+        bool back = false;
+        for (int i = 0; i < 360; i++) {
+            g.update(none, DT);
+            assert(g.s.state == S_GROUND);
+            top = std::max(top, g.s.pos.y);
+            if (g.s.vel.x < -1.f) back = true;
+        }
+        assert(top > 0.4f && top < 1.5f);
+        assert(back);
+        // energy: the climb costs about g*h (no more than the friction can explain)
+        assert(top > 5.f * 5.f / (2 * 12.5f) * 0.6f);
+    }
+    // (d) rolling off a flat ledge still drops with no vertical speed
+    {
+        Game g;
+        emptyWorld(g);
+        g.world.solids.push_back({{10, 0, -5}, {14, 0.5f, 5}});
+        rollFrom(g, {12, 0.5f, 0}, 6.f);
+        for (int i = 0; i < 120 && g.s.state == S_GROUND; i++) g.update(none, DT);
+        assert(g.s.state == S_AIR);
+        assert(std::fabs(g.s.vel.y) < 0.1f);
+        assert(g.s.pos.x > 14.f);
+    }
+    // landing on a slope keeps the tangent speed, impact is the normal part only
+    {
+        Game g;
+        emptyWorld(g);
+        g_fields.push_back({0, -5, 10, 5, 1, 3.f, 0.f});        // landing ramp falling with +x
+        g.s.state = S_AIR;
+        g.s.pos = {4, 2.5f, 0};
+        g.s.fallStart = 3.f;
+        g.s.vel = {7, -3, 0};
+        for (int i = 0; i < 120 && g.s.state == S_AIR; i++) g.update(none, DT);
+        assert(g.s.state == S_GROUND);
+        assert(g.s.vel.len() > 7.f && g.s.vel.y < -1.f);        // rolling down the slope
+    }
+    // spine: two back to back quarters without a deck, a fast climb transfers over the ridge
+    {
+        Game g;
+        emptyWorld(g);
+        g_fields.push_back({0, -5, 1.8f, 5, 0, 0.f, 1.8f});
+        g_fields.push_back({1.8f, -5, 3.6f, 5, 2, 3.6f, 1.8f});
+        rollFrom(g, {-4, 0, 0}, 9.f);
+        bool air = false;
+        for (int i = 0; i < 600; i++) {
+            g.update(none, DT);
+            assert(g.s.state != S_BAIL);
+            if (g.s.state == S_AIR) air = true;
+            if (air && g.s.state == S_GROUND) break;
+        }
+        assert(air && g.s.state == S_GROUND);
+        assert(g.s.pos.x > 1.8f && g.s.vel.x > 0.f);            // came down the far side
+    }
+    // drop-in: rolling over the deck edge of a quarter follows the transition down
+    {
+        Game g;
+        quarter(g);
+        g.world.edges.clear();
+        g.s.state = S_GROUND;
+        g.s.pos = {14, 3, 0};
+        g.s.yaw = 3.14159265f;
+        g.s.vel = {-3, 0, 0};
+        float minX = 14;
+        for (int i = 0; i < 240; i++) {
+            g.update(none, DT);
+            assert(g.s.state != S_BAIL);
+            minX = std::min(minX, g.s.pos.x);
+        }
+        assert(minX < 9.f && g.s.vel.x < -5.f);                 // down and away at speed
+    }
+    // (e) mega ramp: drop in from the deck, the kicker launches without an ollie and the
+    // skater lands on the landing ramp past the knuckle
+    {
+        Game g;
+        g.resetSim(true);
+        int idx = -1;
+        for (size_t i = 0; i < g.world.spots.size(); i++)
+            if (std::strcmp(g.world.spots[i].name, "MEGA RAMP") == 0) idx = (int)i;
+        assert(idx >= 0);
+        g.gotoSpot(idx);
+        Input ride;
+        ride.push = true;
+        bool launched = false, landed = false;
+        float apex = 0;
+        for (int i = 0; i < 1200 && !landed; i++) {
+            g.update(ride, DT);
+            assert(g.s.state != S_BAIL);
+            if (g.s.state == S_AIR && g.s.pos.x > World::MEGA_KX1 - 0.2f && g.s.pos.x < World::MEGA_KX1 + 0.5f &&
+                g.s.vel.y > 2.f) launched = true;
+            if (launched && g.s.state == S_AIR) apex = std::max(apex, g.s.pos.y);
+            if (launched && g.s.state == S_GROUND) landed = true;
+        }
+        assert(launched && landed);
+        assert(!g.s.popped && g.s.totalScore == 0);              // no ollie was done
+        assert(apex > World::MEGA_KH + 1.f);
+        assert(g.s.pos.x > World::MEGA_LX0 && g.s.pos.x < 91.f);
+        assert(g.s.pos.y > 0.3f && g.s.vel.x > 4.f);             // on the landing, still rolling
+    }
+}
+
 int main() {
     testGestures();
     testGame();
     testTricks();
     testKickerWall();
+    testTransitions();
     std::printf("all game tests passed\n");
     return 0;
 }

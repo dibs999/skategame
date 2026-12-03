@@ -1,7 +1,8 @@
 // Skater simulation (GL-free, unit tested): particles, physics state machine,
 // Stick-Flick tricks, body spins, reverts, manuals, powerslides, grinds and slides,
 // wallrides, slow motion, bail with slam score, scoring, session marker and spots,
-// Spot Challenge hooks and the event queue for sound.
+// Spot Challenge hooks and the event queue for sound. Ground velocity follows the
+// surface tangent: lip launches, vert airs, drop-ins and slope landings.
 #include "game.h"
 #include <cmath>
 #include <cstdlib>
@@ -267,7 +268,8 @@ void Game::leaveGround(float trickWindow) {
 void Game::doOllie(float power, bool nollie) {
     if (s.state == S_MANUAL) endManual();
     if (s.powerslide) endPowerslide();
-    s.vel.y = 2.6f + power * 3.6f;
+    // pop on top of the surface velocity when rolling up a ramp (down slopes pop as on flat)
+    s.vel.y = std::max(s.vel.y, 0.f) + 2.6f + power * 3.6f;
     s.state = S_AIR;
     s.airTime = 0;
     s.trickWindow = 0.45f;
@@ -487,7 +489,10 @@ void Game::bail(const char* text) {
 }
 
 void Game::land() {
-    float impact = -s.vel.y;
+    // only the speed into the landing surface hurts, the tangent part keeps rolling
+    Vec3 ln = world.supportNormal(s.pos.x, s.pos.z, s.pos.y + 0.3f);
+    float vn = s.vel.dot(ln);
+    float impact = std::max(0.f, -vn);
     bool bad = (s.flip != F_NONE && s.flipPhase < 0.8f);
     auto flipped = [](float a) {
         float r = std::fmod(std::abs(a), 6.28f);
@@ -509,7 +514,7 @@ void Game::land() {
 
     s.state = S_GROUND;
     s.pos.y = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.3f);
-    s.vel.y = 0;
+    s.vel = s.vel - ln * vn;
     pushEvent(EV_LAND, impact);
     s.resetBoardAnim(); s.grab = G_NONE;
     s.bodySpin = 0; s.spinRate = 0;
@@ -604,7 +609,7 @@ bool Game::rideGround(const Input& in, float dt, float steer, bool manual) {
         s.vel.x += (tgt.x - s.vel.x) * k;
         s.vel.z += (tgt.z - s.vel.z) * k;
     }
-    // friction
+    // friction (horizontal part only: steep transitions keep their vertical speed)
     float fr = 0.4f + scrub;
     if (manual) fr += 0.15f;
     if (s.powerslide) fr += SLIDE_FRICTION;
@@ -615,16 +620,78 @@ bool Game::rideGround(const Input& in, float dt, float steer, bool manual) {
         Vec3 hv = s.vel * (1.f / std::max(s.speed, 0.01f));
         s.vel.x = hv.x * std::min(s.speed, 22.f); s.vel.z = hv.z * std::min(s.speed, 22.f);
     }
-    s.vel.y = 0;
-    // move
+    // move: horizontally by the tangent velocity, then snap to the surface
+    Vec3 vPre = s.vel;
+    float oldY = s.pos.y;
     Vec3 np = s.pos + Vec3(s.vel.x, 0, s.vel.z) * dt;
     bool wall = world.collideWalls(np, s.vel);
     s.pos.x = np.x; s.pos.z = np.z;
-    float ground = world.supportHeight(s.pos.x, s.pos.z, s.pos.y + 0.3f);
+    float ground = world.supportHeight(s.pos.x, s.pos.z, oldY + 0.3f);
+    Vec3 n2 = world.supportNormal(s.pos.x, s.pos.z, ground);
+    // vert: near-vertical transition (or the deck wall at the top of one) while rolling up
+    if (vPre.y > LAUNCH_VY && n2.y < 0.7f && (n2.y < VERT_NY || wall)) {
+        vertLaunch(vPre, n2);
+        return false;
+    }
     if (wall && s.speed > 7.f) { bail("SKATED INTO A WALL"); return false; }
-    if (ground < s.pos.y - 0.3f) { leaveGround(0.25f); return false; }  // rolled off an edge
+    // convex lip (kicker end, coping, bank top): the surface falls away below the tangent
+    float pred = oldY + vPre.y * dt;
+    float lipTol = 0.002f + 0.5f * GRAV * dt * dt;
+    if (vPre.y > LAUNCH_VY && ground < pred - lipTol) {
+        if (!wall) s.vel = vPre;
+        s.pos.y = pred;
+        leaveGround(0.25f);
+        return false;
+    }
+    if (ground < oldY - 0.3f) {
+        // drop-in: over a deck edge onto a steep transition falling away ahead, the
+        // skater follows the ramp down instead of flying off (speed from the drop added)
+        float drop = oldY - ground;
+        bool ahead = n2.x * vPre.x + n2.z * vPre.z > 0.f;
+        if (n2.y < 0.8f && ahead && drop < 1.2f && s.speed > 0.3f) {
+            Vec3 t = vPre - n2 * vPre.dot(n2);
+            float tl = t.len();
+            if (tl > 1e-4f) {
+                s.pos.y = ground;
+                s.vel = t * (std::sqrt(vPre.dot(vPre) + 2.f * GRAV * drop) / tl);
+                return true;
+            }
+        }
+        leaveGround(0.25f);                                          // rolled off an edge
+        return false;
+    }
     s.pos.y = ground;
+    // keep the velocity on the new tangent plane
+    if (wall) {
+        s.vel.y = -(n2.x * s.vel.x + n2.z * s.vel.z) / std::max(n2.y, 0.15f);
+    } else {
+        float sp = s.vel.len();
+        Vec3 t = s.vel - n2 * s.vel.dot(n2);
+        float tl = t.len();
+        if (tl > 1e-4f) s.vel = t * (sp / tl);
+    }
     return true;
+}
+
+void Game::vertLaunch(const Vec3& vPre, const Vec3& n) {
+    Vec3 nh(n.x, 0, n.z);
+    float nl = nh.len();
+    s.vel = vPre;
+    if (nl > 1e-4f) {
+        nh = nh * (1.f / nl);                                   // points away from the ramp face
+        float into = -(vPre.x * nh.x + vPre.z * nh.z);       // horizontal speed into the ramp
+        // a deck or a taller wall behind the coping: straight up, drifting back over the
+        // transition; nothing higher behind (spine ridge): keep the speed and transfer over
+        Vec3 q = s.pos - nh * 0.45f;
+        bool deck = world.insideSolid({q.x, s.pos.y + 0.1f, q.z}, 0.f) ||
+                    world.supportHeight(q.x, q.z, 1e6f) > s.pos.y + 0.05f;
+        if (deck && into > 0) {
+            s.vel.x += nh.x * into; s.vel.z += nh.z * into;
+            s.vel.y = std::hypot(s.vel.y, into);
+        }
+        if (deck) { s.vel.x += nh.x * VERT_DRIFT; s.vel.z += nh.z * VERT_DRIFT; }
+    }
+    leaveGround(0.35f);
 }
 
 void Game::update(const Input& in, float dt) {
