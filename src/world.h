@@ -1,5 +1,7 @@
-// The park: Port Carverton-inspired concrete plaza. Terrain is an analytic
-// height field plus solid boxes; grind edges are explicit segments.
+// Port Carverton: a skate city district (plaza, skatepark, streets, boardwalk,
+// rooftop, hill). Terrain is an analytic height field plus solid boxes; grind
+// edges are explicit segments. buildCollision() fills all collision data without
+// GL so it can be unit tested; build() adds the meshes on top.
 #pragma once
 #include "math3d.h"
 #include "glcore.h"
@@ -15,15 +17,39 @@ struct SolidBox {
     Vec3 mn, mx;
 };
 
+// Scenery prop placed by the layout, turned into meshes by World::build.
+enum PropType { P_BUILDING, P_TREE, P_LAMP, P_BENCH, P_TRASH, P_BOLLARD, P_HYDRANT,
+                P_DUMPSTER, P_CAR, P_BILLBOARD, P_FENCE, P_PLANTER, P_WALL };
+struct Prop {
+    int type;
+    Vec3 pos;       // ground center
+    Vec3 size;      // half extents (meaning depends on type)
+    int face = 2;   // building facade direction: 0 +x, 1 -x, 2 +z, 3 -z
+    int style = 0;  // building material / car colour / billboard art
+    unsigned seed = 1;
+};
+
+// Named session spot (spawn point, minimap marker, teleport target).
+struct Spot {
+    const char* name;
+    Vec3 pos;
+    float yaw;      // heading, forward = (cos yaw, 0, sin yaw)
+};
+
 struct World {
     std::vector<DrawItem> items;        // static scenery
     std::vector<GrindEdge> edges;       // grindable lips
     std::vector<SolidBox> solids;       // boxes for side collision + tops
+    std::vector<Prop> props;            // scenery placed by buildCollision
+    std::vector<Spot> spots;            // session spots
 
     // Park parameters (shared between collision + meshes)
     static constexpr float BOWL_X = -34, BOWL_Z = -26, BOWL_R = 10, BOWL_D = 2.6f;
     static constexpr float PLAT_X0 = 12, PLAT_X1 = 28, PLAT_Z0 = -24, PLAT_Z1 = -6, PLAT_H = 1.5f;
     static constexpr float STAIR_X0 = 15.5f, STAIR_X1 = 24.5f, STAIR_Z0 = -6, STAIR_D = 2.0f;
+    static constexpr float POOL_X = -64, POOL_Z = -26, POOL_R = 7, POOL_D = 2.2f;
+    // Playable area (the skater is clamped inside, buildings and walls close it visually)
+    static constexpr float WX0 = -100, WX1 = 112, WZ0 = -70, WZ1 = 76;
     static constexpr float MEGA_Z0 = 30, MEGA_Z1 = 50;
     static constexpr float STEP = 0.35f;  // max step-up while riding
 
@@ -36,5 +62,8 @@ struct World {
     // Find grind edge near point; returns edge index or -1.
     int findGrindEdge(const Vec3& p) const;
 
+    // GL-free: fills solids, edges, height fields, props and spots.
+    void buildCollision();
+    // Calls buildCollision() and creates all static meshes.
     void build(const TexSet& tex);
 };

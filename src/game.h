@@ -17,6 +17,7 @@ struct Input {
     bool trick[4] = {false, false, false, false}; // arrows: L,R,Down,Up while airborne
     bool grab[4] = {false, false, false, false};  // Q,E,F,G in air
     bool setMarker = false, goMarker = false;
+    bool nextSpot = false;                 // N: jump to the next session spot
 };
 
 struct Particle {
@@ -94,6 +95,7 @@ struct Game {
     bool hasMarker = false;
     Vec3 markerPos;
     float markerYaw = 0;
+    int spotIdx = -1;       // last session spot visited (N key), -1 = none
     // camera fx
     float shake = 0, flash = 0;
     float fovBoost = 0;
@@ -116,6 +118,7 @@ struct Game {
     void score(int pts, const char* name);
     void setMarkerHere();
     void teleportMarker();
+    void gotoSpot(int i);
 
     void drawSkater(std::vector<DrawItem>& out) const;
     void drawBoard(std::vector<DrawItem>& out, const Mat4& bm, bool loose) const;

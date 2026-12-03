@@ -6,17 +6,18 @@
 #include <algorithm>
 
 
+// Depth profile of a round bowl: flat bottom inside 0.45R, smoothstep wall to the rim.
+static float bowlDepth(float d, float R, float D) {
+    if (d >= R) return 0.f;
+    if (d < R * 0.45f) return -D;
+    float t = (R - d) / (R * 0.55f);
+    return -D * (t * t * (3 - 2 * t));
+}
+
 float World::terrainHeight(float x, float z) const {
-    float h = 0.f;
-    float d = std::hypot(x - BOWL_X, z - BOWL_Z);
-    if (d < BOWL_R) {
-        if (d < BOWL_R * 0.45f) h = -BOWL_D;
-        else {
-            float t = (BOWL_R - d) / (BOWL_R * 0.55f);
-            h = -BOWL_D * (t * t * (3 - 2 * t));
-        }
-    }
-    return h;
+    float h1 = bowlDepth(std::hypot(x - BOWL_X, z - BOWL_Z), BOWL_R, BOWL_D);
+    float h2 = bowlDepth(std::hypot(x - POOL_X, z - POOL_Z), POOL_R, POOL_D);
+    return std::min(h1, h2);
 }
 
 float World::supportHeight(float x, float z, float refY) const {
@@ -77,10 +78,10 @@ bool World::collideWalls(Vec3& pos, Vec3& vel) const {
             hit = true;
         }
     }
-    if (pos.x < -72) { pos.x = -72; if (vel.x < 0) vel.x = 0; hit = true; }
-    if (pos.x > 104) { pos.x = 104; if (vel.x > 0) vel.x = 0; hit = true; }
-    if (pos.z < -47) { pos.z = -47; if (vel.z < 0) vel.z = 0; hit = true; }
-    if (pos.z > 62) { pos.z = 62; if (vel.z > 0) vel.z = 0; hit = true; }
+    if (pos.x < WX0) { pos.x = WX0; if (vel.x < 0) vel.x = 0; hit = true; }
+    if (pos.x > WX1) { pos.x = WX1; if (vel.x > 0) vel.x = 0; hit = true; }
+    if (pos.z < WZ0) { pos.z = WZ0; if (vel.z < 0) vel.z = 0; hit = true; }
+    if (pos.z > WZ1) { pos.z = WZ1; if (vel.z > 0) vel.z = 0; hit = true; }
     return hit;
 }
 

@@ -7,5 +7,5 @@ trap 'rm -rf "$TMP"' EXIT
 "$ROOT/scripts/gen_stubs.sh" "$TMP/stubs"
 CXX="${CXX:-g++}"
 "$CXX" -std=c++17 -Wall -Wextra -O0 -I"$ROOT/src" -I"$TMP/stubs" \
-  "$ROOT/tests/test_world.cpp" "$ROOT/src/world_query.cpp" -o "$TMP/test_world"
+  "$ROOT/tests/test_world.cpp" "$ROOT/src/world_query.cpp" "$ROOT/src/world_layout.cpp" -o "$TMP/test_world"
 "$TMP/test_world"

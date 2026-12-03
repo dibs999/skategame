@@ -9,6 +9,63 @@
 struct HUD {
     VFont font;
 
+    // Top-right minimap (north = -z at the top): streets, session spots, skater arrow,
+    // plus the nearest spot name with its distance.
+    void drawMinimap(LineBatch& lb, const Game& g, int W, float u,
+                     const Vec3& white, const Vec3& dim, const Vec3& accent) {
+        using Wd = World;
+        const float mw = 190 * u, mh = mw * (Wd::WZ1 - Wd::WZ0) / (Wd::WX1 - Wd::WX0);
+        const float x0 = W - 20 * u - mw, y0 = 18 * u, z = 0;
+        auto mx = [&](float x) { return x0 + (x - Wd::WX0) / (Wd::WX1 - Wd::WX0) * mw; };
+        auto my = [&](float zz) { return y0 + (zz - Wd::WZ0) / (Wd::WZ1 - Wd::WZ0) * mh; };
+        auto seg = [&](float ax, float az, float bx, float bz, const Vec3& c, float a) {
+            lb.line({mx(ax), my(az), z}, {mx(bx), my(bz), z}, c, a);
+        };
+        // frame
+        lb.line({x0, y0, z}, {x0 + mw, y0, z}, dim, 0.8f);
+        lb.line({x0, y0 + mh, z}, {x0 + mw, y0 + mh, z}, dim, 0.8f);
+        lb.line({x0, y0, z}, {x0, y0 + mh, z}, dim, 0.8f);
+        lb.line({x0 + mw, y0, z}, {x0 + mw, y0 + mh, z}, dim, 0.8f);
+        // streets, boardwalk edge, park outlines
+        seg(Wd::WX0, 53, Wd::WX1, 53, dim, 0.45f);
+        seg(Wd::WX0, 61, Wd::WX1, 61, dim, 0.45f);
+        seg(30, 20, 30, 53, dim, 0.45f);
+        seg(38, 20, 38, 53, dim, 0.45f);
+        seg(Wd::WX0, 75, Wd::WX1, 75, dim, 0.3f);
+        seg(Wd::WX0, -58, Wd::WX1, -58, dim, 0.3f);
+        // spots
+        int nearest = -1;
+        float nd = 1e9f;
+        for (size_t i = 0; i < g.world.spots.size(); i++) {
+            const Spot& sp = g.world.spots[i];
+            float cx = mx(sp.pos.x), cy = my(sp.pos.z), r = 3.2f * u;
+            bool cur = (int)i == g.spotIdx;
+            Vec3 c = cur ? white : accent;
+            lb.line({cx - r, cy, z}, {cx, cy - r, z}, c, 0.95f);
+            lb.line({cx, cy - r, z}, {cx + r, cy, z}, c, 0.95f);
+            lb.line({cx + r, cy, z}, {cx, cy + r, z}, c, 0.95f);
+            lb.line({cx, cy + r, z}, {cx - r, cy, z}, c, 0.95f);
+            float d = std::hypot(sp.pos.x - g.s.pos.x, sp.pos.z - g.s.pos.z);
+            if (d < nd) { nd = d; nearest = (int)i; }
+        }
+        // skater arrow
+        float px = mx(g.s.pos.x), py = my(g.s.pos.z);
+        float fx = std::cos(g.s.yaw), fz = std::sin(g.s.yaw);
+        float rx = -fz, rz = fx, L = 6.5f * u, Wd2 = 3.2f * u;
+        Vec3 tip{px + fx * L, py + fz * L, z};
+        Vec3 bl{px - fx * L * 0.6f + rx * Wd2, py - fz * L * 0.6f + rz * Wd2, z};
+        Vec3 br{px - fx * L * 0.6f - rx * Wd2, py - fz * L * 0.6f - rz * Wd2, z};
+        lb.line(tip, bl, white, 1.f); lb.line(bl, br, white, 1.f); lb.line(br, tip, white, 1.f);
+        // compass + nearest spot
+        font.draw(lb, "N", x0 + mw / 2 - 3 * u, y0 - 14 * u, 1.8f * u, dim);
+        if (nearest >= 0) {
+            char b[64];
+            snprintf(b, sizeof b, "%s  %dM", g.world.spots[nearest].name, (int)(nd + 0.5f));
+            float tw = font.textWidth(b, 1.8f * u);
+            font.draw(lb, b, x0 + mw - tw, y0 + mh + 8 * u, 1.8f * u, white);
+        }
+    }
+
     void draw(LineBatch& lb, const Game& g, int W, int H, const GfxSettings& gfx) {
         const Skater& s = g.s;
         float u = H / 540.f; // ui scale unit
@@ -93,8 +150,10 @@ struct HUD {
             float bw2 = font.textWidth(s.bailText, 3.2f * u);
             font.draw(lb, s.bailText, W / 2 - bw2 / 2, H * 0.30f + 52 * u, 3.2f * u, white);
         }
+        drawMinimap(lb, g, W, u, white, dim, accent);
+
         // controls hint (always small, bottom-center)
-        const char* hint = "W PUSH  A/D CARVE  CTRL OLLIE  ARROWS TRICKS  Q/E/F/G GRAB  SPACE POP  M MARKER  T TELEPORT  H HELP";
+        const char* hint = "W PUSH  A/D CARVE  CTRL OLLIE  ARROWS TRICKS  Q/E/F/G GRAB  SPACE POP  M MARKER  T TELEPORT  N NEXT SPOT  H HELP";
         font.draw(lb, hint, W / 2 - font.textWidth(hint, 1.6f * u) / 2, H - 22 * u, 1.6f * u, dim, 0.75f);
 
         // graphics settings overlay

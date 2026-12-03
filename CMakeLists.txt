@@ -18,7 +18,7 @@ else()
 endif()
 
 # World collision logic has no GL calls; shared by game and tests.
-add_library(skate_world STATIC src/world_query.cpp)
+add_library(skate_world STATIC src/world_query.cpp src/world_layout.cpp)
 target_include_directories(skate_world PUBLIC src)
 
 if(SKATE_BUILD_GAME)

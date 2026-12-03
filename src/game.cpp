@@ -325,10 +325,25 @@ void Game::teleportMarker() {
     flash = 0.25f;
 }
 
+void Game::gotoSpot(int i) {
+    if (world.spots.empty()) return;
+    spotIdx = ((i % (int)world.spots.size()) + (int)world.spots.size()) % (int)world.spots.size();
+    const Spot& sp = world.spots[spotIdx];
+    s.pos = sp.pos;
+    s.pos.y = std::max(sp.pos.y, world.supportHeight(sp.pos.x, sp.pos.z, sp.pos.y + 1.f)) + 0.02f;
+    s.yaw = sp.yaw;
+    s.vel = {0, 0, 0};
+    s.state = S_GROUND;
+    s.lineScore = 0; s.mult = 1;
+    flash = 0.25f;
+    s.trickName = sp.name; s.trickT = 1.6f;
+}
+
 void Game::update(const Input& in, float dt) {
     Skater& s = this->s;
     if (in.setMarker) setMarkerHere();
     if (in.goMarker) teleportMarker();
+    if (in.nextSpot) gotoSpot(spotIdx + 1);
 
     s.speed = std::hypot(s.vel.x, s.vel.z);
     s.wheelSpin += s.speed * dt / 0.027f;

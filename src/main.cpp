@@ -16,6 +16,28 @@
 #include "hud.h"
 #include "gfx_settings.h"
 
+// View frustum from a view-projection matrix (Gribb/Hartmann), used to skip static chunks.
+struct Frustum {
+    float pl[6][4];
+    void set(const Mat4& m) {
+        auto row = [&](int r, float* o) { for (int c = 0; c < 4; c++) o[c] = m.m[c * 4 + r]; };
+        float r0[4], r1[4], r2[4], r3[4];
+        row(0, r0); row(1, r1); row(2, r2); row(3, r3);
+        for (int i = 0; i < 6; i++) {
+            const float* r = (i < 2) ? r0 : (i < 4 ? r1 : r2);
+            float sg = (i % 2 == 0) ? 1.f : -1.f;
+            for (int c = 0; c < 4; c++) pl[i][c] = r3[c] + sg * r[c];
+            float l = std::sqrt(pl[i][0] * pl[i][0] + pl[i][1] * pl[i][1] + pl[i][2] * pl[i][2]);
+            if (l > 1e-6f) for (int c = 0; c < 4; c++) pl[i][c] /= l;
+        }
+    }
+    bool visible(const Vec3& c, float r) const {
+        for (int i = 0; i < 6; i++)
+            if (pl[i][0] * c.x + pl[i][1] * c.y + pl[i][2] * c.z + pl[i][3] < -r) return false;
+        return true;
+    }
+};
+
 int main(int argc, char** argv) {
     bool fullscreen = false;
     for (int i = 1; i < argc; i++)
@@ -104,7 +126,7 @@ int main(int argc, char** argv) {
     const Vec3 sunColor(2.05f, 1.55f, 1.02f);
     const Vec3 fogColor(0.78f, 0.70f, 0.62f);
     const Vec3 fogSun(1.00f, 0.74f, 0.48f);
-    const float shadowExtent = 28.f;                       // half size of the shadow box (m)
+    const float shadowExtent = 40.f;                       // half size of the shadow box (m)
     Vec3 camPos = game.s.pos + Vec3(-3, 1, 0);
     Vec3 camTarget = game.s.pos;
     float camRoll = 0;
@@ -114,7 +136,7 @@ int main(int argc, char** argv) {
     bool prevF[4] = {false, false, false, false}, prevH = false;
 
     Input in;
-    bool prevJump = false, prevSet = false, prevGo = false;
+    bool prevJump = false, prevSet = false, prevGo = false, prevNext = false;
     bool running = true;
     Uint64 last = SDL_GetPerformanceCounter();
     double perfFreq = (double)SDL_GetPerformanceFrequency();
@@ -153,6 +175,8 @@ int main(int argc, char** argv) {
         in.grab[3] = k[SDL_SCANCODE_G];
         in.setMarker = k[SDL_SCANCODE_M] && !prevSet;
         in.goMarker = k[SDL_SCANCODE_T] && !prevGo;
+        in.nextSpot = k[SDL_SCANCODE_N] && !prevNext;
+        prevNext = k[SDL_SCANCODE_N];
         bool jumpNow = in.jump;
         in.jump = in.jump && !prevJump;
         prevJump = jumpNow; prevSet = k[SDL_SCANCODE_M]; prevGo = k[SDL_SCANCODE_T];
@@ -247,6 +271,7 @@ int main(int argc, char** argv) {
         // shadow camera: ortho box following the player, snapped to shadow texels so
         // shadow edges do not shimmer while moving
         Mat4 shadowVP;
+        Vec3 shLr, shLu, shCs;                 // light-space axes and centre for caster culling
         float texelWorld = 2.f * shadowExtent / (float)shadowSize;
         {
             Vec3 c = game.s.pos;
@@ -256,11 +281,15 @@ int main(int argc, char** argv) {
             float cr = std::floor(c.dot(lr) / texelWorld) * texelWorld;
             float cu = std::floor(c.dot(lu) / texelWorld) * texelWorld;
             Vec3 cs = lr * cr + lu * cu + lz * c.dot(lz);
-            Vec3 eye = cs + sunDir * 45.f;
+            shLr = lr; shLu = lu; shCs = cs;
+            Vec3 eye = cs + sunDir * 70.f;
             Mat4 lv = Mat4::lookAt(eye, cs, {0, 1, 0});
-            Mat4 lp = Mat4::ortho(-shadowExtent, shadowExtent, -shadowExtent, shadowExtent, 5, 90);
+            Mat4 lp = Mat4::ortho(-shadowExtent, shadowExtent, -shadowExtent, shadowExtent, 5, 150);
             shadowVP = Mat4::mul(lp, lv);
         }
+
+        Frustum frustum;
+        frustum.set(vp);
 
         // collect draws
         std::vector<DrawItem> draws;
@@ -278,6 +307,11 @@ int main(int argc, char** argv) {
         for (auto& d : draws) {
             if (gfx.shadows == 0) break;
             if (!d.castShadow) continue;
+            if (d.radius > 0.f) {   // only casters that overlap the shadow box (light space xy)
+                Vec3 rel = d.center - shCs;
+                if (std::abs(rel.dot(shLr)) > shadowExtent + d.radius ||
+                    std::abs(rel.dot(shLu)) > shadowExtent + d.radius) continue;
+            }
             Mat4 mvp = Mat4::mul(shadowVP, d.model);
             depth.setMat4("uMVP", mvp);
             d.mesh->draw();
@@ -310,7 +344,7 @@ int main(int argc, char** argv) {
         lit.setVec3("uAmbientBottom", {0.26f, 0.20f, 0.15f});   // warm ground bounce
         lit.setVec3("uFogColor", fogColor);
         lit.setVec3("uFogSun", fogSun);
-        lit.setF("uFogDensity", 0.0045f);
+        lit.setF("uFogDensity", 0.0035f);   // larger map: see further
         lit.setF("uHeightFog", 0.35f);
         lit.setF("uRim", 0.35f);
         lit.setF("uShadowQuality", (float)gfx.shadows);
@@ -321,6 +355,7 @@ int main(int argc, char** argv) {
         lit.setI("uShadowMap", 1);
         glActiveTexture(GL_TEXTURE0);
         for (auto& d : draws) {
+            if (d.radius > 0.f && !frustum.visible(d.center, d.radius)) continue;
             Mat4 mvp = Mat4::mul(vp, d.model);
             lit.setMat4("uMVP", mvp);
             lit.setMat4("uModel", d.model);

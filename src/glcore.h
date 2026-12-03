@@ -116,6 +116,8 @@ struct DrawItem {
     Mat4 model;
     Material mat;
     bool castShadow = true;
+    Vec3 center = {0, 0, 0};  // world-space bounding sphere for culling
+    float radius = 0.f;   // 0 = unknown, always drawn
 };
 
 #ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
