@@ -174,6 +174,13 @@ int main(int argc, char** argv) {
     // gamepad buttons for the menus (edge triggered)
     bool prevPadA = false, prevPadB = false, prevPadBack = false, prevPadStart = false;
     bool prevPadUp = false, prevPadDown = false;
+    // Spot Builder keys and pad buttons (edge triggered): B toggle, R rotate, X / Delete
+    // clear, Backspace undo, Left / Right object; pad DPAD LEFT toggle, LB / RB object,
+    // Y rotate, X undo (A place, B leave and BACK clear use the menu edges)
+    const SDL_Scancode buildKey[7] = {SDL_SCANCODE_B, SDL_SCANCODE_R, SDL_SCANCODE_X, SDL_SCANCODE_DELETE,
+                                      SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT};
+    bool prevBuildKey[7] = {false, false, false, false, false, false, false};
+    bool prevPadDLeft = false, prevPadLB = false, prevPadRB = false, prevPadX = false, prevPadY = false;
     // gamepad: first connected controller, reopened on hot-plug
     SDL_GameController* pad = nullptr;
     auto openPad = [&] {
@@ -283,6 +290,7 @@ int main(int argc, char** argv) {
         bool padPush = false, padBrake = false, padGrabL = false, padGrabR = false;
         bool padSet = false, padGo = false, padNext = false;
         bool padA = false, padB = false, padBack = false, padStart = false, padUp = false, padDown = false;
+        bool padDLeft = false, padLB = false, padRB = false, padX = false, padY = false;
         if (pad) {
             auto axis = [&](SDL_GameControllerAxis a) { return SDL_GameControllerGetAxis(pad, a) / 32767.f; };
             auto btn = [&](SDL_GameControllerButton b) { return SDL_GameControllerGetButton(pad, b) != 0; };
@@ -303,6 +311,11 @@ int main(int argc, char** argv) {
             padStart = btn(SDL_CONTROLLER_BUTTON_START);
             padUp = btn(SDL_CONTROLLER_BUTTON_DPAD_UP);
             padDown = padSet;
+            padDLeft = btn(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+            padLB = btn(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+            padRB = btn(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+            padX = btn(SDL_CONTROLLER_BUTTON_X);
+            padY = padGo;
         }
         in.lsX = clampf(lsX, -1.f, 1.f); in.lsY = clampf(lsY, -1.f, 1.f);
         in.rsX = clampf(rsX, -1.f, 1.f); in.rsY = clampf(rsY, -1.f, 1.f);
@@ -355,11 +368,37 @@ int main(int argc, char** argv) {
             prevPadUp = padUp; prevPadDown = padDown;
             bool up = kUp || eUp, down = kDown || eDown, ok = kEnter || eA, back = kEsc || eB;
             bool session = kTab || eBack, pauseKey = kPause || eStart;
+            bool eKey[7];
+            for (int i = 0; i < 7; i++) {
+                bool now = k[buildKey[i]] != 0;
+                eKey[i] = now && !prevBuildKey[i];
+                prevBuildKey[i] = now;
+            }
+            bool eDLeft = padDLeft && !prevPadDLeft, eLB = padLB && !prevPadLB, eRB = padRB && !prevPadRB;
+            bool eX = padX && !prevPadX, eY = padY && !prevPadY;
+            prevPadDLeft = padDLeft; prevPadLB = padLB; prevPadRB = padRB; prevPadX = padX; prevPadY = padY;
+            bool buildToggle = eKey[0] || eDLeft;
             if (kMute) { ui.muted = !ui.muted; blipPitch = 1.f; }
             switch (ui.mode) {
             case UI_PLAY:
                 if (kEsc || pauseKey) { ui.mode = UI_PAUSE; ui.sel = 0; blipPitch = 1.f; }
                 else if (session) { ui.openSession(game); blipPitch = 1.f; }
+                else if (buildToggle) {
+                    if (game.enterBuilder()) { ui.mode = UI_BUILD; blipPitch = 1.f; }
+                    else blipPitch = 0.75f;
+                }
+                break;
+            case UI_BUILD:
+                if (buildToggle || back) { game.exitBuilder(); ui.mode = UI_PLAY; blipPitch = 0.75f; }
+                else if (pauseKey) { game.exitBuilder(); ui.mode = UI_PAUSE; ui.sel = 0; blipPitch = 1.f; }
+                else {
+                    if (eKey[5] || eLB) { game.cycleDropType(-1); blipPitch = 1.f; }
+                    if (eKey[6] || eRB) { game.cycleDropType(1); blipPitch = 1.f; }
+                    if (eKey[1] || eY) { game.rotateDrop(); blipPitch = 1.f; }
+                    if (ok) blipPitch = game.placeDrop() ? 1.5f : 0.6f;
+                    if (eKey[4] || eX) blipPitch = game.undoDrop() ? 0.9f : 0.6f;
+                    if (eKey[2] || eKey[3] || eBack) { game.clearDrops(); blipPitch = 0.75f; }
+                }
                 break;
             case UI_SESSION: {
                 int n = (int)ui.order.size();
@@ -409,6 +448,7 @@ int main(int argc, char** argv) {
         // physics substeps; slow motion scales the simulated time (camera stays on real time).
         // Menus and the pause screen stop the simulation.
         float rem = ui.mode == UI_PLAY ? frameDt * game.timeScale : 0.f;
+        if (ui.mode == UI_BUILD) game.aimBuilder(in.lsX, in.lsY, frameDt);   // turn in place, move the preview
         while (rem > 0) {
             float dt = std::min(rem, 1.f / 120.f);
             game.update(in, dt);
@@ -607,6 +647,21 @@ int main(int argc, char** argv) {
                 lit.setF("uUseTex", 0.f);
             }
             d.mesh->draw();
+        }
+        // Spot Builder preview: outline of the candidate, green when it can be placed
+        if (ui.mode == UI_BUILD) {
+            std::vector<Vec3> segs;
+            DropObject cand = game.buildCandidate();
+            dropOutline(cand, segs);
+            Vec3 c = game.buildProblem() ? Vec3(1.0f, 0.25f, 0.2f) : Vec3(0.3f, 1.0f, 0.45f);
+            for (size_t i = 0; i + 1 < segs.size(); i += 2) lb.line(segs[i], segs[i + 1], c, 0.95f);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            line.use();
+            line.setMat4("uMVP", vp);
+            glLineWidth(2.5f);
+            lb.flush();
+            glDisable(GL_BLEND);
         }
         // speed lines: streaks around the camera that fade in above ~11 m/s
         {

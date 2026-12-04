@@ -21,6 +21,7 @@ Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, ode
 | Steuerkreuz unten | Marker setzen |
 | Steuerkreuz rechts | Zum naechsten Session-Spot springen |
 | Back | Session-Menue mit den Spot Challenges |
+| Steuerkreuz links | Spot Builder oeffnen / schliessen (siehe unten) |
 | Start | Pause |
 | In Menues | Steuerkreuz hoch / runter waehlen, A bestaetigen, B zurueck (im Session-Menue: laufende Challenge abbrechen) |
 
@@ -49,6 +50,7 @@ Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, ode
 | M | Marker setzen |
 | T | Zum Marker teleportieren |
 | Tab | Session-Menue mit den Spot Challenges oeffnen / schliessen |
+| B | Spot Builder oeffnen / schliessen (siehe unten) |
 | Esc / P | Pause (Weiter, Challenge abbrechen, Hilfe, Beenden). Esc beendet das Spiel nicht mehr direkt, Beenden geht ueber "QUIT" im Pausemenue |
 | Pfeil hoch / runter, Enter | In Menues waehlen und bestaetigen |
 | K | Sound an/aus |
@@ -113,11 +115,36 @@ Jeder der 17 Spots hat zwei bis drei **Spot Challenges** mit eigenen Namen (Tabe
 
 Das Panel oben links zeigt Name, Ziel, Fortschritt, Balken und Restzeit (unter 10 s rot). Die Minimap zaehlt die geschafften Challenges, Spots mit allen geschafften Challenges sind gruen, teilweise geschaffte gelb.
 
+## Spot Builder
+
+Mit dem **Spot Builder** (Taste `B`, Gamepad Steuerkreuz links) stellt man eigene Obstacles auf ebenen Boden auf Strassenniveau, ueberall auf der Karte. Der Skater bleibt stehen, solange der Builder offen ist (die Simulation ruht wie im Menue), und der Builder laesst sich nur am Boden und ohne laufende Challenge oeffnen. Vor dem Skater (2,5 bis 8 m, auf 0,5 m eingerastet) zeigt ein Umriss das naechste Objekt: gruen, wenn es dort hinpasst, rot mit Grund im Panel, wenn nicht. Das Objekt zeigt in Blickrichtung des Skaters (auf 90 Grad gerundet), so faehrt man nach dem Schliessen direkt darauf zu.
+
+| Tastatur | Gamepad | Aktion |
+|---|---|---|
+| Pfeil links / rechts | LB / RB | Objekt wechseln |
+| R | Y | Um 90 Grad drehen |
+| A / D, W / S | Linker Stick | Skater auf der Stelle drehen, Abstand der Vorschau aendern |
+| Enter | A | Platzieren |
+| Rueckschritt | X | Letztes Objekt entfernen |
+| Entf / X | Back | Alle Objekte entfernen |
+| B / Esc | B / Steuerkreuz links | Builder schliessen |
+
+| Objekt | Masse | Fahrverhalten |
+|---|---|---|
+| `KICKER` | 2 x 2 m, 0,7 m hoch, Stahlkante | Schiesst den Skater ohne Ollie in die Luft |
+| `QUARTER PIPE` | 3 m breit, Radius 1,8 m, Deck und Metall-Coping | Transition mit Vert-Air, Coping grindbar |
+| `FLAT RAIL` | 5 m, 0,5 m hoch | Grinds und Slides |
+| `LOW LEDGE` | 4 x 0,8 m, 0,4 m hoch, Winkeleisen | Ledge-Grinds an allen vier Kanten |
+| `BOX RAIL` | 4 m Holzbox mit Flatbar in 0,5 m | Rail-Grinds ueber der Box |
+| `BANK` | 2,5 m Schraege auf 0,9 m, 1 m Deck | Hochfahren, vom Deck droppen, Deck-Kanten grindbar |
+
+Platzierte Objekte sind echte Kollision (Hoehenfelder, Boxen und Grind-Kanten in `World::applyDrops`, `src/builder.cpp`) und funktionieren in allen vier Ausrichtungen. Abgelehnt wird ein Platz ausserhalb der Karte (`OUT OF BOUNDS`), auf Gebaeuden, Bordsteinen, Moebeln und Kanten (`BLOCKED`), auf Schraegen, Rampen, im Bowl oder im Kanal (`NOT FLAT`), zu nah an einem anderen Objekt (`OVERLAPS OBJECT`), direkt am Skater (`TOO CLOSE`) und ab 12 Objekten (`LIMIT REACHED`). Entfernen und Leeren stellen die Kollision der festen Karte exakt wieder her.
+
 ## Menue und Pause
 
 - **Session-Menue** (Tab / Back): alle Challenges, nach Entfernung zum Spot sortiert (naechster zuerst), mit Spot, Entfernung und Status (`OPEN`, `RUNNING`, `BEATEN`). Pfeil hoch / runter oder Steuerkreuz waehlt (die Liste scrollt), Enter / A startet. Esc / B bricht eine laufende Challenge ab, ohne laufende Challenge schliesst es das Menue. Tab / Back schliesst immer.
 - **Pause** (Esc, P oder Start): `RESUME`, `ABORT CHALLENGE` (nur waehrend einer Challenge), `HELP` (Steuerung fuer Tastatur, Maus und Gamepad) und `QUIT`. Esc, P, Start oder B setzt das Spiel fort.
-- Waehrend Menue, Pause und Hilfe steht die Simulation still.
+- Waehrend Menue, Pause, Hilfe und Spot Builder steht die Simulation still.
 
 ## Sound
 
@@ -180,7 +207,7 @@ CMake-Optionen: `SKATE_BUILD_GAME` (Spiel, Standard ON), `SKATE_BUILD_TESTS` (Te
 
 ## Tests und Pruefung
 
-Die Kollisionslogik der Welt (`src/world_query.cpp`) und die Kameraplatzierung (`src/camera.cpp`) werden von `tests/test_world.cpp` getestet, die Skater-Simulation (`src/game_sim.cpp`) und die Stick-Flick-Erkennung (`src/flick.cpp`) von `tests/test_game.cpp`, die Spot Challenges (`src/challenge.cpp`), die Event-Liste und der Synthesizer (`src/audio.cpp`) von `tests/test_systems.cpp`. Nichts davon braucht OpenGL oder ein Audiogeraet:
+Die Kollisionslogik der Welt (`src/world_query.cpp`) und die Kameraplatzierung (`src/camera.cpp`) werden von `tests/test_world.cpp` getestet, die Skater-Simulation (`src/game_sim.cpp`), die Stick-Flick-Erkennung (`src/flick.cpp`) und der Spot Builder (`src/builder.cpp`) von `tests/test_game.cpp`, die Spot Challenges (`src/challenge.cpp`), die Event-Liste und der Synthesizer (`src/audio.cpp`) von `tests/test_systems.cpp`. Nichts davon braucht OpenGL oder ein Audiogeraet:
 
     ctest --test-dir build
 
@@ -208,6 +235,7 @@ Das ersetzt keinen echten Build und keinen Lauf mit Grafik.
 | `src/game.cpp` | Meshes und Zeichnen von Skater und Board |
 | `src/flick.h`, `src/flick.cpp` | Stick-Flick-Gestenerkennung fuer den rechten Stick (ohne GL, getestet) |
 | `src/challenge.h`, `src/challenge.cpp` | Spot Challenges: Tabelle pro Spot, Uhr, Hooks fuer Tricks, Lines, Grinds, Manuals und Slams (ohne GL, getestet) |
+| `src/builder.h`, `src/builder.cpp` | Spot Builder: Objekttabelle, Platzierungspruefung, Vorschau-Umriss und `World::applyDrops` (ohne GL, getestet) |
 | `src/audio.h`, `src/audio.cpp` | Prozeduraler Synthesizer fuer Rollen, Pop, Landung, Grind, Slide, Bail und UI-Klaenge, Untergrund-Zuordnung (ohne SDL und GL, getestet) |
 | `src/hud.h`, `src/vfont.h` | HUD, Session-Menue, Pause- und Hilfe-Overlay, Vektorschrift |
 | `src/gfx_settings.h` | Laufzeit-Grafikeinstellungen (F1 bis F4) |

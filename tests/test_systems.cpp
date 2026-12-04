@@ -492,10 +492,11 @@ static void testFontCoverage() {
     // new glyphs of round 3
     assert(f.g.count(',') && f.g.count('\'') && f.g.count('?'));
     // string literals of the HUD, the sim (trick, grind, bail and slam texts), the
-    // challenge table and the map (spot names)
+    // challenge table, the map (spot names) and the Spot Builder (object names, checks)
     std::string root(__FILE__);
     root = root.substr(0, root.rfind('/') + 1) + "../src/";
-    const char* files[] = {"hud.h", "game_sim.cpp", "challenge.cpp", "world_layout.cpp", "gfx_settings.h"};
+    const char* files[] = {"hud.h", "game_sim.cpp", "challenge.cpp", "world_layout.cpp", "gfx_settings.h",
+                           "builder.cpp"};
     for (const char* fn : files) {
         std::vector<std::string> lits = sourceStrings(root + fn);
         assert(!lits.empty());
@@ -504,6 +505,7 @@ static void testFontCoverage() {
     // built names at runtime
     for (int i = 0; i < F_COUNT; i++) checkGlyphs(f, flipDef((Flip)i).name, "flipDef");
     for (int i = 0; i < GT_COUNT; i++) checkGlyphs(f, grindDef((GrindType)i).name, "grindDef");
+    for (int i = 0; i < D_COUNT; i++) checkGlyphs(f, dropDef(i).name, "dropDef");
     Game g;
     g.resetSim(true);
     for (const Spot& sp : g.world.spots) checkGlyphs(f, sp.name, "spot");

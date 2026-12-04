@@ -34,6 +34,101 @@ static Mat4 capsuleXform(const Vec3& a, const Vec3& b, float r) {
     return Mat4::mul(basis, Mat4::scale({r * 2.f, len * 0.55f, r * 2.f}));
 }
 
+// Spot Builder object meshes in the local frame of builder.h (x = facing u, z = across
+// v, origin at the ground centre), matching the collision of World::applyDrops.
+// main gets wood or concrete, metal the rails, copings and lips.
+static void buildDropMesh(int type, MeshBuilder& main, MeshBuilder& metal) {
+    const DropDef& d = dropDef(type);
+    const float hu = d.hu, hv = d.hv, h = d.h;
+    main.setColor({1, 1, 1});
+    metal.setColor({1, 1, 1});
+    auto posts = [&](float u0, float u1, float y, float r) {   // bar along x with three posts
+        metal.cylinder({u0, y, 0}, {u1, y, 0}, r, 12);
+        for (float u : {u0, (u0 + u1) * 0.5f, u1})
+            metal.cylinder({u, 0, 0}, {u, y - r, 0}, 0.025f, 8);
+    };
+    switch (type) {
+    case D_KICKER:
+        main.bank({-hu, 0, 0}, {1, 0, 0}, 2 * hv, 2 * hu, h);
+        metal.cylinder({hu, h, -hv}, {hu, h, hv}, 0.03f, 6);                     // steel lip
+        break;
+    case D_QUARTER: {
+        const float R = QUARTER_R, lip = -hu + R;
+        const int segs = 12;
+        Vec3 prev[2];
+        std::vector<Vec3> arc;
+        for (int i = 0; i <= segs; i++) {
+            float a = i / (float)segs * 1.5707963f;
+            Vec3 p(-hu + R * std::sin(a), R - R * std::cos(a), 0);
+            arc.push_back(p);
+            Vec3 n(-std::sin(a), std::cos(a), 0);
+            Vec3 cur[2] = {p + Vec3(0, 0, -hv), p + Vec3(0, 0, hv)};
+            if (i > 0) {
+                unsigned i0 = main.vert(prev[0], n, 0, (i - 1) / (float)segs * 3);
+                unsigned i1 = main.vert(prev[1], n, 2 * hv, (i - 1) / (float)segs * 3);
+                unsigned i2 = main.vert(cur[1], n, 2 * hv, i / (float)segs * 3);
+                unsigned i3 = main.vert(cur[0], n, 0, i / (float)segs * 3);
+                main.tri(i0, i2, i1); main.tri(i0, i3, i2);
+                if (i <= 3) for (unsigned k : {i0, i1}) main.darken(k, 0.75f);   // foot AO
+            }
+            prev[0] = cur[0]; prev[1] = cur[1];
+        }
+        for (float sd : {-1.f, 1.f}) {                                           // side walls
+            Vec3 n(0, 0, sd);
+            Vec3 corner(lip, 0, sd * hv);
+            for (int i = 0; i < segs; i++) {
+                Vec3 a = arc[i] + Vec3(0, 0, sd * hv), b = arc[i + 1] + Vec3(0, 0, sd * hv);
+                unsigned c0 = main.vert(corner, n, corner.x, corner.y);
+                unsigned c1 = main.vert(a, n, a.x, a.y), c2 = main.vert(b, n, b.x, b.y);
+                if (sd > 0) main.tri(c0, c1, c2); else main.tri(c0, c2, c1);
+            }
+        }
+        main.box({(lip + hu) * 0.5f, R * 0.5f, 0}, {(hu - lip) * 0.5f, R * 0.5f, hv});   // deck
+        metal.cylinder({lip, R, -hv}, {lip, R, hv}, 0.05f, 8);                  // coping
+        break;
+    }
+    case D_RAIL:
+        posts(-hu, hu, h, 0.04f);
+        break;
+    case D_LEDGE:
+        main.box({0, h * 0.5f, 0}, {hu, h * 0.5f, hv});
+        for (float sd : {-1.f, 1.f})                                             // angle iron
+            metal.cylinder({-hu, h - 0.01f, sd * (hv - 0.01f)}, {hu, h - 0.01f, sd * (hv - 0.01f)}, 0.018f, 6);
+        break;
+    case D_BOXRAIL:
+        main.box({0, 0.2f, 0}, {hu, 0.2f, hv});
+        metal.cylinder({-hu + 0.1f, h, 0}, {hu - 0.1f, h, 0}, 0.03f, 12);
+        for (float u : {-hu + 0.15f, 0.f, hu - 0.15f})
+            metal.box({u, 0.43f, 0}, {0.03f, 0.04f, 0.03f});
+        break;
+    case D_BANK:
+        main.bank({-hu, 0, 0}, {1, 0, 0}, 2 * hv, 2 * hu - BANK_DECK, h);
+        main.box({hu - BANK_DECK * 0.5f, h * 0.5f, 0}, {BANK_DECK * 0.5f, h * 0.5f, hv});
+        metal.cylinder({hu, h - 0.01f, -hv}, {hu, h - 0.01f, hv}, 0.02f, 6);       // deck edge
+        break;
+    }
+    main.bakeContactAO(0.f, 0.5f, 0.35f);
+}
+
+void Game::drawDrops(std::vector<DrawItem>& out) const {
+    const Material wood{tex.wood, 0.5f, {1, 1, 1}, 0.25f, 32.f, 1.f, 0.f, 0.f, 0.f};
+    const Material concrete{tex.concrete, 0.5f, {1, 1, 1}, 0.2f, 30.f, 1.f, 0.f, 0.f, 0.f};
+    const Material metal{tex.metal, 1.f, {0.92f, 0.93f, 0.96f}, 1.0f, 128.f, 1.f, 0.9f, 0.f, 0.f};
+    for (const DropObject& o : drops) {
+        const DropDef& d = dropDef(o.type);
+        Mat4 m = Mat4::fromBasis(dropFacing(o.rot), {0, 1, 0}, dropAcross(o.rot), o.pos);
+        bool stone = o.type == D_LEDGE || o.type == D_BANK;
+        DrawItem a{&mDropMain[o.type], m, stone ? concrete : wood, true};
+        a.center = o.pos + Vec3(0, d.h * 0.5f, 0);
+        a.radius = std::sqrt(d.hu * d.hu + d.hv * d.hv + d.h * d.h) + 0.5f;
+        if (mDropMain[o.type].count > 0) out.push_back(a);
+        DrawItem b = a;
+        b.mesh = &mDropMetal[o.type];
+        b.mat = metal;
+        if (mDropMetal[o.type].count > 0) out.push_back(b);
+    }
+}
+
 void Game::init(const TexSet& t) {
     tex = t;
     world.build(t);
@@ -91,6 +186,12 @@ void Game::init(const TexSet& t) {
         MeshBuilder f; f.setColor({1,1,1});
         f.box({0.11f, 0.52f, 0}, {0.11f, 0.07f, 0.005f});
         mFlag = f.build();
+    }
+    for (int i = 0; i < D_COUNT; i++) {   // Spot Builder objects
+        MeshBuilder m, mt;
+        buildDropMesh(i, m, mt);
+        if (!m.v.empty()) mDropMain[i] = m.build();
+        if (!mt.v.empty()) mDropMetal[i] = mt.build();
     }
     resetSim(false);
 }
@@ -428,5 +529,6 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
 }
 
 void Game::collectDraws(std::vector<DrawItem>& out) const {
+    drawDrops(out);
     drawSkater(out);
 }

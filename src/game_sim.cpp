@@ -189,7 +189,9 @@ void Particles::update(float dt) {
 }
 
 void Game::resetSim(bool buildWorld) {
-    if (buildWorld) world.buildCollision();
+    if (buildWorld) { world.buildCollision(); drops.clear(); }
+    building = false;
+    buildMsg = "";
     s = Skater();
     s.pos = {-10, 0, 4}; s.yaw = -0.4f;
     s.state = S_GROUND;
@@ -648,6 +650,82 @@ void Game::gotoSpot(int i) {
     s.trickName = sp.name; s.trickT = 1.6f;
 }
 
+// ---- Spot Builder ----
+
+bool Game::enterBuilder() {
+    if (building) return true;
+    if (challenges.running()) { s.trickName = "FINISH THE CHALLENGE FIRST"; s.trickT = 1.6f; return false; }
+    if (s.state != S_GROUND) { s.trickName = "LAND FIRST"; s.trickT = 1.2f; return false; }
+    if (s.powerslide) endPowerslide();
+    s.vel = {0, 0, 0};
+    s.speed = 0;
+    s.pushAnim = 0;
+    building = true;
+    buildMsg = "";
+    return true;
+}
+
+void Game::exitBuilder() {
+    building = false;
+    buildMsg = "";
+}
+
+void Game::cycleDropType(int dir) {
+    buildType = ((buildType + dir) % D_COUNT + D_COUNT) % D_COUNT;
+    buildMsg = "";
+}
+
+void Game::rotateDrop() {
+    buildRot = (buildRot + 1) & 3;
+    buildMsg = "";
+}
+
+void Game::aimBuilder(float turn, float dist, float dt) {
+    s.yaw -= turn * 1.8f * dt;               // stick right turns right, as when carving
+    buildDist = clampf(buildDist + dist * 3.f * dt, BUILD_DIST_MIN, BUILD_DIST_MAX);
+}
+
+DropObject Game::buildCandidate() const {
+    DropObject o;
+    o.type = buildType;
+    int q = (int)std::lround(s.yaw / (PI * 0.5f));
+    o.rot = ((q + buildRot) % 4 + 4) % 4;
+    float x = s.pos.x + std::cos(s.yaw) * buildDist, z = s.pos.z + std::sin(s.yaw) * buildDist;
+    o.pos = {std::round(x * 2.f) * 0.5f, 0.f, std::round(z * 2.f) * 0.5f};
+    return o;
+}
+
+bool Game::addDrop(const DropObject& o) {
+    const char* why = dropProblem(world, drops, o, s.pos);
+    if (why) { buildMsg = why; return false; }
+    drops.push_back(o);
+    rebuildDrops();
+    buildMsg = "PLACED";
+    return true;
+}
+
+bool Game::undoDrop() {
+    if (drops.empty()) { buildMsg = "NOTHING TO REMOVE"; return false; }
+    drops.pop_back();
+    rebuildDrops();
+    buildMsg = "REMOVED";
+    return true;
+}
+
+void Game::clearDrops() {
+    drops.clear();
+    rebuildDrops();
+    buildMsg = "CLEARED";
+}
+
+void Game::rebuildDrops() {
+    world.applyDrops(drops);
+    // edge indices behind the baseline changed: nothing may refer to an old one
+    if (s.state == S_GRIND) s.state = S_GROUND;
+    s.grindEdge = -1;
+    s.grindExitR = 0;
+}
+
 bool Game::rideGround(const Input& in, float dt, float steer, bool manual) {
     Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
     // pushing (not in a manual)
@@ -763,6 +841,7 @@ void Game::vertLaunch(const Vec3& vPre, const Vec3& n) {
 }
 
 void Game::update(const Input& in, float dt) {
+    if (building) return;                    // Spot Builder: the skater stands still
     Skater& s = this->s;
     cur = in;
     // slow motion runs on real time: dt here is already scaled by timeScale

@@ -21,9 +21,9 @@ endif()
 add_library(skate_world STATIC src/world_query.cpp src/world_layout.cpp src/camera.cpp)
 target_include_directories(skate_world PUBLIC src)
 
-# Skater simulation, Stick-Flick recognizer and Spot Challenges, also GL-free (only GL
+# Skater simulation, Stick-Flick recognizer, Spot Challenges and Spot Builder, also GL-free (only GL
 # types from the GLEW header via game.h); shared by game and tests.
-add_library(skate_sim STATIC src/game_sim.cpp src/flick.cpp src/challenge.cpp)
+add_library(skate_sim STATIC src/game_sim.cpp src/flick.cpp src/challenge.cpp src/builder.cpp)
 target_link_libraries(skate_sim PUBLIC skate_world)
 
 # Procedural sound synthesizer (no SDL, no GL); main.cpp feeds it to SDL audio.

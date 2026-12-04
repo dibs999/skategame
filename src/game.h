@@ -8,6 +8,7 @@
 #include "texgen.h"
 #include "flick.h"
 #include "challenge.h"
+#include "builder.h"
 #include <vector>
 #include <string>
 #include <deque>
@@ -220,9 +221,35 @@ struct Game {
     ChallengeSet challenges; // Spot Challenges, built from world.spots in resetSim
     std::vector<GameEvent> events; // cleared by the reader (main.cpp each frame), capped
     void pushEvent(GameEventType t, float v = 0);
+    // Spot Builder (builder.h): dropped objects, rebuilt into the world collision by
+    // rebuildDrops. While building the skater stands still and Game::update does nothing.
+    std::vector<DropObject> drops;
+    bool building = false;
+    int buildType = D_KICKER;
+    int buildRot = 0;           // quarter turns on top of the skater heading
+    float buildDist = 4.f;      // preview distance ahead of the skater (m)
+    const char* buildMsg = "";  // result of the last builder action (HUD)
+    static constexpr float BUILD_DIST_MIN = 2.5f, BUILD_DIST_MAX = 8.f;
+    bool enterBuilder();        // only standing or rolling on the ground, no challenge
+    void exitBuilder();
+    void cycleDropType(int dir);
+    void rotateDrop();
+    // turns the skater in place (left stick x) and moves the preview (stick y)
+    void aimBuilder(float turn, float dist, float dt);
+    // preview: buildDist ahead along the heading, snapped to 0.5 m, facing the heading
+    // (snapped to 90 degrees) plus buildRot
+    DropObject buildCandidate() const;
+    const char* buildProblem() const { return dropProblem(world, drops, buildCandidate(), s.pos); }
+    bool addDrop(const DropObject& o);   // checks dropProblem, appends, rebuilds
+    bool placeDrop() { return addDrop(buildCandidate()); }
+    bool undoDrop();
+    void clearDrops();
+    void rebuildDrops();
     // skater/board meshes (built once)
     Mesh mCapsule, mSphere, mBox, mDeck, mDeckTop, mTruck, mWheel, mMarker, mFlag;
     Mesh mTaper, mWheelHub, mBolts, mShoeSole, mShoeUpper;
+    Mesh mDropMain[D_COUNT], mDropMetal[D_COUNT];   // Spot Builder objects, local frame
+    void drawDrops(std::vector<DrawItem>& out) const;
 
     void init(const TexSet& t);              // GL: meshes + world.build, then resetSim(false)
     // GL-free reset of skater, marker and gesture state. buildWorld = true also runs

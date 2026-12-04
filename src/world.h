@@ -44,6 +44,8 @@ struct Spot {
     float yaw;      // heading, forward = (cos yaw, 0, sin yaw)
 };
 
+struct DropObject;   // Spot Builder object (builder.h)
+
 struct World {
     std::vector<DrawItem> items;        // static scenery
     std::vector<GrindEdge> edges;       // grindable lips
@@ -90,8 +92,15 @@ struct World {
     // aligned one wins. `startsAtA` tells which end of the result touches the joint.
     int nextGrindEdge(int cur, bool atB, const Vec3& travel, float minCos, bool* startsAtA) const;
 
-    // GL-free: fills solids, edges, height fields, props and spots.
+    // GL-free: fills solids, edges, height fields, props and spots, then markBaseline().
     void buildCollision();
+    // Collision of the fixed layout: g_fields, solids and edges up to these sizes.
+    // Spot Builder objects are appended behind them.
+    size_t baseFields = 0, baseSolids = 0, baseEdges = 0;
+    void markBaseline();
+    // Truncates g_fields, solids and edges back to the baseline and appends the collision
+    // of every dropped object (builder.cpp). Edge indices behind the baseline change.
+    void applyDrops(const std::vector<DropObject>& drops);
     // Calls buildCollision() and creates all static meshes.
     void build(const TexSet& tex);
 };

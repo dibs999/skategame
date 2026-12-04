@@ -1394,6 +1394,196 @@ static void testStickInterplay() {
     }
 }
 
+// Spot Builder (src/builder.cpp): dropped objects are real collision on the map.
+// Main street lane: z 57..60 between the kerbs, open along x. Cross street: x 30..38.
+static const float LANE_Z = 58.5f;
+
+// the rectangle is flat street-level ground with no solid, field or grind edge
+static void assertOpen(const Game& g, float x0, float z0, float x1, float z1) {
+    for (float x = x0; x <= x1; x += 0.25f)
+        for (float z = z0; z <= z1; z += 0.25f)
+            assert(std::fabs(g.world.supportHeight(x, z, 20.f)) < 1e-3f);
+    for (const GrindEdge& e : g.world.edges)
+        for (int i = 0; i <= 100; i++) {
+            Vec3 p = e.a + (e.b - e.a) * (i / 100.f);
+            assert(!(p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1));
+        }
+}
+
+static DropObject drop(int type, float x, float z, int rot) {
+    DropObject o;
+    o.type = type; o.pos = {x, 0, z}; o.rot = rot;
+    return o;
+}
+
+// rolls with no input from `from` along heading yaw at speed v
+static void rollAt(Game& g, Vec3 from, float yaw, float v) {
+    g.s.state = S_GROUND;
+    g.s.pos = from;
+    g.s.yaw = yaw;
+    g.s.vel = {std::cos(yaw) * v, 0, std::sin(yaw) * v};
+}
+
+static void testSpotBuilder() {
+    const float PI = 3.14159265f;
+    Input none;
+    // (1) + (4) a kicker in each of the 4 rotations launches the skater rolling into it
+    struct KCase { float x, z; int rot; };
+    const KCase kc[4] = {{0, LANE_Z, 0}, {34, 36, 1}, {0, LANE_Z, 2}, {34, 36, 3}};
+    for (const KCase& c : kc) {
+        Game g;
+        g.resetSim(true);
+        Vec3 f = dropFacing(c.rot);
+        // run-up and landing zone on open ground
+        float ax = c.x - f.x * 8, az = c.z - f.z * 8, bx = c.x + f.x * 12, bz = c.z + f.z * 12;
+        assertOpen(g, std::min(ax, bx) - 1, std::min(az, bz) - 1, std::max(ax, bx) + 1, std::max(az, bz) + 1);
+        assert(g.addDrop(drop(D_KICKER, c.x, c.z, c.rot)));
+        rollAt(g, {c.x - f.x * 3, 0, c.z - f.z * 3}, c.rot * PI * 0.5f, 7.f);   // 2 m before it
+        bool air = false, landed = false;
+        for (int i = 0; i < 480 && !landed; i++) {
+            g.update(none, DT);
+            assert(g.s.state != S_BAIL);
+            if (g.s.state == S_AIR && g.s.pos.y > 0.3f) air = true;
+            if (air && g.s.state == S_GROUND) landed = true;
+        }
+        assert(air && landed);
+        float along = (g.s.pos.x - c.x) * f.x + (g.s.pos.z - c.z) * f.z;
+        assert(along > dropDef(D_KICKER).hu + 0.5f);             // landed past the kicker
+        assert(g.s.vel.x * f.x + g.s.vel.z * f.z > 2.f);        // still rolling forward
+    }
+    // (2) a dropped flat rail: ollie onto it, the grind runs on the new edge
+    {
+        Game g;
+        g.resetSim(true);
+        assertOpen(g, -10, LANE_Z - 1, 6, LANE_Z + 1);
+        const size_t base = g.world.edges.size();
+        assert(g.addDrop(drop(D_RAIL, 0, LANE_Z, 0)));
+        assert(g.world.edges.size() == base + 1 && g.world.edges.back().rail);
+        rollAt(g, {-9, 0, LANE_Z}, 0, 6.f);
+        Driver d(g);
+        while (g.s.pos.x < -5.6f) d.step(0, 0);
+        ollieGesture(d);
+        bool grind = false;
+        for (int i = 0; i < 240 && !grind; i++) {
+            d.step(0, 0);
+            assert(g.s.state != S_BAIL);
+            if (g.s.state == S_GRIND) {
+                grind = true;
+                assert(g.s.grindEdge >= (int)g.world.baseEdges);
+            }
+        }
+        assert(grind);
+    }
+    // (3) a dropped quarter pipe: the skater climbs the transition and comes back down
+    {
+        Game g;
+        g.resetSim(true);
+        assertOpen(g, -10, LANE_Z - 2, 3, LANE_Z + 2);
+        assert(g.addDrop(drop(D_QUARTER, 0, LANE_Z, 0)));
+        rollAt(g, {-3.5f, 0, LANE_Z}, 0, 7.f);                 // 2 m before the foot
+        float top = 0;
+        bool back = false;
+        for (int i = 0; i < 600 && !back; i++) {
+            g.update(none, DT);
+            assert(g.s.state != S_BAIL);
+            top = std::max(top, g.s.pos.y);
+            if (g.s.state == S_GROUND && g.s.vel.x < -2.f) back = true;
+        }
+        assert(top > 1.0f && back);
+        assert(g.s.pos.x < 0.4f);                                // never over the deck
+    }
+    // (5) undo and clear restore the baseline collision exactly
+    {
+        Game g;
+        g.resetSim(true);
+        const size_t nf = g_fields.size(), ns = g.world.solids.size(), ne = g.world.edges.size();
+        assert(nf == g.world.baseFields && ns == g.world.baseSolids && ne == g.world.baseEdges);
+        const GrindEdge lastEdge = g.world.edges.back();
+        const SolidBox lastSolid = g.world.solids.back();
+        for (int t = 0; t < D_COUNT; t++) assert(g.addDrop(drop(t, -90 + t * 9.f, LANE_Z, t & 3)));
+        assert(g.drops.size() == D_COUNT);
+        assert(g_fields.size() > nf && g.world.solids.size() > ns && g.world.edges.size() > ne);
+        size_t f5 = 0, s5 = 0, e5 = 0;
+        {   // collision of the first five objects alone
+            Game h;
+            h.resetSim(true);
+            for (int t = 0; t < D_COUNT - 1; t++) assert(h.addDrop(drop(t, -90 + t * 9.f, LANE_Z, t & 3)));
+            f5 = g_fields.size(); s5 = h.world.solids.size(); e5 = h.world.edges.size();
+            g.rebuildDrops();                                    // g_fields is shared: rebuild g's
+        }
+        assert(g.undoDrop());
+        assert(g_fields.size() == f5 && g.world.solids.size() == s5 && g.world.edges.size() == e5);
+        g.clearDrops();
+        assert(g.drops.empty());
+        assert(g_fields.size() == nf && g.world.solids.size() == ns && g.world.edges.size() == ne);
+        const GrindEdge& le = g.world.edges.back();
+        assert(le.a.x == lastEdge.a.x && le.b.z == lastEdge.b.z && le.rail == lastEdge.rail);
+        assert(g.world.solids.back().mx.y == lastSolid.mx.y && g.world.solids.back().mn.x == lastSolid.mn.x);
+        assert(!g.undoDrop());
+    }
+    // (6) invalid placements are rejected, the cap is enforced
+    {
+        Game g;
+        g.resetSim(true);
+        auto why = [&](const DropObject& o) { return dropProblem(g.world, g.drops, o, g.s.pos); };
+        auto is = [](const char* a, const char* b) { return a && std::strcmp(a, b) == 0; };
+        assert(is(why(drop(D_KICKER, 0, -64, 0)), "BLOCKED"));                // building row
+        assert(is(why(drop(D_KICKER, 90, -43, 0)), "NOT FLAT"));              // hill road
+        assert(is(why(drop(D_LEDGE, -2, 14, 0)), "BLOCKED"));                 // plaza funbox
+        assert(is(why(drop(D_RAIL, World::BOWL_X, World::BOWL_Z, 0)), "NOT FLAT"));
+        assert(is(why(drop(D_KICKER, World::WX1 - 1, 0, 0)), "OUT OF BOUNDS"));
+        g.s.pos = {0, 0, LANE_Z};
+        assert(is(why(drop(D_KICKER, 0, LANE_Z, 0)), "TOO CLOSE"));
+        g.s.pos = {-20, 0, LANE_Z};
+        assert(g.addDrop(drop(D_KICKER, 0, LANE_Z, 0)));
+        size_t nf = g_fields.size();
+        assert(!g.addDrop(drop(D_KICKER, 2, LANE_Z, 1)));                     // overlaps the first
+        assert(is(g.buildMsg, "OVERLAPS OBJECT"));
+        assert(!g.addDrop(drop(D_BANK, 3, LANE_Z, 0)));                       // within the clearance
+        assert(g.drops.size() == 1 && g_fields.size() == nf);
+        assert(!why(drop(D_BANK, 3.5f, LANE_Z, 0)));                          // just clear of it
+        g.clearDrops();
+        g.s.pos = {-10, 0, 4};                                                // away from the lane
+        for (int i = 0; i < MAX_DROPS; i++) assert(g.addDrop(drop(D_RAIL, -90 + i * 8.f, LANE_Z, 0)));
+        DropObject extra = drop(D_RAIL, 6, LANE_Z, 0);
+        assert(is(why(extra), "LIMIT REACHED") && !g.addDrop(extra));
+        assert(g.undoDrop());
+        assert(g.addDrop(extra) && (int)g.drops.size() == MAX_DROPS);
+    }
+    // builder mode: only on the ground, the skater stands still, preview in front of him
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.vel = {4, 0, 0};
+        g.s.state = S_AIR;
+        assert(!g.enterBuilder() && !g.building);
+        g.s.state = S_GROUND;
+        assert(g.enterBuilder() && g.building);
+        assert(g.s.vel.len() == 0.f);
+        Vec3 p = g.s.pos;
+        Input push;
+        push.push = true;
+        for (int i = 0; i < 120; i++) g.update(push, DT);
+        assert((g.s.pos - p).len() == 0.f && g.s.state == S_GROUND);
+        g.s.yaw = 0;
+        g.s.pos = {-10.2f, 0, 4.1f};
+        DropObject c = g.buildCandidate();
+        assert(c.rot == 0 && c.type == D_KICKER && c.pos.x == -6.f && c.pos.z == 4.f);
+        g.s.yaw = PI * 0.5f;
+        c = g.buildCandidate();
+        assert(c.rot == 1 && std::fabs(c.pos.x + 10.f) < 1e-4f && c.pos.z == 8.f);
+        g.rotateDrop();
+        g.cycleDropType(-1);
+        c = g.buildCandidate();
+        assert(c.rot == 2 && c.type == D_COUNT - 1);
+        g.aimBuilder(0, 1.f, 10.f);                              // distance clamps
+        assert(g.buildDist == Game::BUILD_DIST_MAX);
+        g.exitBuilder();
+        for (int i = 0; i < 120; i++) g.update(push, DT);
+        assert((g.s.pos - p).len() > 0.5f);                      // rides again
+    }
+}
+
 int main() {
     testGestures();
     testGame();
@@ -1401,6 +1591,7 @@ int main() {
     testStickInterplay();
     testKickerWall();
     testTransitions();
+    testSpotBuilder();
     std::printf("all game tests passed\n");
     return 0;
 }

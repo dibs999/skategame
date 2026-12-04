@@ -387,4 +387,11 @@ void World::buildCollision() {
     l.spot("FLOODWAY DITCH", 58, 0, DITCH_Z, 0);
     l.spot("BACKLOT DIY", -10, 0, -14, -PI / 2);
     l.spot("KICKER WALL", 56, 0, -18.8f, 0.42f);
+    markBaseline();
+}
+
+void World::markBaseline() {
+    baseFields = g_fields.size();
+    baseSolids = solids.size();
+    baseEdges = edges.size();
 }

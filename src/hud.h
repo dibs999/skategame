@@ -1,7 +1,8 @@
 // HUD: Skate 3-style layout drawn with the vector stroke font. Trick feed bottom-left,
 // line score with multiplier and combo timer bottom-centre, balance meters (horizontal
 // for grinds, vertical for manuals), Spot Challenge panel top-left, minimap top-right,
-// SLAM SCORE panel after a bail, plus the session menu, pause and help overlays.
+// SLAM SCORE panel after a bail, the SPOT BUILDER panel, plus the session menu, pause
+// and help overlays.
 #pragma once
 #include "vfont.h"
 #include "game.h"
@@ -12,8 +13,9 @@
 #include <vector>
 
 // Overlay state (input handling in main.cpp). UI_SESSION lists the Spot Challenges,
-// UI_PAUSE the pause items, UI_HELP the control reference.
-enum UiMode { UI_PLAY, UI_SESSION, UI_PAUSE, UI_HELP };
+// UI_PAUSE the pause items, UI_HELP the control reference, UI_BUILD the Spot Builder
+// (Game::building, the simulation stands still).
+enum UiMode { UI_PLAY, UI_SESSION, UI_PAUSE, UI_HELP, UI_BUILD };
 enum PauseItem { PI_RESUME, PI_ABORT, PI_HELP, PI_QUIT };
 
 struct UiState {
@@ -275,6 +277,7 @@ struct HUD {
             {"CTRL / C", "HOLD AND RELEASE: OLLIE"}, {"Q / E", "GRAB FRONT / BACK HAND"},
             {"F / G", "NOSEGRAB / TAILGRAB"},   {"M / T", "SET / GO TO MARKER"},
             {"N", "NEXT SPOT"},                 {"TAB", "SPOT CHALLENGES"},
+            {"B", "SPOT BUILDER"},
             {"ESC / P", "PAUSE"},               {"K", "SOUND ON / OFF"},
             {"H", "GRAPHICS + FLICK SHEET"},    {"F1 - F4", "SHADOWS BLOOM FXAA BLUR"},
         };
@@ -284,6 +287,7 @@ struct HUD {
             {"LT / RT", "GRAB FRONT / BACK HAND"}, {"Y", "GO TO MARKER"},
             {"DPAD DOWN", "SET MARKER"},        {"DPAD RIGHT", "NEXT SPOT"},
             {"BACK", "SPOT CHALLENGES"},        {"START", "PAUSE"},
+            {"DPAD LEFT", "SPOT BUILDER"},
             {"MENUS", "DPAD MOVE  A OK  B BACK"},
         };
         static const char* mouse[][2] = {
@@ -312,6 +316,31 @@ struct HUD {
         }
         const char* keys = "ESC / B / ENTER BACK";
         font.draw(lb, keys, W / 2 - font.textWidth(keys, 1.6f * u) / 2, H - 40 * u, 1.6f * u, dim);
+    }
+
+    // SPOT BUILDER panel (top-left): object, count, rotation, live placement check,
+    // result of the last action and the keys.
+    void drawBuilder(LineBatch& lb, const Game& g, int W, int H, float u,
+                     const Vec3& white, const Vec3& dim, const Vec3& accent) {
+        const Vec3 green{0.35f, 0.95f, 0.45f}, red{1, 0.3f, 0.2f};
+        char b[96];
+        float x = 18 * u, y = 74 * u, w = 330 * u, h = 112 * u;
+        fillRect(lb, x - 6 * u, y - 8 * u, x + w, y + h, {0.04f, 0.04f, 0.05f}, 0.5f, 2.f);
+        lb.line({x - 6 * u, y - 8 * u, 0}, {x - 6 * u, y + h, 0}, accent, 1.f);
+        font.draw(lb, "SPOT BUILDER", x, y, 1.5f * u, dim);
+        DropObject c = g.buildCandidate();
+        font.drawBold(lb, dropDef(c.type).name, x, y + 14 * u, 2.6f * u, accent);
+        snprintf(b, sizeof b, "%d/%d", (int)g.drops.size(), MAX_DROPS);
+        font.drawBold(lb, b, x + w - 10 * u - font.textWidth(b, 2.6f * u), y + 14 * u, 2.6f * u, white);
+        snprintf(b, sizeof b, "FACING %d DEG", c.rot * 90);
+        font.draw(lb, b, x, y + 40 * u, 1.6f * u, dim);
+        const char* why = g.buildProblem();
+        font.drawBold(lb, why ? why : "READY TO PLACE", x, y + 58 * u, 2.0f * u, why ? red : green);
+        if (g.buildMsg[0]) font.draw(lb, g.buildMsg, x, y + 80 * u, 1.7f * u, white);
+        const char* kb = "LEFT/RIGHT OBJECT  R ROTATE  ENTER PLACE  BACKSPACE UNDO  DEL/X CLEAR  A/D AIM  W/S DISTANCE  B/ESC DONE";
+        const char* pad = "LB/RB OBJECT  Y ROTATE  A PLACE  X UNDO  BACK CLEAR  LEFT STICK AIM  B DONE";
+        font.draw(lb, kb, W / 2 - font.textWidth(kb, 1.6f * u) / 2, H - 62 * u, 1.6f * u, dim);
+        font.draw(lb, pad, W / 2 - font.textWidth(pad, 1.6f * u) / 2, H - 44 * u, 1.6f * u, dim);
     }
 
     void draw(LineBatch& lb, const Game& g, int W, int H, const GfxSettings& gfx, const UiState& ui) {
@@ -429,12 +458,14 @@ struct HUD {
                 py += 20 * u;
             }
         }
-        drawChallenge(lb, g, W, H, u, white, dim, accent);
+        if (ui.mode == UI_BUILD) drawBuilder(lb, g, W, H, u, white, dim, accent);
+        else drawChallenge(lb, g, W, H, u, white, dim, accent);
         drawMinimap(lb, g, W, u, white, dim, accent);
 
-        // controls hint (always small, bottom-center)
-        const char* hint = "W PUSH  S BRAKE  A/D CARVE+SPIN  ARROWS OR RMB+MOUSE STICK-FLICK  SPACE POP  Q/E GRAB  M/T MARKER  N NEXT SPOT  TAB CHALLENGES  ESC PAUSE  K SOUND  H GRAPHICS";
-        font.draw(lb, hint, W / 2 - font.textWidth(hint, 1.6f * u) / 2, H - 22 * u, 1.6f * u, dim, 0.75f);
+        // controls hint (small, bottom-center; the builder panel shows its own keys)
+        const char* hint = "W PUSH  S BRAKE  A/D CARVE+SPIN  ARROWS OR RMB+MOUSE STICK-FLICK  SPACE POP  Q/E GRAB  M/T MARKER  N NEXT SPOT  B BUILDER  TAB CHALLENGES  ESC PAUSE  K SOUND  H GRAPHICS";
+        if (ui.mode != UI_BUILD)
+            font.draw(lb, hint, W / 2 - font.textWidth(hint, 1.6f * u) / 2, H - 22 * u, 1.6f * u, dim, 0.75f);
 
         // graphics settings overlay
         if (gfx.showHelp && ui.mode == UI_PLAY) {
