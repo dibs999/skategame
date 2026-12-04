@@ -1,8 +1,8 @@
 // Procedural synthesizer for the board and UI sounds (GL-free, see audio.h).
 // Rolling: filtered noise plus a low rumble and seam clicks (slab joints on concrete,
 // planks on wood, none on asphalt). Grind: inharmonic metal partials on rails, band
-// passed scrape on ledges. Slide: high passed hiss. Pop, landing, bail, UI blip and the
-// challenge jingle are short enveloped one-shots.
+// passed scrape on ledges. Slide: high passed hiss. Pop, landing, bail, UI blip, the
+// challenge jingle, the crowd cheer and the pigeon flutter are short enveloped one-shots.
 #include "audio.h"
 #include <algorithm>
 #include <cmath>
@@ -49,6 +49,13 @@ void Synth::jingle(bool success) {
     jingleT = 0; notePh = 0;
 }
 
+void Synth::cheer() {
+    cheerEnv = 1.f; cheerAtk = 0;
+}
+void Synth::flutter() {
+    flutterEnv = 1.f; flutterPh = 0;
+}
+
 void Synth::mix(float* out, int frames, int rate) {
     if (rate <= 0) rate = 48000;
     const float fr = (float)rate, dt = 1.f / fr;
@@ -72,6 +79,9 @@ void Synth::mix(float* out, int frames, int rate) {
     const float dBail = decay(0.35f, fr), dBailN = decay(0.15f, fr);
     const float dBlip = decay(0.05f, fr), dSeam = decay(0.012f, fr);
     const float ringF[3] = {820.f, 1365.f, 2240.f}, ringA[3] = {0.5f, 0.3f, 0.2f};
+    const float aCheer1 = lpCoef(2500.f, fr), aCheer2 = lpCoef(300.f, fr), dCheer = decay(0.45f, fr);
+    const float cheerF[3] = {3.1f, 4.7f, 6.9f};
+    const float aFlutter = lpCoef(1200.f, fr), dFlutter = decay(0.25f, fr);
 
     for (int i = 0; i < frames; i++) {
         rollAmp += (rollT - rollAmp) * smooth;
@@ -146,6 +156,29 @@ void Synth::mix(float* out, int frames, int rate) {
             x += bailAmp * (bailEnv * std::sin(bailPh) * 0.9f + bailNoise * lpHit * 4.f);
             bailEnv = clean(bailEnv * dBail);
             bailNoise = clean(bailNoise * dBailN);
+        }
+        // crowd cheer: 300 Hz to 2.5 kHz band of noise, three voices at 3 to 7 Hz
+        if (cheerEnv > 0) {
+            lpCheer1 += (n - lpCheer1) * aCheer1;
+            lpCheer2 += (n - lpCheer2) * aCheer2;
+            float voices = 0;
+            for (int p = 0; p < 3; p++) {
+                cheerPh[p] += TWO_PI * cheerF[p] * dt;
+                if (cheerPh[p] > TWO_PI) cheerPh[p] -= TWO_PI;
+                voices += 0.5f + 0.5f * std::sin(cheerPh[p]);
+            }
+            cheerAtk = std::min(1.f, cheerAtk + dt * 12.f);
+            x += cheerEnv * cheerAtk * (lpCheer1 - lpCheer2) * voices * 0.9f;
+            cheerEnv = clean(cheerEnv * dCheer);
+        }
+        // wing flutter: low passed noise gated at about 18 beats per second
+        if (flutterEnv > 0) {
+            lpFlutter += (n - lpFlutter) * aFlutter;
+            flutterPh += 18.f * dt;
+            if (flutterPh > 1.f) flutterPh -= 1.f;
+            float gate = flutterPh < 0.35f ? std::sin(flutterPh / 0.35f * 3.14159265f) : 0.f;
+            x += flutterEnv * gate * lpFlutter * 1.6f;
+            flutterEnv = clean(flutterEnv * dFlutter);
         }
         // UI blip
         if (blipEnv > 0) {

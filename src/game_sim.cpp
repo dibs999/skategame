@@ -206,6 +206,7 @@ void Game::resetSim(bool buildWorld) {
     events.clear();
     replay.clear();
     replaying = false;
+    ambient.spawn(world, AMBIENT_SEED);
 }
 
 void Game::pushEvent(GameEventType t, float v) {
@@ -559,6 +560,36 @@ void Game::bail(const char* text) {
     pushEvent(EV_BAIL, impact);
 }
 
+void Game::collidePedestrians() {
+    if (s.state == S_BAIL) return;
+    const float R = Ambient::PED_R + SKATER_R;
+    for (Pedestrian& p : ambient.peds) {
+        if (p.state != PED_WALK) continue;
+        float dx = s.pos.x - p.pos.x, dz = s.pos.z - p.pos.z;
+        float d = std::hypot(dx, dz);
+        if (d >= R || s.pos.y > p.pos.y + Ambient::PED_H || s.pos.y < p.pos.y - 0.5f) continue;
+        float hs = std::hypot(s.vel.x, s.vel.z);
+        bool rolling = s.state == S_GROUND || s.state == S_MANUAL;
+        if (!rolling || hs > PED_BAIL_SPEED) {
+            Vec3 dir = hs > 0.1f ? Vec3(s.vel.x / hs, 0, s.vel.z / hs) : Vec3(-dx, 0, -dz);
+            ambient.knockDown(p, dir);
+            bail("WATCH OUT");
+            s.slamScore += PED_SLAM_BONUS;
+            if (std::find(s.slamParts.begin(), s.slamParts.end(), "BYSTANDER") == s.slamParts.end())
+                s.slamParts.insert(s.slamParts.begin(), "BYSTANDER");
+            return;
+        }
+        // slow: bump off the person and lose most of the speed
+        Vec3 n = d > 1e-4f ? Vec3(dx / d, 0, dz / d) : Vec3(-std::cos(s.yaw), 0, -std::sin(s.yaw));
+        s.pos.x = p.pos.x + n.x * R;
+        s.pos.z = p.pos.z + n.z * R;
+        float into = s.vel.x * n.x + s.vel.z * n.z;
+        if (into < 0) { s.vel.x -= n.x * into; s.vel.z -= n.z * into; }
+        s.vel.x *= 0.5f; s.vel.z *= 0.5f;
+        s.speed = std::hypot(s.vel.x, s.vel.z);
+    }
+}
+
 void Game::land() {
     // only the speed into the landing surface hurts, the tangent part keeps rolling
     Vec3 ln = world.supportNormal(s.pos.x, s.pos.z, s.pos.y + 0.3f);
@@ -612,6 +643,8 @@ void Game::land() {
     }
     s.nollie = false;
     s.popped = false;
+    // people nearby cheer a big line, pigeons next to the landing take off
+    if (ambientEnabled) ambient.onLand(s.pos, s.lineScore);
     // landing into a manual or a revert keeps the line alive, otherwise bank it
     if (band != 0) { startManual(band > 0); return; }
     if (!revert) bankLine();
@@ -1177,6 +1210,13 @@ void Game::update(const Input& in, float dt) {
         break;
     }
     }
+    if (ambientEnabled) {
+        ambient.update(world, s.pos, s.vel, dt);
+        collidePedestrians();
+        if (ambient.cheers > 0) pushEvent(EV_CHEER, (float)ambient.cheers);
+        if (ambient.scatters > 0) pushEvent(EV_PIGEONS, (float)ambient.scatters);
+    }
+    ambient.cheers = ambient.scatters = 0;
     fx.update(dt);
     ChallengeResult cr = challenges.pollResult();
     if (cr == CR_SUCCESS) pushEvent(EV_CHALLENGE_DONE);

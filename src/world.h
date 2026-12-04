@@ -44,6 +44,13 @@ struct Spot {
     float yaw;      // heading, forward = (cos yaw, 0, sin yaw)
 };
 
+// Pedestrian walk path on flat ground (sidewalks, plaza, boardwalk): a polyline that is
+// either a closed loop or walked back and forth between its ends (ambient.h).
+struct WalkPath {
+    std::vector<Vec3> pts;
+    bool closed = false;
+};
+
 struct DropObject;   // Spot Builder object (builder.h)
 
 struct World {
@@ -52,6 +59,8 @@ struct World {
     std::vector<SolidBox> solids;       // boxes for side collision + tops
     std::vector<Prop> props;            // scenery placed by buildCollision
     std::vector<Spot> spots;            // session spots
+    std::vector<WalkPath> walkPaths;    // pedestrian paths (flat ground, outside solids)
+    std::vector<Vec3> pigeonSpots;      // centres of the pigeon groups
 
     // Park parameters (shared between collision + meshes)
     static constexpr float BOWL_X = -34, BOWL_Z = -26, BOWL_R = 10, BOWL_D = 2.6f;

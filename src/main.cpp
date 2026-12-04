@@ -518,6 +518,8 @@ int main(int argc, char** argv) {
                 case EV_GRIND_START: sy.land(3.f); break;          // trucks hit the edge
                 case EV_CHALLENGE_DONE: sy.jingle(true); break;
                 case EV_CHALLENGE_FAIL: sy.jingle(false); break;
+                case EV_CHEER: sy.cheer(); break;
+                case EV_PIGEONS: sy.flutter(); break;
                 default: break;
                 }
             }
@@ -618,6 +620,7 @@ int main(int argc, char** argv) {
         std::vector<DrawItem> draws;
         for (auto& d : game.world.items) draws.push_back(d);
         game.collectDraws(draws);
+        game.drawAmbient(draws, camFinal);       // pedestrians and pigeons near the camera
 
         // ---------- shadow pass ----------
         glEnable(GL_PROGRAM_POINT_SIZE);

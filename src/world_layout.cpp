@@ -129,6 +129,8 @@ void World::buildCollision() {
     edges.clear();
     props.clear();
     spots.clear();
+    walkPaths.clear();
+    pigeonSpots.clear();
     L l(*this);
     const float zc = (MEGA_Z0 + MEGA_Z1) / 2;
 
@@ -367,6 +369,24 @@ void World::buildCollision() {
     // ================= building rows =================
     buildingRow(l, true, WX0, WX1, WZ0 + 6, 6, 2, 31);                               // north, face south
     buildingRow(l, false, -58, 49, WX0 + 6, 6, 0, 77);                               // west, face east
+
+    // ================= pedestrians and pigeons (ambient.cpp) =================
+    // walk paths on flat ground, clear of solids and rails (checked by the tests):
+    // main street sidewalks (west of the cross street behind the planter row, east of it
+    // between the mega ramp and the lamps), two boardwalk lanes (behind the lamps and
+    // along the sea wall), two plaza loops (west plaza, round the tree and planter east
+    // of the plateau)
+    walkPaths.push_back({{{-86, 0, 49.2f}, {28.5f, 0, 49.2f}}, false});
+    walkPaths.push_back({{{40, 0, 50.5f}, {108, 0, 50.5f}}, false});
+    walkPaths.push_back({{{-96, 0, 65.2f}, {108, 0, 65.2f}}, false});
+    walkPaths.push_back({{{-96, 0, 73.2f}, {108, 0, 73.2f}}, false});
+    walkPaths.push_back({{{-30, 0, -4}, {-22, 0, -4}, {-22, 0, 16}, {-30, 0, 16}}, true});
+    walkPaths.push_back({{{37, 0, -27}, {43, 0, -27}, {43, 0, -17}, {37, 0, -17}}, true});
+    // pigeon groups: west plaza, beside the plateau, north of the main street, boardwalk
+    pigeonSpots.push_back({-26, 0, 6});
+    pigeonSpots.push_back({34, 0, -12});
+    pigeonSpots.push_back({-2, 0, 30});
+    pigeonSpots.push_back({10, 0, 69.5f});
 
     // ================= session spots =================
     const float PI = 3.14159265f;

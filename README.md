@@ -165,6 +165,19 @@ Das Spiel zeichnet laufend die letzten 30 Sekunden auf: Skater, Board und beim B
 
 Alle Kameras werden wie die Spielkamera gegen Waende und Boden geprueft (`replayCamera` und `replayTripod` in `src/camera.cpp`, getestet). Das HUD zeigt statt der normalen Anzeigen eine Zeitleiste mit Abspielposition und markierten Slow-Motion-Stellen, Zeit, Geschwindigkeit, Kamera und den Trick-Namen des Moments. Rollen-, Grind- und Slide-Klang folgen dem abgespielten Skater, solange der Clip laeuft. Die Aufzeichnung (`src/replay.cpp`) speichert pro Bild genau die Felder, die das Zeichnen von Skater und Board braucht, dazu Grind-Richtung und Bodennormale; Positionen werden linear, Winkel auf dem kuerzeren Weg interpoliert, Zustaende kommen vom naeheren Bild.
 
+## Leben in der Stadt
+
+Halvern Bay ist nicht mehr leer: rund 24 **Fussgaenger** laufen die Gehwege an der Main Street, zwei Spuren auf dem Boardwalk und zwei Runden auf der Plaza ab, jeder mit eigener Jacke, Hose, Hautfarbe, Frisur, Groesse und Schritttempo (1,1 bis 1,6 m/s). Die Wege liegen auf ebenem Boden und halten Abstand zu Laternen, Baenken, Kerbs und Rails (getestet).
+
+- **Ausweichen:** Kommt der Skater auf weniger als 4 m auf jemanden zu, bleibt die Person stehen und macht bis zu 1,3 m Platz, zur Seite, auf der sie schon steht (frontal: zu einer festen Seite). Ist dort eine Laterne oder Wand, weicht sie zur anderen Seite aus. Danach geht sie auf ihren Weg zurueck.
+- **Jubel:** Wer im Umkreis von 15 m steht, wenn eine Line mit mindestens 500 Punkten landet, bleibt 1,5 s stehen, reisst die Arme hoch und huepft. Dazu kommt ein kurzer Jubel aus dem Synthesizer.
+- **Zusammenstoss:** Wer schneller als 3,5 m/s in jemanden hineinrollt (oder in der Luft unter Kopfhoehe gegen jemanden fliegt), stuerzt mit `WATCH OUT`. Die Slam-Wertung bekommt 150 Punkte und den Teil `BYSTANDER` dazu, die Person faellt um und steht nach 2,6 s wieder auf. Langsamer prallt der Skater nur ab und verliert den groessten Teil seines Tempos.
+- **Tauben:** Vier Schwaerme mit je 6 bis 10 Tauben sitzen auf der Plaza, noerdlich der Main Street und auf dem Boardwalk und picken herum. Rollt der Skater schneller als 2 m/s auf weniger als 3 m vorbei oder landet er auf weniger als 6 m, fliegen sie mit Fluegelschlag auf und davon und kommen nach 8 bis 12 s zurueck an ihren Platz.
+- Mit dem Spot Builder auf einen Weg gestellte Objekte versperren ihn: Fussgaenger drehen davor um und laufen in die andere Richtung weiter.
+- Im Replay Editor stehen Fussgaenger und Tauben still (wie die ganze Simulation), sie werden nicht mit aufgezeichnet.
+
+Die Simulation (`src/ambient.cpp`) ist ohne GL und mit festem Seed deterministisch, die Figuren werden wie der Skater aus Kapseln, Kugeln und Quadern gebaut, im Umkreis von 70 m um die Kamera gezeichnet und werfen Schatten.
+
 ## Menue und Pause
 
 - **Session-Menue** (Tab / Back): alle Challenges, nach Entfernung zum Spot sortiert (naechster zuerst), mit Spot, Entfernung und Status (`OPEN`, `RUNNING`, `BEATEN`). Pfeil hoch / runter oder Steuerkreuz waehlt (die Liste scrollt), Enter / A startet. Esc / B bricht eine laufende Challenge ab, ohne laufende Challenge schliesst es das Menue. Tab / Back schliesst immer.
@@ -184,8 +197,10 @@ Der gesamte Sound wird zur Laufzeit synthetisiert (`src/audio.cpp`, ohne Samples
 | Powerslide | Zischen (hochpassgefiltertes Rauschen) |
 | Bail | tiefer, langer Aufprall |
 | Menue | kurze Blips, Jingle aufwaerts bei geschaffter, abwaerts bei verpasster Challenge |
+| Jubel | bandpassgefiltertes Rauschen mit drei schwankenden Stimmen, wenn Fussgaenger eine grosse Line bejubeln |
+| Tauben | Fluegelflattern (Rauschstoesse im Takt des Fluegelschlags), wenn ein Schwarm auffliegt |
 
-`Game::events` (POP, LAND, GRIND_START/END, BAIL, TRICK, CHALLENGE_DONE/FAIL) verbindet Simulation und Sound: `main.cpp` liest die Liste einmal pro Frame, loest die Klaenge aus und leert sie. Parameter und Trigger werden nur zwischen `SDL_LockAudioDevice` und `SDL_UnlockAudioDevice` gesetzt, der Audio-Callback sieht also nie einen halb geschriebenen Zustand.
+`Game::events` (POP, LAND, GRIND_START/END, BAIL, TRICK, CHALLENGE_DONE/FAIL, CHEER, PIGEONS) verbindet Simulation und Sound: `main.cpp` liest die Liste einmal pro Frame, loest die Klaenge aus und leert sie. Parameter und Trigger werden nur zwischen `SDL_LockAudioDevice` und `SDL_UnlockAudioDevice` gesetzt, der Audio-Callback sieht also nie einen halb geschriebenen Zustand.
 
 ## Grafik
 
@@ -232,7 +247,7 @@ CMake-Optionen: `SKATE_BUILD_GAME` (Spiel, Standard ON), `SKATE_BUILD_TESTS` (Te
 
 ## Tests und Pruefung
 
-Die Kollisionslogik der Welt (`src/world_query.cpp`) und die Kameraplatzierung (`src/camera.cpp`) werden von `tests/test_world.cpp` getestet, die Skater-Simulation (`src/game_sim.cpp`), die Stick-Flick-Erkennung (`src/flick.cpp`), der Spot Builder (`src/builder.cpp`) und die Replay-Aufzeichnung (`src/replay.cpp`) von `tests/test_game.cpp`, die Spot Challenges (`src/challenge.cpp`), die Event-Liste und der Synthesizer (`src/audio.cpp`) von `tests/test_systems.cpp`. Nichts davon braucht OpenGL oder ein Audiogeraet:
+Die Kollisionslogik der Welt (`src/world_query.cpp`) und die Kameraplatzierung (`src/camera.cpp`) werden von `tests/test_world.cpp` getestet, die Skater-Simulation (`src/game_sim.cpp`), die Stick-Flick-Erkennung (`src/flick.cpp`), der Spot Builder (`src/builder.cpp`), die Replay-Aufzeichnung (`src/replay.cpp`) und Fussgaenger und Tauben (`src/ambient.cpp`) von `tests/test_game.cpp`, die Spot Challenges (`src/challenge.cpp`), die Event-Liste und der Synthesizer (`src/audio.cpp`) von `tests/test_systems.cpp`. Nichts davon braucht OpenGL oder ein Audiogeraet:
 
     ctest --test-dir build
 
@@ -262,6 +277,7 @@ Das ersetzt keinen echten Build und keinen Lauf mit Grafik.
 | `src/challenge.h`, `src/challenge.cpp` | Spot Challenges: Tabelle pro Spot, Uhr, Hooks fuer Tricks, Lines, Grinds, Manuals und Slams (ohne GL, getestet) |
 | `src/builder.h`, `src/builder.cpp` | Spot Builder: Objekttabelle, Platzierungspruefung, Vorschau-Umriss und `World::applyDrops` (ohne GL, getestet) |
 | `src/replay.h`, `src/replay.cpp` | Replay Editor: Ringpuffer der letzten 30 s, Interpolation, Wiedergabe, Spulen und Tempo (ohne GL, getestet) |
+| `src/ambient.h`, `src/ambient.cpp` | Fussgaenger (Wege, Ausweichen, Jubel, Sturz) und Taubenschwaerme (ohne GL, getestet) |
 | `src/audio.h`, `src/audio.cpp` | Prozeduraler Synthesizer fuer Rollen, Pop, Landung, Grind, Slide, Bail und UI-Klaenge, Untergrund-Zuordnung (ohne SDL und GL, getestet) |
 | `src/hud.h`, `src/vfont.h` | HUD, Session-Menue, Pause- und Hilfe-Overlay, Replay-Zeitleiste, Vektorschrift |
 | `src/gfx_settings.h` | Laufzeit-Grafikeinstellungen (F1 bis F4) |

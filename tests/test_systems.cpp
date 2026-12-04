@@ -406,6 +406,18 @@ static void testSynth() {
         run(s, 6.f);
         assert(peakAbs(s, 0.1f) == 0.f);
     }
+    // crowd cheer and pigeon flutter: audible one-shots that die out to exact silence
+    {
+        Synth s;
+        s.cheer();
+        assert(run(s, 0.4f) > 0.01f);
+        run(s, 8.f);
+        assert(peakAbs(s, 0.1f) == 0.f);
+        s.flutter();
+        assert(run(s, 0.3f) > 0.005f);
+        run(s, 6.f);
+        assert(peakAbs(s, 0.1f) == 0.f);
+    }
     // muted: zeros while the state keeps running
     {
         Synth s;

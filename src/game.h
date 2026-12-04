@@ -10,6 +10,7 @@
 #include "challenge.h"
 #include "builder.h"
 #include "replay.h"
+#include "ambient.h"
 #include <vector>
 #include <string>
 #include <deque>
@@ -91,10 +92,11 @@ const GrindDef& grindDef(GrindType t);
 // Simulation events for sound and UI, appended by Game::update and the trick code.
 // main.cpp reads and clears Game::events once per frame (tests read them directly).
 enum GameEventType { EV_POP, EV_LAND, EV_GRIND_START, EV_GRIND_END, EV_BAIL, EV_TRICK,
-                     EV_CHALLENGE_DONE, EV_CHALLENGE_FAIL };
+                     EV_CHALLENGE_DONE, EV_CHALLENGE_FAIL, EV_CHEER, EV_PIGEONS };
 struct GameEvent {
     GameEventType type;
     float value = 0;    // EV_POP power, EV_LAND / EV_BAIL impact (m/s), EV_GRIND_START 1 = rail
+                        // EV_CHEER / EV_PIGEONS: cheering crowds / scattered birds
 };
 
 struct Board {
@@ -269,6 +271,22 @@ struct Game {
     void replaySpeedStep(int d);
     float replaySpeed() const { return REPLAY_SPEEDS[replaySpeedIdx]; }
     const Skater& viewSkater() const;            // replayed skater while replaying, else s
+    // Ambient life (ambient.h): pedestrians and pigeons, spawned by resetSim with a fixed
+    // seed and updated every substep. ambientEnabled = false (tests that need an empty
+    // city) skips the update, the collision and the drawing. While replaying they stand
+    // still like everything else (Game::update returns early): they are not recorded.
+    Ambient ambient;
+    bool ambientEnabled = true;
+    static constexpr unsigned AMBIENT_SEED = 1234;
+    static constexpr float SKATER_R = 0.25f;        // skater radius against pedestrians
+    static constexpr float PED_BAIL_SPEED = 3.5f;   // hitting someone faster than this bails
+    static constexpr int PED_SLAM_BONUS = 150;      // slam points for taking someone down
+    // Skater against the pedestrians: fast (or in the air below head height) bails with
+    // WATCH OUT and knocks the pedestrian down, slow pushes the skater out and slows him.
+    void collidePedestrians();
+    // pedestrians within PED_DRAW_DIST of the camera and all flying or nearby pigeons
+    static constexpr float PED_DRAW_DIST = 70.f;
+    void drawAmbient(std::vector<DrawItem>& out, const Vec3& camPos) const;
     // skater/board meshes (built once)
     Mesh mCapsule, mSphere, mBox, mDeck, mDeckTop, mTruck, mWheel, mMarker, mFlag;
     Mesh mTaper, mWheelHub, mBolts, mShoeSole, mShoeUpper;

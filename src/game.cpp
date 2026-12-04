@@ -527,6 +527,137 @@ void Game::drawMarker(std::vector<DrawItem>& out) const {
     }
 }
 
+// Pedestrians: the same tapered limbs and spheres as the skater, colours and height from
+// Pedestrian::look, legs and arms swing with walkPhase, raised arms while cheering, the
+// body tips over along fallDir after a hit and gets back up. Pigeons: small grey bodies,
+// wings flap in flight.
+void Game::drawAmbient(std::vector<DrawItem>& out, const Vec3& camPos) const {
+    if (!ambientEnabled) return;
+    static const Vec3 kJacket[] = {{0.20f, 0.30f, 0.55f}, {0.55f, 0.15f, 0.12f}, {0.18f, 0.40f, 0.25f},
+                                   {0.80f, 0.65f, 0.20f}, {0.30f, 0.30f, 0.32f}, {0.85f, 0.85f, 0.80f},
+                                   {0.45f, 0.25f, 0.50f}, {0.15f, 0.55f, 0.60f}};
+    static const Vec3 kPants[] = {{0.15f, 0.17f, 0.25f}, {0.25f, 0.22f, 0.18f}, {0.10f, 0.10f, 0.10f},
+                                  {0.45f, 0.42f, 0.35f}};
+    static const Vec3 kSkin[] = {{0.86f, 0.68f, 0.55f}, {0.72f, 0.52f, 0.38f}, {0.52f, 0.36f, 0.25f},
+                                 {0.36f, 0.24f, 0.16f}};
+    static const Vec3 kHair[] = {{0.10f, 0.08f, 0.06f}, {0.35f, 0.22f, 0.12f}, {0.70f, 0.55f, 0.30f},
+                                 {0.50f, 0.50f, 0.50f}};
+    auto mat = [](const Vec3& c, float spec) { return Material{0, 1.f, c, spec, 20.f, 0.9f, 0.f, 0.f, 0.f}; };
+    for (const Pedestrian& p : ambient.peds) {
+        if ((p.pos - camPos).len() > PED_DRAW_DIST) continue;
+        const int lk = p.look;
+        const float k = 0.92f + 0.16f * ((lk >> 9) & 7) / 7.f;          // height scale
+        Material jacket = mat(kJacket[lk & 7], 0.12f);
+        Material pants = mat(kPants[(lk >> 3) & 3], 0.1f);
+        Material skin = mat(kSkin[(lk >> 5) & 3], 0.15f);
+        Material hair = mat(kHair[(lk >> 7) & 3], 0.25f);
+        Material shoe = mat(((lk >> 12) & 1) ? Vec3(0.9f, 0.9f, 0.88f) : Vec3(0.12f, 0.1f, 0.09f), 0.3f);
+        // body frame, tipped over toward fallDir after a hit
+        Vec3 F(std::cos(p.yaw), 0, std::sin(p.yaw)), U(0, 1, 0);
+        Vec3 origin = p.pos;
+        if (p.state == PED_FALL) {
+            float a = 1.45f * smoothstepf(0.f, 0.35f, p.fallT) * (1.f - smoothstepf(1.8f, Ambient::FALL_TIME, p.fallT));
+            Vec3 D = p.fallDir;
+            U = U * std::cos(a) + D * std::sin(a);
+            Vec3 f2 = F - U * F.dot(U);
+            F = f2.len() > 0.05f ? f2.normalized() : Vec3(0, 1, 0);
+            origin = origin + Vec3(0, 0.12f * std::sin(a), 0);
+        }
+        Vec3 R = F.cross(U);
+        // cheering: little hops
+        bool cheer = p.cheerT > 0 && p.state == PED_WALK;
+        if (cheer) origin = origin + Vec3(0, 0.05f * std::fabs(std::sin(p.cheerT * 9.f)), 0);
+        auto P = [&](float x, float y, float z) { return origin + F * (x * k) + U * (y * k) + R * (z * k); };
+        Vec3 center = p.pos + Vec3(0, 0.9f, 0);
+        auto put = [&](const Mesh* m, const Mat4& xf, const Material& mt) {
+            DrawItem d{m, xf, mt};
+            d.center = center;
+            d.radius = 1.3f;
+            out.push_back(d);
+        };
+        // legs: swing around the hips, the forward leg lifts its foot
+        float ph = p.walkPhase;
+        for (int side = 0; side < 2; side++) {
+            float sgn = side ? 1.f : -1.f;
+            float phase = ph + (side ? 3.14159265f : 0.f);
+            float swing = std::sin(phase) * 0.42f;
+            float lift = 0.07f * std::max(0.f, std::cos(phase));
+            Vec3 hip = P(0, 0.92f, 0.10f * sgn);
+            Vec3 foot = P(std::sin(swing) * 0.86f, 0.92f - std::cos(swing) * 0.86f + lift, 0.11f * sgn);
+            if (p.state == PED_FALL) foot = P(0.05f, 0.08f, 0.16f * sgn);
+            Vec3 knee = (hip + foot) * 0.5f + F * (k * (0.03f + 0.06f * std::max(0.f, std::cos(phase))));
+            put(&mTaper, taperXform(hip, knee, 0.075f * k), pants);
+            put(&mTaper, taperXform(knee, foot + U * (0.06f * k), 0.058f * k), pants);
+            put(&mBox, Mat4::mul(Mat4::fromBasis(F, U, R, foot + F * (0.05f * k) + U * (0.03f * k)),
+                                 Mat4::scale({0.25f * k, 0.07f * k, 0.10f * k})), shoe);
+        }
+        // torso, head, hair
+        Vec3 hips = P(0, 0.95f, 0), chest = P(0.02f, 1.40f, 0);
+        put(&mSphere, Mat4::mul(Mat4::fromBasis(F, U, R, P(0, 0.97f, 0)),
+                                Mat4::scale({0.12f * k, 0.10f * k, 0.17f * k})), pants);
+        put(&mTaper, taperXform(hips, chest, 0.16f * k), jacket);
+        put(&mSphere, Mat4::mul(Mat4::fromBasis(F, U, R, P(0.01f, 1.36f, 0)),
+                                Mat4::scale({0.13f * k, 0.12f * k, 0.20f * k})), jacket);
+        Vec3 head = P(0.02f, 1.64f, 0);
+        put(&mTaper, taperXform(P(0.01f, 1.46f, 0), head, 0.05f * k), skin);
+        put(&mSphere, ballXform(head, 0.11f * k), skin);
+        put(&mSphere, Mat4::mul(Mat4::fromBasis(F, U, R, head - F * (0.025f * k) + U * (0.035f * k)),
+                                Mat4::scale({0.112f * k, 0.10f * k, 0.115f * k})), hair);
+        // arms: swing against the legs, up while cheering, out while falling
+        for (int side = 0; side < 2; side++) {
+            float sgn = side ? 1.f : -1.f;
+            Vec3 sho = P(0, 1.43f, 0.20f * sgn);
+            Vec3 hand;
+            if (cheer) {
+                float wave = std::sin(p.cheerT * 14.f + side) * 0.06f;
+                hand = P(0.08f, 2.02f + wave, 0.30f * sgn);
+            } else if (p.state == PED_FALL) {
+                hand = P(0.25f, 1.25f, 0.55f * sgn);
+            } else {
+                float swing = -std::sin(ph + (side ? 3.14159265f : 0.f)) * 0.35f;
+                hand = P(std::sin(swing) * 0.6f, 1.43f - std::cos(swing) * 0.6f, 0.25f * sgn);
+            }
+            Vec3 elb = (sho + hand) * 0.5f + (cheer ? R * (0.08f * k * sgn) : F * (-0.03f * k));
+            put(&mTaper, taperXform(sho, elb, 0.055f * k), jacket);
+            put(&mTaper, taperXform(elb, hand, 0.045f * k), jacket);
+            put(&mSphere, ballXform(hand, 0.045f * k), skin);
+            put(&mSphere, ballXform(sho, 0.065f * k), jacket);
+        }
+    }
+    const Material grey = mat({0.52f, 0.53f, 0.58f}, 0.2f);
+    const Material dark = mat({0.30f, 0.32f, 0.38f}, 0.35f);
+    const Material wingM = mat({0.44f, 0.45f, 0.50f}, 0.15f);
+    for (const Pigeon& b : ambient.birds) {
+        if ((b.pos - camPos).len() > PED_DRAW_DIST) continue;
+        Vec3 F(std::cos(b.yaw), 0, std::sin(b.yaw)), U(0, 1, 0);
+        Vec3 R = F.cross(U);
+        bool flying = b.state != PG_SIT;
+        // sitting: pecking bob of the head
+        float peck = flying ? 0.f : std::max(0.f, std::sin(b.timer * 9.f)) * 0.03f;
+        Vec3 body = b.pos + Vec3(0, 0.09f, 0);
+        auto put = [&](const Mesh* m, const Mat4& xf, const Material& mt) {
+            DrawItem d{m, xf, mt, false};
+            d.center = body;
+            d.radius = 0.4f;
+            out.push_back(d);
+        };
+        put(&mSphere, Mat4::mul(Mat4::fromBasis(F, U, R, body), Mat4::scale({0.13f, 0.075f, 0.07f})), grey);
+        put(&mSphere, ballXform(body + F * 0.11f + Vec3(0, 0.07f - peck, 0), 0.042f), dark);
+        put(&mBox, Mat4::mul(Mat4::fromBasis(F, U, R, body - F * 0.15f + Vec3(0, 0.01f, 0)),
+                             Mat4::scale({0.10f, 0.015f, 0.08f})), dark);                         // tail
+        if (flying) {
+            for (int side = 0; side < 2; side++) {
+                float sgn = side ? 1.f : -1.f;
+                float w = std::sin(b.flap) * 0.9f;
+                Vec3 outDir = (R * (std::cos(w) * sgn) + U * std::sin(w)).normalized();
+                Vec3 up2 = outDir.cross(F);
+                put(&mBox, Mat4::mul(Mat4::fromBasis(F, up2, outDir, body + outDir * 0.13f),
+                                     Mat4::scale({0.12f, 0.012f, 0.22f})), wingM);
+            }
+        }
+    }
+}
+
 void Game::collectDraws(std::vector<DrawItem>& out) const {
     drawDrops(out);
     drawMarker(out);

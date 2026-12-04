@@ -34,6 +34,8 @@ struct Synth {
     void bail(float impact);
     void blip(float pitch = 1.f);       // UI navigation
     void jingle(bool success);          // challenge success (rising) or fail (falling)
+    void cheer();                       // short crowd cheer (people nearby, big landing)
+    void flutter();                     // pigeons taking off
 
     // Mono output, frames samples in [-1, 1] at rate Hz. Silent (exact zeros) when idle.
     void mix(float* out, int frames, int rate);
@@ -57,6 +59,10 @@ private:
     float landEnv = 0, landNoise = 0, landPh = 0, landAmp = 0;
     float bailEnv = 0, bailNoise = 0, bailPh = 0, bailAmp = 0;
     float blipEnv = 0, blipPh = 0, blipFreq = 880;
+    // crowd cheer: band passed noise with a few voices wobbling in level
+    float cheerEnv = 0, cheerAtk = 0, lpCheer1 = 0, lpCheer2 = 0, cheerPh[3] = {0, 0, 0};
+    // wing flutter: noise bursts at the wing beat rate
+    float flutterEnv = 0, flutterPh = 0, lpFlutter = 0;
     // jingle: up to 4 notes in sequence
     float jingleT = -1, notePh = 0;
     bool jingleUp = true;

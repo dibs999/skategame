@@ -1761,6 +1761,282 @@ static void testReplay() {
     }
 }
 
+// horizontal distance from p to the polyline of a walk path
+static float distToPath(const WalkPath& w, const Vec3& p) {
+    float best = 1e9f;
+    size_t n = w.pts.size(), segs = w.closed ? n : n - 1;
+    for (size_t i = 0; i < segs; i++) {
+        Vec3 a = w.pts[i], b = w.pts[(i + 1) % n];
+        Vec3 ab(b.x - a.x, 0, b.z - a.z);
+        float t = clampf(((p.x - a.x) * ab.x + (p.z - a.z) * ab.z) / std::max(ab.dot(ab), 1e-6f), 0.f, 1.f);
+        best = std::min(best, std::hypot(a.x + ab.x * t - p.x, a.z + ab.z * t - p.z));
+    }
+    return best;
+}
+
+// empty city except for the pedestrians and birds the test places itself
+static void emptyAmbient(Game& g) {
+    g.resetSim(true);
+    g.ambient.peds.clear();
+    g.ambient.birds.clear();
+}
+
+static bool hasEvent(const Game& g, GameEventType t) {
+    for (const GameEvent& e : g.events) if (e.type == t) return true;
+    return false;
+}
+
+static void testAmbient() {
+    Input none;
+    // (1) walk paths and pigeon spots: flat street level ground, clear of solids and rails
+    {
+        Game g;
+        g.resetSim(true);
+        const World& w = g.world;
+        assert(w.walkPaths.size() >= 5 && w.pigeonSpots.size() >= 3);
+        for (const WalkPath& p : w.walkPaths) {
+            float L = pathLength(p);
+            assert(L > 20.f);
+            for (float d = 0; d <= L; d += 0.25f) {
+                Vec3 q = pathPoint(p, d);
+                assert(near(q.y, 0.f));
+                assert(near(w.supportHeight(q.x, q.z, 0.3f), 0.f));
+                assert(!w.insideSolid(q + Vec3(0, 0.5f, 0), Ambient::PED_R));
+                if (!walkable(w, q.x, q.z, 0.f, Ambient::PED_R)) {
+                    std::printf("FAIL walk path blocked at %.2f %.2f\n", q.x, q.z);
+                    assert(false);
+                }
+            }
+        }
+        for (const Pigeon& b : g.ambient.birds) assert(walkable(w, b.home.x, b.home.z, 0.f, 0.1f));
+        // 20 to 30 people with walking speeds 1.1 to 1.6 m/s, 3 to 4 groups of 6 to 10 birds
+        assert(g.ambient.peds.size() >= 20 && g.ambient.peds.size() <= 30);
+        for (const Pedestrian& p : g.ambient.peds) assert(p.speed >= 1.1f && p.speed <= 1.6f);
+        for (const Vec3& c : w.pigeonSpots) {
+            int n = 0;
+            for (const Pigeon& b : g.ambient.birds) if ((b.home - c).len() < 1.5f) n++;
+            assert(n >= 6 && n <= 10);
+        }
+        // determinism: same seed, same people and birds, also after a while
+        Game h;
+        h.resetSim(true);
+        assert(h.ambient.peds.size() == g.ambient.peds.size());
+        for (int i = 0; i < 600; i++) { g.update(none, DT); h.update(none, DT); }
+        for (size_t i = 0; i < g.ambient.peds.size(); i++) {
+            assert(g.ambient.peds[i].pos.x == h.ambient.peds[i].pos.x);
+            assert(g.ambient.peds[i].pos.z == h.ambient.peds[i].pos.z);
+            assert(g.ambient.peds[i].look == h.ambient.peds[i].look);
+        }
+        for (size_t i = 0; i < g.ambient.birds.size(); i++) assert(g.ambient.birds[i].pos.x == h.ambient.birds[i].pos.x);
+    }
+    // (2) 60 s of walking: everybody moves and stays on the path
+    {
+        Game g;
+        g.resetSim(true);
+        std::vector<float> walked(g.ambient.peds.size(), 0.f);
+        for (int i = 0; i < 60 * 120; i++) {
+            std::vector<Vec3> before;
+            for (const Pedestrian& p : g.ambient.peds) before.push_back(p.pos);
+            g.update(none, DT);
+            for (size_t k = 0; k < g.ambient.peds.size(); k++) {
+                const Pedestrian& p = g.ambient.peds[k];
+                walked[k] += (p.pos - before[k]).len();
+                assert(near(p.pos.y, 0.f));
+                assert(distToPath(g.world.walkPaths[p.pathIdx], p.pos) < 0.01f + std::fabs(p.dodge));
+            }
+        }
+        for (size_t k = 0; k < walked.size(); k++)
+            assert(walked[k] > 0.9f * g.ambient.peds[k].speed * 60.f);
+        // the open paths are walked back and forth, never past their ends
+        for (const Pedestrian& p : g.ambient.peds) {
+            const WalkPath& w = g.world.walkPaths[p.pathIdx];
+            assert(p.param >= 0.f && p.param <= pathLength(w) + 1e-3f);
+        }
+    }
+    // (3) a skater coming at 5 m/s head on: the pedestrian steps aside, no bail
+    {
+        Game g;
+        emptyAmbient(g);
+        const int lane = 3;                               // boardwalk along the sea wall
+        assert(near(g.world.walkPaths[lane].pts[0].z, 73.2f));
+        Pedestrian& p = g.ambient.place(g.world, lane, 20.f + 96.f, -1.f);
+        assert(near(p.pos.x, 20.f) && near(p.pos.z, 73.2f));
+        rollAt(g, {15, 0, 73.2f}, 0.f, 5.f);
+        float maxDodge = 0, minDist = 1e9f;
+        for (int i = 0; i < 480; i++) {
+            g.update(none, DT);
+            const Pedestrian& q = g.ambient.peds[0];
+            maxDodge = std::max(maxDodge, std::fabs(q.dodge));
+            minDist = std::min(minDist, std::hypot(g.s.pos.x - q.pos.x, g.s.pos.z - q.pos.z));
+            assert(g.s.state != S_BAIL);
+        }
+        assert(maxDodge > 0.8f);
+        assert(minDist > Ambient::PED_R + Game::SKATER_R);
+        assert(g.s.pos.x > g.ambient.peds[0].pos.x + 2.f);  // rolled past
+        // once the skater is gone the pedestrian walks back onto the path
+        for (int i = 0; i < 240; i++) g.update(none, DT);
+        assert(std::fabs(g.ambient.peds[0].dodge) < 0.01f);
+    }
+    // (4) a fast hit bails with WATCH OUT and slam points, the pedestrian goes down
+    {
+        Game g;
+        emptyAmbient(g);
+        Pedestrian& p = g.ambient.place(g.world, 3, 20.f + 96.f, -1.f);
+        p.canDodge = false;
+        p.speed = 0;
+        rollAt(g, {17, 0, 73.2f}, 0.f, 6.f);
+        bool bailed = false;
+        for (int i = 0; i < 240 && !bailed; i++) {
+            g.update(none, DT);
+            bailed = g.s.state == S_BAIL;
+        }
+        assert(bailed && g.s.bailText == "WATCH OUT");
+        assert(g.s.slamScore >= 50 + Game::PED_SLAM_BONUS);
+        assert(!g.s.slamParts.empty() && g.s.slamParts[0] == "BYSTANDER");
+        assert(hasEvent(g, EV_BAIL));
+        assert(g.ambient.peds[0].state == PED_FALL);
+        for (int i = 0; i < (int)((Ambient::FALL_TIME + 0.2f) * 120); i++) g.update(none, DT);
+        assert(g.ambient.peds[0].state == PED_WALK);                    // back on his feet
+        // a slow bump does not bail: the skater bounces off and stops
+        Game h;
+        emptyAmbient(h);
+        Pedestrian& q = h.ambient.place(h.world, 3, 20.f + 96.f, -1.f);
+        q.canDodge = false;
+        q.speed = 0;
+        rollAt(h, {17, 0, 73.2f}, 0.f, 2.f);
+        bool touched = false;
+        for (int i = 0; i < 360; i++) {
+            h.update(none, DT);
+            float d = std::hypot(h.s.pos.x - h.ambient.peds[0].pos.x, h.s.pos.z - h.ambient.peds[0].pos.z);
+            assert(d > Ambient::PED_R + Game::SKATER_R - 0.01f);
+            if (d < Ambient::PED_R + Game::SKATER_R + 0.02f) touched = true;
+            assert(h.s.state == S_GROUND);
+        }
+        assert(touched && h.s.speed < 0.3f);
+        assert(h.ambient.peds[0].state == PED_WALK);
+        // in the air below head height it bails at any speed
+        Game a;
+        emptyAmbient(a);
+        Pedestrian& r = a.ambient.place(a.world, 3, 20.f + 96.f, -1.f);
+        r.canDodge = false;
+        r.speed = 0;
+        rollAt(a, {19.f, 1.0f, 73.2f}, 0.f, 2.f);
+        a.s.state = S_AIR;
+        a.s.fallStart = 1.0f;
+        for (int i = 0; i < 60 && a.s.state != S_BAIL; i++) a.update(none, DT);
+        assert(a.s.state == S_BAIL && a.s.bailText == "WATCH OUT");
+        // switched off: nobody to hit
+        Game off;
+        emptyAmbient(off);
+        off.ambientEnabled = false;
+        Pedestrian& o = off.ambient.place(off.world, 3, 20.f + 96.f, -1.f);
+        o.canDodge = false;
+        o.speed = 0;
+        rollAt(off, {17, 0, 73.2f}, 0.f, 6.f);
+        for (int i = 0; i < 240; i++) { off.update(none, DT); assert(off.s.state != S_BAIL); }
+    }
+    // (5) pigeons take off when the skater rolls through the group and come back later
+    {
+        Game g;
+        g.resetSim(true);
+        g.ambient.peds.clear();
+        const Vec3 c = g.world.pigeonSpots[0];
+        std::vector<int> group, others;
+        for (int i = 0; i < (int)g.ambient.birds.size(); i++)
+            ((g.ambient.birds[i].home - c).len() < 1.5f ? group : others).push_back(i);
+        assert(group.size() >= 6);
+        rollAt(g, {c.x - 7, 0, c.z}, 0.f, 4.f);
+        bool event = false;
+        for (int i = 0; i < 300; i++) { g.update(none, DT); event = event || hasEvent(g, EV_PIGEONS); g.events.clear(); }
+        assert(event);
+        float maxY = 0;
+        for (int i : group) {
+            assert(g.ambient.birds[i].state == PG_FLY);
+            maxY = std::max(maxY, g.ambient.birds[i].pos.y);
+        }
+        assert(maxY > 2.f);
+        for (int i : others) assert(g.ambient.birds[i].state == PG_SIT);
+        // the skater leaves; after 8 to 12 s away and the flight home they sit again
+        rollAt(g, {-10, 0, 4}, 0.f, 0.f);
+        for (int i = 0; i < 30 * 120; i++) g.update(none, DT);
+        for (int i : group) {
+            const Pigeon& b = g.ambient.birds[i];
+            assert(b.state == PG_SIT && (b.pos - b.home).len() < 1e-3f);
+        }
+        // a slow roll by does not scare them
+        rollAt(g, {c.x - 7, 0, c.z}, 0.f, 1.5f);
+        for (int i = 0; i < 600; i++) g.update(none, DT);
+        for (int i : group) assert(g.ambient.birds[i].state == PG_SIT);
+    }
+    // (6) a big landed line makes the people nearby stop and cheer
+    {
+        Game g;
+        emptyAmbient(g);
+        g.ambient.place(g.world, 0, -50.f + 86.f, 1.f);                    // north sidewalk
+        g.ambient.place(g.world, 0, 0.f + 86.f, 1.f);                      // 50 m away
+        assert(near(g.ambient.peds[0].pos.x, -50.f) && near(g.ambient.peds[1].pos.x, 0.f));
+        rollAt(g, {-48, 0, 57}, 0.f, 0.f);
+        g.s.lineScore = 600;
+        Driver d(g);
+        d.in.jump = true;
+        d.step(0, 0);
+        d.in.jump = false;
+        assert(g.s.state == S_AIR);
+        assert(d.untilGround(3.f));
+        assert(g.ambient.peds[0].cheerT > 1.f);
+        assert(g.ambient.peds[1].cheerT == 0.f);
+        assert(hasEvent(g, EV_CHEER));
+        float param = g.ambient.peds[0].param;
+        for (int i = 0; i < 60; i++) g.update(none, DT);
+        assert(g.ambient.peds[0].param == param);                        // stands and cheers
+        for (int i = 0; i < 240; i++) g.update(none, DT);
+        assert(g.ambient.peds[0].cheerT == 0.f && g.ambient.peds[0].param != param);
+        // a plain landing without a line: nothing
+        g.events.clear();
+        g.s.lineScore = 0;
+        d.in.jump = true;
+        d.step(0, 0);
+        d.in.jump = false;
+        assert(d.untilGround(3.f));
+        assert(g.ambient.peds[0].cheerT == 0.f && !hasEvent(g, EV_CHEER));
+    }
+    // (7) a Spot Builder ledge across a plaza loop: the people there turn round at it,
+    // never walk into it and keep walking
+    {
+        Game g;
+        g.resetSim(true);
+        const int loop = 4;
+        assert(g.world.walkPaths[loop].closed && near(g.world.walkPaths[loop].pts[0].z, -4.f));
+        g.s.pos = {-26, 0, -1};
+        DropObject o;
+        o.type = D_LEDGE;
+        o.pos = {-26, 0, -4};
+        o.rot = 1;
+        assert(g.addDrop(o));
+        float x0, z0, x1, z1;
+        dropBounds(o, 0.f, x0, z0, x1, z1);
+        std::vector<float> walked(g.ambient.peds.size(), 0.f);
+        g.s.pos = {-10, 0, 4};
+        for (int i = 0; i < 60 * 120; i++) {
+            std::vector<Vec3> before;
+            for (const Pedestrian& p : g.ambient.peds) before.push_back(p.pos);
+            g.update(none, DT);
+            for (size_t k = 0; k < g.ambient.peds.size(); k++) {
+                const Pedestrian& p = g.ambient.peds[k];
+                walked[k] += (p.pos - before[k]).len();
+                bool inside = p.pos.x > x0 - 0.2f && p.pos.x < x1 + 0.2f && p.pos.z > z0 - 0.2f && p.pos.z < z1 + 0.2f;
+                assert(!inside);
+            }
+        }
+        int onLoop = 0;
+        for (size_t k = 0; k < walked.size(); k++) {
+            if (g.ambient.peds[k].pathIdx == loop) onLoop++;
+            assert(walked[k] > 20.f);
+        }
+        assert(onLoop >= 2);
+    }
+}
+
 int main() {
     testGestures();
     testGame();
@@ -1770,6 +2046,7 @@ int main() {
     testTransitions();
     testSpotBuilder();
     testReplay();
+    testAmbient();
     std::printf("all game tests passed\n");
     return 0;
 }
