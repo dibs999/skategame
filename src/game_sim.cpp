@@ -115,6 +115,19 @@ static void resetRide(Skater& s) {
     s.balance = 0;
     s.wallT = 0; s.wallCooldown = 0;
     s.grindExitR = 0;
+    s.dispYawOff = s.dispPitchOff = 0;   // bail and teleports (a landing lets them decay)
+}
+
+Vec3 Game::grindBoardDir() const {
+    Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
+    if (s.grindEdge < 0 || s.grindEdge >= (int)world.edges.size()) return f;
+    const GrindEdge& e = world.edges[s.grindEdge];
+    Vec3 d = (e.b - e.a).normalized();
+    if (d.dot(f) < 0) d = -d;
+    float slope = std::asin(clampf(d.y, -1.f, 1.f)) + s.dispPitchOff;
+    float head = std::atan2(d.z, d.x) + s.dispYawOff;
+    float ch = std::cos(slope);
+    return {ch * std::cos(head), std::sin(slope), ch * std::sin(head)};
 }
 
 // Grind edge in reach of the skater. In the air after rolling off an edge (exit zone
@@ -365,6 +378,7 @@ void Game::tryGrind(float stickX, float stickY) {
     s.balance = 0;
     s.grindDist = 0;
     s.yaw = travelYaw;
+    s.dispYawOff = s.dispPitchOff = 0;
     s.bodySpin = 0; s.spinRate = 0;
     s.resetBoardAnim();
     s.grab = G_NONE;
@@ -782,6 +796,9 @@ void Game::update(const Input& in, float dt) {
     }
     shake = dampf(shake, 0, 6, dt);
     flash = dampf(flash, 0, 7, dt);
+    // joint smoothing: displayed heading and grind slope catch up with the physics
+    s.dispYawOff = dampf(s.dispYawOff, 0.f, DISP_TURN_RATE, dt);
+    s.dispPitchOff = dampf(s.dispPitchOff, 0.f, DISP_TURN_RATE, dt);
     // revert: ground 180 unwinds
     if (s.revertTarget != 0.f) {
         s.revertYaw = dampf(s.revertYaw, s.revertTarget, 14, dt);
@@ -1016,7 +1033,11 @@ void Game::update(const Input& in, float dt) {
             s.grindEdge = next;
             s.grindT = startsAtA ? k : 1.f - k;
             s.vel = out * std::abs(sp);
-            s.yaw = std::atan2(out.z, out.x);
+            float newYaw = std::atan2(out.z, out.x);
+            // the display keeps the old heading and slope and turns over smoothly
+            s.dispYawOff = wrapAngle(s.dispYawOff + wrapAngle(s.yaw - newYaw));
+            s.dispPitchOff += std::asin(clampf(dirV.y, -1.f, 1.f)) - std::asin(clampf(out.y, -1.f, 1.f));
+            s.yaw = newYaw;
             Vec3 c = ne.a + nab * s.grindT;
             s.pos = {c.x, c.y + 0.02f, c.z};
             s.lean = dampf(s.lean, s.balance * 0.4f, 6, dt);

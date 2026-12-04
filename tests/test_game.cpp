@@ -1200,6 +1200,60 @@ static void testStickInterplay() {
         assert(g.s.state == S_GROUND || g.s.state == S_BAIL);
         assert(g.s.state == S_BAIL || g.s.totalScore > 0);
     }
+    // round 3: the joints set yaw / slope in one step, the display turns over smoothly.
+    // Bowl and pool coping (heading) and the kink rail (slope): the displayed board
+    // direction changes by less than 3 degrees per substep while the physical one
+    // jumps, and the offset is under 1 degree 0.3 s after a joint
+    for (int k = 0; k < 3; k++) {
+        Game g;
+        g.resetSim(true);
+        g.s = Skater();
+        g.s.state = S_AIR;
+        if (k < 2) {
+            float cx = k ? World::POOL_X : World::BOWL_X, cz = k ? World::POOL_Z : World::BOWL_Z;
+            float r = (k ? World::POOL_R : World::BOWL_R) + 0.02f;
+            g.s.pos = {cx + r, 0.35f, cz + 0.2f};
+            g.s.vel = {0, 0, 6};
+        } else {
+            g.s.pos = {-10, 1.2f, -29.6f};         // Backlot DIY kink rail
+            g.s.vel = {0, 0, 5};
+        }
+        g.s.yaw = PI * 0.5f;
+        g.s.fallStart = g.s.pos.y;
+        Driver d(g);
+        const float stepMax = 3.f * PI / 180.f, oneDeg = PI / 180.f;
+        auto angleOf = [](const Vec3& a, const Vec3& b) {
+            return std::acos(clampf(a.normalized().dot(b.normalized()), -1.f, 1.f));
+        };
+        Vec3 prevDisp, prevPhys;
+        int prevEdge = -1, joints = 0, decayChecks = 0, lastJoint = -1000;
+        float maxDisp = 0, maxPhys = 0, maxYawStep = 0;
+        float prevYaw = g.s.dispYaw();
+        for (int i = 0; i < 1800; i++) {
+            d.step(0, 0);
+            if (i == lastJoint + 36 && g.s.state != S_BAIL) {   // 0.3 s after the latest joint
+                assert(std::fabs(g.s.dispYawOff) < oneDeg && std::fabs(g.s.dispPitchOff) < oneDeg);
+                decayChecks++;
+            }
+            if (g.s.state != S_GRIND) { prevEdge = -1; continue; }
+            Vec3 disp = g.grindBoardDir();
+            const GrindEdge& e = g.world.edges[g.s.grindEdge];
+            Vec3 phys = (e.b - e.a).normalized();
+            if (phys.dot(g.s.vel) < 0) phys = -phys;
+            if (prevEdge >= 0) {
+                maxDisp = std::max(maxDisp, angleOf(disp, prevDisp));
+                maxPhys = std::max(maxPhys, angleOf(phys, prevPhys));
+                maxYawStep = std::max(maxYawStep, std::fabs(wrapAngle(g.s.dispYaw() - prevYaw)));
+                if (g.s.grindEdge != prevEdge) { joints++; lastJoint = i; }
+            }
+            prevDisp = disp; prevPhys = phys; prevEdge = g.s.grindEdge;
+            prevYaw = g.s.dispYaw();
+        }
+        assert(joints >= 2);
+        assert(maxPhys > 5.f * oneDeg);                 // the edges themselves jump
+        assert(maxDisp < stepMax && maxYawStep < stepMax);
+        assert(decayChecks >= 1);
+    }
     // a slow grind on a long rail stalls: the rider drops off before the end and lands
     {
         Game g;

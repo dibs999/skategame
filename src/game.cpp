@@ -108,10 +108,8 @@ Mat4 Game::boardMatrix() const {
     Mat4 switchRot = Mat4::rotateY(s.switchStance ? 3.14159265f : 0.f);
     if (s.state == S_GRIND && s.grindEdge >= 0) {
         // board along the edge (pitched to its slope), then the grind / slide pose
-        Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
-        auto& e = world.edges[s.grindEdge];
-        Vec3 d = (e.b - e.a).normalized();
-        if (d.dot(f) < 0) d = -d;
+        // (smoothed over kink and coping joints)
+        Vec3 d = grindBoardDir();
         Vec3 upG = (Vec3(0, 1, 0) - d * d.y).normalized();
         Vec3 rightG = d.cross(upG).normalized();
         Vec3 up2 = rightG.cross(d);
@@ -233,7 +231,7 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     float yawBody = yawB + (s.switchStance ? 3.14159265f : 0.f);
     Vec3 bF(-std::sin(yawBody), 0, std::cos(yawBody));     // chest / toes
     Vec3 bR(-std::cos(yawBody), 0, -std::sin(yawBody));    // body right (toward the tail)
-    Vec3 travel(std::cos(s.yaw), 0, std::sin(s.yaw));
+    Vec3 travel(std::cos(s.dispYaw()), 0, std::sin(s.dispYaw()));
     float cr = s.crouchVis;
     bool air = (s.state == S_AIR);
     bool bail_ = (s.state == S_BAIL);

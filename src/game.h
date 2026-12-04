@@ -134,6 +134,10 @@ struct Skater {
     float grindDist = 0;
     GrindType grindType = GT_5050;
     float grindSide = 1;    // +1 / -1: which way slides and angled grinds turn
+    // displayed minus physical heading / grind slope (rad). A joint of a kink rail or a
+    // coping sets yaw and the edge slope in one step; these offsets take up the jump and
+    // decay with Game::DISP_TURN_RATE, so body, board and camera turn smoothly
+    float dispYawOff = 0, dispPitchOff = 0;
     // manual
     bool manualNose = false;
     float manualHoldT = 0;  // time the stick sat in the manual band on the ground
@@ -183,13 +187,17 @@ struct Skater {
     void resetBoardAnim() { flip = F_NONE; flipPhase = 0; boardRoll = boardSpin = boardPitch = 0; }
     bool grindIsSlide() const { return grindDef(grindType).slide; }
     // heading plus the visual body spin and revert (without the switch half turn)
-    float visYaw() const { return yaw + bodySpin + revertYaw + slideYaw; }
+    float visYaw() const { return dispYaw() + bodySpin + revertYaw + slideYaw; }
+    // smoothed heading (body, board and camera), physics uses yaw
+    float dispYaw() const { return yaw + dispYawOff; }
 };
 
 struct Game {
     // body spin in the air: full left stick spins at SPIN_MAX rad/s (2.5 turns/s),
     // the spin rate follows the stick with rate SPIN_DAMP (1/s)
     static constexpr float SPIN_MAX = 2.5f * 6.2831853f, SPIN_DAMP = 7.f;
+    // decay rate (1/s) of Skater::dispYawOff / dispPitchOff after a grind joint
+    static constexpr float DISP_TURN_RATE = 12.f;
     World world;
     TexSet tex;
     Skater s;
@@ -271,4 +279,7 @@ struct Game {
     void drawSkater(std::vector<DrawItem>& out) const;
     void drawBoard(std::vector<DrawItem>& out, const Mat4& bm, bool loose) const;
     Mat4 boardMatrix() const;
+    // S_GRIND: displayed board direction (unit, along travel, pitched to the edge slope)
+    // with the joint smoothing offsets applied. GL-free (game_sim.cpp).
+    Vec3 grindBoardDir() const;
 };

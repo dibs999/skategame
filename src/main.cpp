@@ -452,7 +452,7 @@ int main(int argc, char** argv) {
         camDip = dampf(camDip, 0, 7, frameDt);
         {
             // heading lags the skater a bit so carves feel weighty; bail keeps the last heading
-            if (game.s.state != S_BAIL) camYaw = dampAngle(camYaw, game.s.yaw, 5.5f, frameDt);
+            if (game.s.state != S_BAIL) camYaw = dampAngle(camYaw, game.s.dispYaw(), 5.5f, frameDt);
             Vec3 f(std::cos(camYaw), 0, std::sin(camYaw));
             Vec3 rgt(-std::sin(camYaw), 0, std::cos(camYaw));
             float sp = game.s.speed;

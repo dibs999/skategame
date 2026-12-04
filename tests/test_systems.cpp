@@ -1,5 +1,6 @@
 // CPU-only tests for the Spot Challenges (src/challenge.cpp), the Game event queue and
-// challenge hooks (src/game_sim.cpp) and the procedural synthesizer (src/audio.cpp).
+// challenge hooks (src/game_sim.cpp), the procedural synthesizer (src/audio.cpp) and the
+// glyph coverage of the HUD vector font (src/vfont.h).
 #undef NDEBUG
 #include <cassert>
 #include <cmath>
@@ -11,6 +12,8 @@
 #include "audio.h"
 #include "challenge.h"
 #include "game.h"
+#include "vfont.h"
+#include <cctype>
 
 static const float DT = 1.f / 120.f;
 
@@ -430,11 +433,108 @@ static void testSynth() {
     assert(surfaceAt(84, 14) == SURF_CONCRETE);    // Floodway Ditch
 }
 
+// every character the HUD can draw has a glyph (VFont::draw uppercases, skips spaces)
+static void checkGlyphs(const VFont& f, const std::string& s, const char* where) {
+    for (char cc : s) {
+        char c = (char)std::toupper((unsigned char)cc);
+        if (c == ' ') continue;
+        if (!f.g.count(c)) {
+            std::printf("missing glyph '%c' in \"%s\" (%s)\n", c, s.c_str(), where);
+            assert(false && "missing font glyph");
+        }
+    }
+}
+
+// string literals of a source file (comments, #include lines and printf-style escapes
+// skipped): every HUD, trick, bail and challenge text comes from these files
+static std::vector<std::string> sourceStrings(const std::string& path) {
+    std::FILE* fp = std::fopen(path.c_str(), "rb");
+    if (!fp) std::printf("cannot open %s\n", path.c_str());
+    assert(fp);
+    std::string src;
+    char buf[4096];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof buf, fp)) > 0) src.append(buf, n);
+    std::fclose(fp);
+    std::vector<std::string> out;
+    size_t i = 0;
+    while (i < src.size()) {
+        char c = src[i];
+        if (c == '/' && i + 1 < src.size() && src[i + 1] == '/') {
+            while (i < src.size() && src[i] != '\n') i++;
+        } else if (c == '/' && i + 1 < src.size() && src[i + 1] == '*') {
+            size_t e = src.find("*/", i + 2);
+            i = e == std::string::npos ? src.size() : e + 2;
+        } else if (c == '#' && src.compare(i, 8, "#include") == 0) {
+            while (i < src.size() && src[i] != '\n') i++;
+        } else if (c == '\'') {                     // char literal ('"', '\'')
+            i++;
+            if (i < src.size() && src[i] == '\\') i++;
+            i += 2;
+        } else if (c == '"') {
+            std::string s;
+            i++;
+            while (i < src.size() && src[i] != '"') {
+                if (src[i] == '\\') { i += 2; continue; }   // \n, \" etc. are not drawn
+                s += src[i++];
+            }
+            i++;
+            out.push_back(s);
+        } else {
+            i++;
+        }
+    }
+    return out;
+}
+
+static void testFontCoverage() {
+    VFont f;
+    // new glyphs of round 3
+    assert(f.g.count(',') && f.g.count('\'') && f.g.count('?'));
+    // string literals of the HUD, the sim (trick, grind, bail and slam texts), the
+    // challenge table and the map (spot names)
+    std::string root(__FILE__);
+    root = root.substr(0, root.rfind('/') + 1) + "../src/";
+    const char* files[] = {"hud.h", "game_sim.cpp", "challenge.cpp", "world_layout.cpp", "gfx_settings.h"};
+    for (const char* fn : files) {
+        std::vector<std::string> lits = sourceStrings(root + fn);
+        assert(!lits.empty());
+        for (const std::string& s : lits) checkGlyphs(f, s, fn);
+    }
+    // built names at runtime
+    for (int i = 0; i < F_COUNT; i++) checkGlyphs(f, flipDef((Flip)i).name, "flipDef");
+    for (int i = 0; i < GT_COUNT; i++) checkGlyphs(f, grindDef((GrindType)i).name, "grindDef");
+    Game g;
+    g.resetSim(true);
+    for (const Spot& sp : g.world.spots) checkGlyphs(f, sp.name, "spot");
+    const ChallengeSet& cs = g.challenges;
+    assert(!cs.list.empty());
+    for (int i = 0; i < (int)cs.list.size(); i++) {
+        checkGlyphs(f, cs.list[i].name, "challenge");
+        checkGlyphs(f, cs.goalText(i), "goalText");
+        checkGlyphs(f, cs.progressText(i, cs.list[i].target * 0.5f), "progressText");
+    }
+    const float pi = 3.14159265f;
+    const float spins[] = {0.f, pi, -pi * 2.f, pi * 3.f};
+    for (int fl = 0; fl < F_COUNT; fl++)
+        for (int gr = G_NONE; gr <= G_TAIL; gr++)
+            for (float sp : spins)
+                for (int sw = 0; sw < 2; sw++) {
+                    g.s.flip = (Flip)fl;
+                    g.s.grab = (Grab)gr;
+                    g.s.bodySpin = sp;
+                    g.s.switchStance = sw;
+                    g.s.nollie = sw;
+                    checkGlyphs(f, g.airTrickName(), "airTrickName");
+                }
+}
+
 int main() {
     testChallengeTable();
     testChallengeLogic();
     testGameEvents();
     testSynth();
+    testFontCoverage();
     std::printf("all systems tests passed\n");
     return 0;
 }
