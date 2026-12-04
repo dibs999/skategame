@@ -1,12 +1,13 @@
 // HUD: Skate 3-style layout drawn with the vector stroke font. Trick feed bottom-left,
 // line score with multiplier and combo timer bottom-centre, balance meters (horizontal
 // for grinds, vertical for manuals), Spot Challenge panel top-left, minimap top-right,
-// SLAM SCORE panel after a bail, the SPOT BUILDER panel, plus the session menu, pause
-// and help overlays.
+// SLAM SCORE panel after a bail, the SPOT BUILDER panel, the REPLAY EDITOR timeline,
+// plus the session menu, pause and help overlays.
 #pragma once
 #include "vfont.h"
 #include "game.h"
 #include "gfx_settings.h"
+#include "camera.h"
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -14,9 +15,10 @@
 
 // Overlay state (input handling in main.cpp). UI_SESSION lists the Spot Challenges,
 // UI_PAUSE the pause items, UI_HELP the control reference, UI_BUILD the Spot Builder
-// (Game::building, the simulation stands still).
-enum UiMode { UI_PLAY, UI_SESSION, UI_PAUSE, UI_HELP, UI_BUILD };
-enum PauseItem { PI_RESUME, PI_ABORT, PI_HELP, PI_QUIT };
+// (Game::building, the simulation stands still), UI_REPLAY the REPLAY EDITOR
+// (Game::replaying, the simulation stands still, only the timeline HUD is drawn).
+enum UiMode { UI_PLAY, UI_SESSION, UI_PAUSE, UI_HELP, UI_BUILD, UI_REPLAY };
+enum PauseItem { PI_RESUME, PI_REPLAY, PI_ABORT, PI_HELP, PI_QUIT };
 
 struct UiState {
     static constexpr int ROWS = 10;     // visible rows in the session menu
@@ -26,10 +28,30 @@ struct UiState {
     std::vector<int> order;             // challenge indices, nearest spot first
     bool muted = false;
     bool audioOk = false;
+    int replayCam = RC_FOLLOW;          // REPLAY EDITOR camera (camera.h)
+    Vec3 tripod{0, 0, 0};               // tripod spot of the current clip
+
+    // REPLAY EDITOR: opens at the start of the clip; the tripod stands beside its start
+    bool openReplay(Game& g) {
+        if (!g.enterReplay()) return false;
+        mode = UI_REPLAY;
+        placeTripod(g);
+        return true;
+    }
+    void placeTripod(const Game& g) {
+        if (g.replay.size() == 0) return;
+        const ReplayFrame& f0 = g.replay.at(0);
+        tripod = replayTripod(g.world, f0.pos, f0.yaw + f0.dispYawOff);
+    }
+    void cycleReplayCam(const Game& g) {
+        replayCam = (replayCam + 1) % RC_COUNT;
+        if (replayCam == RC_TRIPOD) placeTripod(g);
+    }
 
     // pause items for the current game state (ABORT only while a challenge runs)
     static std::vector<int> pauseItems(const Game& g) {
         std::vector<int> v{PI_RESUME};
+        if (g.replay.size() >= 2 && !g.building) v.push_back(PI_REPLAY);
         if (g.challenges.running()) v.push_back(PI_ABORT);
         v.push_back(PI_HELP);
         v.push_back(PI_QUIT);
@@ -38,6 +60,7 @@ struct UiState {
     static const char* pauseName(int it) {
         switch (it) {
         case PI_RESUME: return "RESUME";
+        case PI_REPLAY: return "REPLAY EDITOR";
         case PI_ABORT: return "ABORT CHALLENGE";
         case PI_HELP: return "HELP";
         default: return "QUIT";
@@ -277,7 +300,7 @@ struct HUD {
             {"CTRL / C", "HOLD AND RELEASE: OLLIE"}, {"Q / E", "GRAB FRONT / BACK HAND"},
             {"F / G", "NOSEGRAB / TAILGRAB"},   {"M / T", "SET / GO TO MARKER"},
             {"N", "NEXT SPOT"},                 {"TAB", "SPOT CHALLENGES"},
-            {"B", "SPOT BUILDER"},
+            {"B", "SPOT BUILDER"},              {"R", "REPLAY EDITOR"},
             {"ESC / P", "PAUSE"},               {"K", "SOUND ON / OFF"},
             {"H", "GRAPHICS + FLICK SHEET"},    {"F1 - F4", "SHADOWS BLOOM FXAA BLUR"},
         };
@@ -287,7 +310,7 @@ struct HUD {
             {"LT / RT", "GRAB FRONT / BACK HAND"}, {"Y", "GO TO MARKER"},
             {"DPAD DOWN", "SET MARKER"},        {"DPAD RIGHT", "NEXT SPOT"},
             {"BACK", "SPOT CHALLENGES"},        {"START", "PAUSE"},
-            {"DPAD LEFT", "SPOT BUILDER"},
+            {"DPAD LEFT", "SPOT BUILDER"},      {"LB", "REPLAY EDITOR"},
             {"MENUS", "DPAD MOVE  A OK  B BACK"},
         };
         static const char* mouse[][2] = {
@@ -343,12 +366,62 @@ struct HUD {
         font.draw(lb, pad, W / 2 - font.textWidth(pad, 1.6f * u) / 2, H - 44 * u, 1.6f * u, dim);
     }
 
+    // REPLAY EDITOR: title and camera top-left, trick label of the frame bottom-left,
+    // timeline with the playhead (slow motion stretches marked) and the keys at the bottom.
+    void drawReplay(LineBatch& lb, const Game& g, const UiState& ui, int W, int H, float u,
+                    const Vec3& white, const Vec3& dim, const Vec3& accent) {
+        const ReplayBuffer& r = g.replay;
+        char b[96];
+        // letterbox bars: the replay looks like a clip
+        fillRect(lb, 0, 0, (float)W, 30 * u, {0, 0, 0}, 0.85f, 2.f);
+        fillRect(lb, 0, H - 112 * u, (float)W, (float)H, {0, 0, 0}, 0.7f, 2.f);
+        font.drawBold(lb, "REPLAY EDITOR", 18 * u, 46 * u, 3.0f * u, accent);
+        snprintf(b, sizeof b, "CAM  %s", replayCamName(ui.replayCam));
+        font.draw(lb, b, 18 * u, 74 * u, 2.0f * u, white);
+        const char* st = g.replayPaused ? "PAUSED" : "PLAYING";
+        font.drawBold(lb, st, W - 18 * u - font.textWidth(st, 2.6f * u), 46 * u, 2.6f * u,
+                      g.replayPaused ? dim : accent);
+        snprintf(b, sizeof b, "SPEED %gX", g.replaySpeed());
+        font.draw(lb, b, W - 18 * u - font.textWidth(b, 2.0f * u), 74 * u, 2.0f * u, white);
+        if (g.replayCur.timeScale < 0.98f)
+            font.draw(lb, "SLOW-MO", W / 2 - font.textWidth("SLOW-MO", 2.2f * u) / 2, 46 * u, 2.2f * u, accent);
+        if (g.replayCur.label[0])
+            font.drawBold(lb, g.replayCur.label, 18 * u, H - 150 * u, 3.4f * u, white);
+        // timeline
+        float x0 = 60 * u, x1 = W - 60 * u, y = H - 92 * u, h = 10 * u;
+        float t0 = r.startTime(), len = std::max(r.duration(), 1e-3f);
+        frameRect(lb, x0, y, x1, y + h, dim, 0.9f);
+        float k = clampf((g.replayT - t0) / len, 0.f, 1.f);
+        fillRect(lb, x0, y + 2 * u, x0 + (x1 - x0) * k, y + h - 2 * u, accent, 0.75f, 1.5f);
+        for (int i = 0; i < r.size(); i += 6) {           // slow motion stretches
+            const ReplayFrame& f = r.at(i);
+            if (f.timeScale >= 0.98f) continue;
+            float fx = x0 + (x1 - x0) * (f.t - t0) / len;
+            lb.line({fx, y + h + 2 * u, 0}, {fx, y + h + 6 * u, 0}, {0.45f, 0.75f, 1.f}, 0.9f);
+        }
+        float px = x0 + (x1 - x0) * k;
+        lb.line({px, y - 6 * u, 0}, {px, y + h + 6 * u, 0}, white, 1.f);
+        lb.line({px - 5 * u, y - 10 * u, 0}, {px + 5 * u, y - 10 * u, 0}, white, 1.f);
+        lb.line({px - 5 * u, y - 10 * u, 0}, {px, y - 5 * u, 0}, white, 1.f);
+        lb.line({px + 5 * u, y - 10 * u, 0}, {px, y - 5 * u, 0}, white, 1.f);
+        snprintf(b, sizeof b, "%.1f / %.1f S", g.replayT - t0, r.duration());
+        font.draw(lb, b, x0, y + 18 * u, 1.8f * u, white);
+        const char* kb = "SPACE PLAY/PAUSE  LEFT/RIGHT SCRUB  UP/DOWN SPEED  C CAMERA  HOME START  R/ESC BACK";
+        const char* pad = "A PLAY/PAUSE  LEFT STICK SCRUB  DPAD UP/DOWN SPEED  Y CAMERA  X START  B BACK";
+        font.draw(lb, kb, W / 2 - font.textWidth(kb, 1.6f * u) / 2, H - 44 * u, 1.6f * u, dim);
+        font.draw(lb, pad, W / 2 - font.textWidth(pad, 1.6f * u) / 2, H - 24 * u, 1.6f * u, dim);
+    }
+
     void draw(LineBatch& lb, const Game& g, int W, int H, const GfxSettings& gfx, const UiState& ui) {
         const Skater& s = g.s;
         float u = H / 540.f; // ui scale unit
         Vec3 white{0.95f, 0.95f, 0.92f};
         Vec3 dim{0.6f, 0.62f, 0.65f};
         Vec3 accent{1.0f, 0.55f, 0.15f};
+        if (ui.mode == UI_REPLAY) {           // the normal HUD is hidden in the replay
+            drawReplay(lb, g, ui, W, H, u, white, dim, accent);
+            return;
+        }
         float z = 0;
         char buf[64];
 
@@ -463,7 +536,7 @@ struct HUD {
         drawMinimap(lb, g, W, u, white, dim, accent);
 
         // controls hint (small, bottom-center; the builder panel shows its own keys)
-        const char* hint = "W PUSH  S BRAKE  A/D CARVE+SPIN  ARROWS OR RMB+MOUSE STICK-FLICK  SPACE POP  Q/E GRAB  M/T MARKER  N NEXT SPOT  B BUILDER  TAB CHALLENGES  ESC PAUSE  K SOUND  H GRAPHICS";
+        const char* hint = "W PUSH  S BRAKE  A/D CARVE+SPIN  ARROWS OR RMB+MOUSE STICK-FLICK  SPACE POP  Q/E GRAB  M/T MARKER  N NEXT SPOT  B BUILDER  R REPLAY  TAB CHALLENGES  ESC PAUSE  K SOUND  H GRAPHICS";
         if (ui.mode != UI_BUILD)
             font.draw(lb, hint, W / 2 - font.textWidth(hint, 1.6f * u) / 2, H - 22 * u, 1.6f * u, dim, 0.75f);
 

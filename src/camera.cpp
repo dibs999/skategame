@@ -1,4 +1,4 @@
-// Chase camera collision (see camera.h). No GL calls, unit tested.
+// Chase camera collision and the replay cameras (see camera.h). No GL calls, unit tested.
 #include "camera.h"
 #include <cmath>
 
@@ -94,4 +94,65 @@ Vec3 resolveCamera(const World& w, const Vec3& pivot, const Vec3& desired,
     // 5) nothing free: stay where the camera was, if that is still free
     if (!cameraBlocked(w, prevCam, riderY)) return prevCam;
     return pivot;
+}
+
+const char* replayCamName(int mode) {
+    switch (mode) {
+    case RC_FOLLOW: return "FOLLOW CAM";
+    case RC_TRIPOD: return "TRIPOD";
+    case RC_LENS: return "FISHEYE LENS";
+    default: return "ORBIT";
+    }
+}
+
+Vec3 replayTripod(const World& w, const Vec3& start, float startYaw) {
+    Vec3 right(-std::sin(startYaw), 0, std::cos(startYaw));
+    Vec3 pivot = start + Vec3(0, 0.8f, 0);
+    Vec3 desired = start + right * TRIPOD_SIDE + Vec3(0, TRIPOD_H, 0);
+    return resolveCamera(w, pivot, desired, desired, start.y);
+}
+
+ReplayShot replayCamera(const World& w, int mode, const Vec3& rider, float yaw, float clipT,
+                        const Vec3& tripod, const Vec3& prevCam) {
+    Vec3 f(std::cos(yaw), 0, std::sin(yaw));
+    Vec3 right(-f.z, 0, f.x);
+    Vec3 pivot = rider + Vec3(0, 0.8f, 0);
+    ReplayShot sh;
+    Vec3 desired;
+    switch (mode) {
+    case RC_TRIPOD:
+        sh.pos = tripod;
+        sh.target = rider + Vec3(0, 0.7f, 0);
+        sh.fov = 62.f;
+        sh.distort = 0.03f;
+        return sh;
+    case RC_LENS:   // low beside the tail, looking up at the board
+        desired = rider - f * 1.3f + right * 0.8f + Vec3(0, 0.30f, 0);
+        sh.target = rider + f * 0.3f + Vec3(0, 0.55f, 0);
+        sh.fov = 104.f;
+        sh.distort = 0.16f;
+        break;
+    case RC_ORBIT: {
+        float a = yaw + 3.14159265f + clipT * 0.45f;
+        desired = rider + Vec3(std::cos(a) * 3.6f, 1.3f, std::sin(a) * 3.6f);
+        sh.target = rider + Vec3(0, 0.7f, 0);
+        sh.fov = 72.f;
+        sh.distort = 0.03f;
+        break;
+    }
+    default:        // follow: the filmer a few metres behind
+        desired = rider - f * 3.0f + Vec3(0, 1.0f, 0);
+        sh.target = rider + f * 0.8f + Vec3(0, 0.7f, 0);
+        sh.fov = 82.f;
+        sh.distort = 0.04f;
+        break;
+    }
+    sh.pos = resolveCamera(w, pivot, desired, prevCam, rider.y);
+    // pulled in by a wall: the look-ahead shrinks with the distance, so a close camera
+    // still frames the rider instead of the space beside him
+    Vec3 core = rider + Vec3(0, 0.6f, 0);
+    float want = (desired - pivot).len();
+    float k = want > 1e-3f ? clampf((sh.pos - pivot).len() / want, 0.f, 1.f) : 1.f;
+    sh.target = core + (sh.target - core) * k;
+    return sh;
 }

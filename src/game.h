@@ -9,6 +9,7 @@
 #include "flick.h"
 #include "challenge.h"
 #include "builder.h"
+#include "replay.h"
 #include <vector>
 #include <string>
 #include <deque>
@@ -245,6 +246,29 @@ struct Game {
     bool undoDrop();
     void clearDrops();
     void rebuildDrops();
+    // REPLAY EDITOR (replay.h, replay.cpp): Game::update records the last 30 s. While
+    // replaying the simulation stands still (update does nothing) and the pose at the
+    // playhead is drawn from replaySkater; the live skater is never touched.
+    ReplayBuffer replay;
+    bool replaying = false;
+    bool replayPaused = false;
+    float replayT = 0;          // playhead on the replay clock
+    int replaySpeedIdx = 2;     // into REPLAY_SPEEDS
+    ReplayFrame replayCur;      // frame at the playhead
+    Skater replaySkater;        // replayCur applied to a copy of the live skater
+    static constexpr int REPLAY_SPEED_COUNT = 4;
+    static constexpr float REPLAY_SPEEDS[REPLAY_SPEED_COUNT] = {0.25f, 0.5f, 1.f, 2.f};
+    static constexpr float REPLAY_SCRUB = 4.f;   // clip seconds per real second at full stick
+    ReplayFrame replayFrame() const;             // live pose (with world-dependent fields)
+    bool enterReplay();         // needs two recorded frames, not while building
+    void exitReplay();          // live play resumes exactly where it stopped
+    void replaySeek(float t);   // clamped to the clip
+    void replayAdvance(float realDt);            // plays at replaySpeed(), pauses at the end
+    void replayScrub(float rate, float realDt);  // rate -1..1, pauses the playback
+    void replayTogglePlay();    // at the end: starts again from the beginning
+    void replaySpeedStep(int d);
+    float replaySpeed() const { return REPLAY_SPEEDS[replaySpeedIdx]; }
+    const Skater& viewSkater() const;            // replayed skater while replaying, else s
     // skater/board meshes (built once)
     Mesh mCapsule, mSphere, mBox, mDeck, mDeckTop, mTruck, mWheel, mMarker, mFlag;
     Mesh mTaper, mWheelHub, mBolts, mShoeSole, mShoeUpper;
@@ -303,9 +327,12 @@ struct Game {
     void abortChallenge();
     void bankLine();                         // moves the running line into the total
 
-    void drawSkater(std::vector<DrawItem>& out) const;
-    void drawBoard(std::vector<DrawItem>& out, const Mat4& bm, bool loose) const;
-    Mat4 boardMatrix() const;
+    // Skater and board of any pose: the live skater (grindDir = grindBoardDir(), groundN
+    // the support normal) or a replayed one (ReplayFrame::grindDir / groundN).
+    void drawSkater(std::vector<DrawItem>& out, const Skater& s, const Vec3& grindDir, const Vec3& groundN) const;
+    void drawBoard(std::vector<DrawItem>& out, const Mat4& bm, float wheelSpin) const;
+    Mat4 boardMatrix(const Skater& s, const Vec3& grindDir, const Vec3& groundN) const;
+    void drawMarker(std::vector<DrawItem>& out) const;
     // S_GRIND: displayed board direction (unit, along travel, pitched to the edge slope)
     // with the joint smoothing offsets applied. GL-free (game_sim.cpp).
     Vec3 grindBoardDir() const;

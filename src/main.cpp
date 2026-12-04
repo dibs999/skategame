@@ -181,6 +181,12 @@ int main(int argc, char** argv) {
                                       SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT};
     bool prevBuildKey[7] = {false, false, false, false, false, false, false};
     bool prevPadDLeft = false, prevPadLB = false, prevPadRB = false, prevPadX = false, prevPadY = false;
+    // REPLAY EDITOR keys (edge triggered): C camera, Home start (R / Esc leave, Space play)
+    bool prevReplayC = false, prevReplayHome = false;
+    // replay camera (the live camera above stays untouched, so play resumes with it)
+    Vec3 rcPos = camPos, rcTarget = camTarget;
+    float rcFov = 82.f, rcDistort = 0.04f;
+    bool rcSnap = true;                      // jump to the new camera spot (clip start, camera change)
     // gamepad: first connected controller, reopened on hot-plug
     SDL_GameController* pad = nullptr;
     auto openPad = [&] {
@@ -378,6 +384,9 @@ int main(int argc, char** argv) {
             bool eX = padX && !prevPadX, eY = padY && !prevPadY;
             prevPadDLeft = padDLeft; prevPadLB = padLB; prevPadRB = padRB; prevPadX = padX; prevPadY = padY;
             bool buildToggle = eKey[0] || eDLeft;
+            bool nowC = k[SDL_SCANCODE_C] != 0, nowHome = k[SDL_SCANCODE_HOME] != 0;
+            bool eC = nowC && !prevReplayC, eHome = nowHome && !prevReplayHome;
+            prevReplayC = nowC; prevReplayHome = nowHome;
             if (kMute) { ui.muted = !ui.muted; blipPitch = 1.f; }
             switch (ui.mode) {
             case UI_PLAY:
@@ -386,6 +395,21 @@ int main(int argc, char** argv) {
                 else if (buildToggle) {
                     if (game.enterBuilder()) { ui.mode = UI_BUILD; blipPitch = 1.f; }
                     else blipPitch = 0.75f;
+                }
+                else if (eKey[1] || eLB) {                // R / LB: REPLAY EDITOR
+                    if (ui.openReplay(game)) { rcSnap = true; blipPitch = 1.f; }
+                    else blipPitch = 0.75f;
+                }
+                break;
+            case UI_REPLAY:
+                if (eKey[1] || back) { game.exitReplay(); ui.mode = UI_PLAY; blipPitch = 0.75f; }
+                else if (pauseKey) { game.exitReplay(); ui.mode = UI_PAUSE; ui.sel = 0; blipPitch = 1.f; }
+                else {
+                    if (in.jump || ok) { game.replayTogglePlay(); blipPitch = 1.f; }
+                    if (up) { game.replaySpeedStep(1); blipPitch = 1.f; }
+                    if (down) { game.replaySpeedStep(-1); blipPitch = 1.f; }
+                    if (eC || eY) { ui.cycleReplayCam(game); rcSnap = true; blipPitch = 1.f; }
+                    if (eHome || eX) { game.replaySeek(game.replay.startTime()); rcSnap = true; blipPitch = 1.f; }
                 }
                 break;
             case UI_BUILD:
@@ -430,6 +454,10 @@ int main(int argc, char** argv) {
                     blipPitch = 1.5f;
                     switch (items[ui.sel]) {
                     case PI_RESUME: ui.mode = UI_PLAY; break;
+                    case PI_REPLAY:
+                        if (ui.openReplay(game)) rcSnap = true;
+                        else { ui.mode = UI_PLAY; blipPitch = 0.75f; }
+                        break;
                     case PI_ABORT: game.abortChallenge(); ui.mode = UI_PLAY; break;
                     case PI_HELP: ui.mode = UI_HELP; break;
                     default: running = false; break;          // QUIT
@@ -455,17 +483,31 @@ int main(int argc, char** argv) {
             rem -= dt;
         }
         in.setMarker = in.goMarker = in.nextSpot = in.jump = false; // edge triggers consumed
+        // REPLAY EDITOR: arrows / left stick scrub (pauses), otherwise the clip plays on
+        // real time at the chosen speed
+        const bool replayMode = ui.mode == UI_REPLAY;
+        if (replayMode) {
+            float scrub = (k[SDL_SCANCODE_RIGHT] ? 1.f : 0.f) - (k[SDL_SCANCODE_LEFT] ? 1.f : 0.f);
+            if (std::abs(in.lsX) > std::abs(scrub)) scrub = in.lsX;
+            if (std::abs(scrub) > 0.15f) game.replayScrub(scrub, frameDt);
+            else game.replayAdvance(frameDt);
+        }
+        // the skater the camera, shadows and effects follow (the replayed one in the replay)
+        const Skater& view = game.viewSkater();
 
         // ---- sound: continuous layers from the skater state, one-shots from the events ----
         if (audioDev) {
             SDL_LockAudioDevice(audioDev);
             Synth& sy = audio.synth;
-            const Skater& sk = game.s;
-            bool live = ui.mode == UI_PLAY;
+            // the replay feeds the continuous layers from the replayed skater while it plays
+            const Skater& sk = view;
+            bool live = ui.mode == UI_PLAY || (replayMode && !game.replayPaused);
             bool rolling = live && (sk.state == S_GROUND || sk.state == S_MANUAL || sk.state == S_WALLRIDE);
             sy.setRoll(rolling ? sk.speed : 0.f, surfaceAt(sk.pos.x, sk.pos.z));
             bool grinding = live && sk.state == S_GRIND && sk.grindEdge >= 0;
-            sy.setGrind(grinding, grinding && game.world.edges[sk.grindEdge].rail);
+            bool rail = replayMode ? game.replayCur.grindRail
+                                   : grinding && game.world.edges[sk.grindEdge].rail;
+            sy.setGrind(grinding, grinding && rail);
             sy.setSlide(live && sk.state == S_GROUND && sk.powerslide);
             sy.setMuted(ui.muted);
             for (const GameEvent& e : game.events) {
@@ -490,7 +532,7 @@ int main(int argc, char** argv) {
 
         // ---------- camera: low "filmer" cam ----------
         camDip = dampf(camDip, 0, 7, frameDt);
-        {
+        if (!replayMode) {
             // heading lags the skater a bit so carves feel weighty; bail keeps the last heading
             if (game.s.state != S_BAIL) camYaw = dampAngle(camYaw, game.s.dispYaw(), 5.5f, frameDt);
             Vec3 f(std::cos(camYaw), 0, std::sin(camYaw));
@@ -514,26 +556,40 @@ int main(int argc, char** argv) {
             camTarget = dampv(camTarget, look, 10.f, frameDt);
             camRoll = dampf(camRoll, game.s.lean * 0.05f, 6, frameDt);
         }
-        // camera shake
-        float sh = game.shake;
+        // replay cameras (src/camera.cpp): collision safe, snap on a cut, then smoothed
+        if (replayMode) {
+            ReplayShot shot = replayCamera(game.world, ui.replayCam, view.pos, view.dispYaw(),
+                                           game.replayT, ui.tripod, rcPos);
+            float rate = ui.replayCam == RC_TRIPOD ? 1e4f : 8.f;
+            rcPos = rcSnap ? shot.pos : dampv(rcPos, shot.pos, rate, frameDt);
+            rcTarget = rcSnap ? shot.target : dampv(rcTarget, shot.target, 12.f, frameDt);
+            rcFov = rcSnap ? shot.fov : dampf(rcFov, shot.fov, 6.f, frameDt);
+            rcDistort = shot.distort;
+            rcSnap = false;
+        } else {
+            rcSnap = true;
+        }
+        // camera shake (frozen sim values: none in the replay)
+        float sh = replayMode ? 0.f : game.shake;
         unsigned seedT = (unsigned)(timeAcc * 997) + 1;
         Vec3 shakeOff((randf(seedT) - 0.5f) * sh * 0.25f,
                       (randf(seedT) - 0.5f) * sh * 0.2f,
                       (randf(seedT) - 0.5f) * sh * 0.25f);
-        Vec3 camFinal = camPos + shakeOff;
+        Vec3 camFinal = replayMode ? rcPos : camPos + shakeOff;
+        Vec3 camLook = replayMode ? rcTarget : camTarget;
 
         // matricies
         float fovTarget = 80.f + std::min(game.s.speed * 0.85f, 22.f) + game.fovBoost + camDip * 12.f;
         camFov = dampf(camFov, fovTarget, 4.f, frameDt);
-        float fov = camFov * 3.14159f / 180.f;
+        float fov = (replayMode ? rcFov : camFov) * 3.14159f / 180.f;
         float aspect = (float)W / (float)H;
         Mat4 proj = Mat4::perspective(fov, aspect, 0.08f, 700.f);
-        Mat4 view = Mat4::lookAt(camFinal, camTarget, {0, 1, 0});
-        if (std::abs(camRoll) > 0.001f) {
-            Vec3 fdir = (camTarget - camFinal).normalized();
-            view = Mat4::rotateAxis(fdir, camRoll) * view;
+        Mat4 viewM = Mat4::lookAt(camFinal, camLook, {0, 1, 0});
+        if (!replayMode && std::abs(camRoll) > 0.001f) {
+            Vec3 fdir = (camLook - camFinal).normalized();
+            viewM = Mat4::rotateAxis(fdir, camRoll) * viewM;
         }
-        Mat4 vp = Mat4::mul(proj, view);
+        Mat4 vp = Mat4::mul(proj, viewM);
 
         // shadow camera: ortho box following the player, snapped to shadow texels so
         // shadow edges do not shimmer while moving
@@ -541,7 +597,7 @@ int main(int argc, char** argv) {
         Vec3 shLr, shLu, shCs;                 // light-space axes and centre for caster culling
         float texelWorld = 2.f * shadowExtent / (float)shadowSize;
         {
-            Vec3 c = game.s.pos;
+            Vec3 c = view.pos;
             Vec3 lz = sunDir;
             Vec3 lr = Vec3(0, 1, 0).cross(lz).normalized();
             Vec3 lu = lz.cross(lr);
@@ -594,7 +650,7 @@ int main(int argc, char** argv) {
         glDepthMask(GL_FALSE);
         glDepthFunc(GL_LEQUAL);
         sky.use();
-        Mat4 skyM = Mat4::mul(Mat4::translation(camPos), Mat4::scale({600, 600, 600}));
+        Mat4 skyM = Mat4::mul(Mat4::translation(camFinal), Mat4::scale({600, 600, 600}));
         sky.setMat4("uMVP", Mat4::mul(vp, skyM));
         sky.setVec3("uSunDir", sunDir);
         sky.setF("uTime", timeAcc);
@@ -665,9 +721,9 @@ int main(int argc, char** argv) {
         }
         // speed lines: streaks around the camera that fade in above ~11 m/s
         {
-            float sl = smoothstepf(11.f, 22.f, game.s.speed) * 0.35f;
+            float sl = replayMode ? 0.f : smoothstepf(11.f, 22.f, game.s.speed) * 0.35f;
             if (sl > 0.01f) {
-                Vec3 cf = (camTarget - camFinal).normalized();
+                Vec3 cf = (camLook - camFinal).normalized();
                 Vec3 cr = cf.cross({0, 1, 0}).normalized();
                 Vec3 cu = cr.cross(cf);
                 unsigned sd = (unsigned)(timeAcc * 60.f) * 2654435761u + 7u;
@@ -691,7 +747,7 @@ int main(int argc, char** argv) {
         }
         // particles
         sb.data.clear();
-        game.fx.fill(sb);
+        if (!replayMode) game.fx.fill(sb);       // live particles do not belong to the clip
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
@@ -756,18 +812,20 @@ int main(int argc, char** argv) {
         glBindTexture(GL_TEXTURE_2D, bloomC.tex);
         comp.setI("uBloom2", 2);
         glActiveTexture(GL_TEXTURE0);
-        float spN = smoothstepf(6.f, 22.f, game.s.speed);
+        float spN = smoothstepf(6.f, 22.f, view.speed);
         comp.setF("uBloomAmt", gfx.bloom ? 0.55f : 0.f);
-        comp.setF("uDistort", 0.030f + game.s.speed * 0.0025f); // fisheye feel, more at speed
+        // fisheye feel, more at speed; the replay lens camera raises it to a real fisheye
+        comp.setF("uDistort", replayMode ? rcDistort + view.speed * 0.002f : 0.030f + game.s.speed * 0.0025f);
         comp.setF("uVignette", 0.30f + spN * 0.15f);
         comp.setF("uExposure", 1.20f);
-        comp.setF("uFlash", game.flash * 0.4f);
+        comp.setF("uFlash", replayMode ? 0.f : game.flash * 0.4f);
         comp.setF("uTime", timeAcc);
         comp.setF("uMotionBlur", gfx.motionBlur ? spN * 0.10f : 0.f);
-        comp.setF("uCA", 0.0015f + spN * 0.004f + game.shake * 0.002f);
+        comp.setF("uCA", 0.0015f + spN * 0.004f + sh * 0.002f);
         comp.setF("uGrain", 0.035f);
         comp.setF("uGrade", 1.0f);
-        comp.setF("uSlowMo", clampf((1.f - game.timeScale) / 0.55f, 0.f, 1.f));
+        float tsView = replayMode ? game.replayCur.timeScale : game.timeScale;
+        comp.setF("uSlowMo", clampf((1.f - tsView) / 0.55f, 0.f, 1.f));
         drawFSQ();
         if (gfx.fxaa) {
             glBindFramebuffer(GL_FRAMEBUFFER, 0);

@@ -1,5 +1,6 @@
-// Chase camera placement against the world (GL-free, unit tested in tests/test_world.cpp).
-// main.cpp computes the wanted filmer position, resolveCamera() makes it collision safe.
+// Chase camera placement against the world and the REPLAY EDITOR cameras (GL-free, unit
+// tested in tests/test_world.cpp). main.cpp computes the wanted filmer position,
+// resolveCamera() makes it collision safe.
 #pragma once
 #include "world.h"
 
@@ -21,3 +22,28 @@ Vec3 resolveCamera(const World& w, const Vec3& pivot, const Vec3& desired,
                    const Vec3& prevCam, float riderY);
 
 constexpr float CAM_MIN_DIST = 0.8f;
+
+// ---- REPLAY EDITOR cameras ----
+// FOLLOW: filmer behind the rider. TRIPOD: fixed beside the start of the clip, turns to
+// follow. LENS: low and close with a wide angle and a strong fisheye. ORBIT: circles the
+// rider slowly.
+enum ReplayCamMode { RC_FOLLOW, RC_TRIPOD, RC_LENS, RC_ORBIT, RC_COUNT };
+const char* replayCamName(int mode);
+
+struct ReplayShot {
+    Vec3 pos{0, 0, 0}, target{0, 0, 0};
+    float fov = 80.f;       // vertical field of view (degrees)
+    float distort = 0.04f;  // barrel distortion for the composite pass (uDistort)
+};
+
+// Tripod spot for a clip that starts at `start` with heading `startYaw`: TRIPOD_SIDE m to
+// the rider's right at TRIPOD_H m above the start, made collision safe by resolveCamera.
+constexpr float TRIPOD_SIDE = 6.f, TRIPOD_H = 1.5f;
+Vec3 replayTripod(const World& w, const Vec3& start, float startYaw);
+
+// Camera of mode for the replayed rider (board centre, displayed heading yaw). clipT is
+// the playhead (orbit angle), tripod the spot from replayTripod, prevCam the camera of the
+// last frame. Every mode except the tripod is placed through resolveCamera; the target
+// is always on the rider.
+ReplayShot replayCamera(const World& w, int mode, const Vec3& rider, float yaw, float clipT,
+                        const Vec3& tripod, const Vec3& prevCam);

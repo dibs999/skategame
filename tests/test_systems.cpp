@@ -496,7 +496,7 @@ static void testFontCoverage() {
     std::string root(__FILE__);
     root = root.substr(0, root.rfind('/') + 1) + "../src/";
     const char* files[] = {"hud.h", "game_sim.cpp", "challenge.cpp", "world_layout.cpp", "gfx_settings.h",
-                           "builder.cpp"};
+                           "builder.cpp", "camera.cpp"};
     for (const char* fn : files) {
         std::vector<std::string> lits = sourceStrings(root + fn);
         assert(!lits.empty());

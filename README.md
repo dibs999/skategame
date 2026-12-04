@@ -22,6 +22,7 @@ Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, ode
 | Steuerkreuz rechts | Zum naechsten Session-Spot springen |
 | Back | Session-Menue mit den Spot Challenges |
 | Steuerkreuz links | Spot Builder oeffnen / schliessen (siehe unten) |
+| LB | Replay Editor oeffnen (siehe unten) |
 | Start | Pause |
 | In Menues | Steuerkreuz hoch / runter waehlen, A bestaetigen, B zurueck (im Session-Menue: laufende Challenge abbrechen) |
 
@@ -51,7 +52,8 @@ Tricks laufen ueber **Stick-Flick**: Der rechte Stick (oder die Pfeiltasten, ode
 | T | Zum Marker teleportieren |
 | Tab | Session-Menue mit den Spot Challenges oeffnen / schliessen |
 | B | Spot Builder oeffnen / schliessen (siehe unten) |
-| Esc / P | Pause (Weiter, Challenge abbrechen, Hilfe, Beenden). Esc beendet das Spiel nicht mehr direkt, Beenden geht ueber "QUIT" im Pausemenue |
+| R | Replay Editor oeffnen (siehe unten) |
+| Esc / P | Pause (Weiter, Replay Editor, Challenge abbrechen, Hilfe, Beenden). Esc beendet das Spiel nicht mehr direkt, Beenden geht ueber "QUIT" im Pausemenue |
 | Pfeil hoch / runter, Enter | In Menues waehlen und bestaetigen |
 | K | Sound an/aus |
 
@@ -140,11 +142,34 @@ Mit dem **Spot Builder** (Taste `B`, Gamepad Steuerkreuz links) stellt man eigen
 
 Platzierte Objekte sind echte Kollision (Hoehenfelder, Boxen und Grind-Kanten in `World::applyDrops`, `src/builder.cpp`) und funktionieren in allen vier Ausrichtungen. Abgelehnt wird ein Platz ausserhalb der Karte (`OUT OF BOUNDS`), auf Gebaeuden, Bordsteinen, Moebeln und Kanten (`BLOCKED`), auf Schraegen, Rampen, im Bowl oder im Kanal (`NOT FLAT`), zu nah an einem anderen Objekt (`OVERLAPS OBJECT`), direkt am Skater (`TOO CLOSE`) und ab 12 Objekten (`LIMIT REACHED`). Entfernen und Leeren stellen die Kollision der festen Karte exakt wieder her.
 
+## Replay Editor
+
+Das Spiel zeichnet laufend die letzten 30 Sekunden auf: Skater, Board und beim Bail das wegfliegende Board, 60 Bilder pro Sekunde in Echtzeit. Slow-Motion-Stellen bekommen dadurch mehr Bilder pro simulierter Sekunde und laufen im Replay ebenfalls langsam. Der **Replay Editor** (Taste `R`, Gamepad LB oder `REPLAY EDITOR` im Pausemenue) haelt die Simulation an und spielt den Clip ab dem Anfang ab. Beim Verlassen geht das Spiel genau dort weiter, wo es angehalten wurde. Mit dem Spot Builder platzierte Objekte bleiben im Replay so stehen, wie sie gerade sind.
+
+| Tastatur | Gamepad | Aktion |
+|---|---|---|
+| Leertaste / Enter | A | Abspielen / Pause (am Ende: von vorne) |
+| Pfeil links / rechts, A / D | Linker Stick | Vor- und zurueckspulen (haelt die Wiedergabe an) |
+| Pfeil hoch / runter | Steuerkreuz hoch / runter | Geschwindigkeit 0,25x, 0,5x, 1x, 2x |
+| C | Y | Kamera wechseln |
+| Pos1 | X | Zum Anfang des Clips |
+| R / Esc | B | Zurueck ins Spiel |
+| P | Start | Zum Pausemenue |
+
+| Kamera | Bild |
+|---|---|
+| `FOLLOW CAM` | Filmer etwa 3 m hinter dem Skater |
+| `TRIPOD` | Stativ 6 m rechts neben dem Startpunkt des Clips in 1,5 m Hoehe, schwenkt mit dem Skater |
+| `FISHEYE LENS` | Tief und nah am Board, Weitwinkel mit starkem Fischauge (`uDistort` im Composite-Pass) |
+| `ORBIT` | Kreist langsam um den Skater |
+
+Alle Kameras werden wie die Spielkamera gegen Waende und Boden geprueft (`replayCamera` und `replayTripod` in `src/camera.cpp`, getestet). Das HUD zeigt statt der normalen Anzeigen eine Zeitleiste mit Abspielposition und markierten Slow-Motion-Stellen, Zeit, Geschwindigkeit, Kamera und den Trick-Namen des Moments. Rollen-, Grind- und Slide-Klang folgen dem abgespielten Skater, solange der Clip laeuft. Die Aufzeichnung (`src/replay.cpp`) speichert pro Bild genau die Felder, die das Zeichnen von Skater und Board braucht, dazu Grind-Richtung und Bodennormale; Positionen werden linear, Winkel auf dem kuerzeren Weg interpoliert, Zustaende kommen vom naeheren Bild.
+
 ## Menue und Pause
 
 - **Session-Menue** (Tab / Back): alle Challenges, nach Entfernung zum Spot sortiert (naechster zuerst), mit Spot, Entfernung und Status (`OPEN`, `RUNNING`, `BEATEN`). Pfeil hoch / runter oder Steuerkreuz waehlt (die Liste scrollt), Enter / A startet. Esc / B bricht eine laufende Challenge ab, ohne laufende Challenge schliesst es das Menue. Tab / Back schliesst immer.
-- **Pause** (Esc, P oder Start): `RESUME`, `ABORT CHALLENGE` (nur waehrend einer Challenge), `HELP` (Steuerung fuer Tastatur, Maus und Gamepad) und `QUIT`. Esc, P, Start oder B setzt das Spiel fort.
-- Waehrend Menue, Pause, Hilfe und Spot Builder steht die Simulation still.
+- **Pause** (Esc, P oder Start): `RESUME`, `REPLAY EDITOR` (sobald etwas aufgezeichnet ist), `ABORT CHALLENGE` (nur waehrend einer Challenge), `HELP` (Steuerung fuer Tastatur, Maus und Gamepad) und `QUIT`. Esc, P, Start oder B setzt das Spiel fort.
+- Waehrend Menue, Pause, Hilfe, Spot Builder und Replay Editor steht die Simulation still.
 
 ## Sound
 
@@ -207,7 +232,7 @@ CMake-Optionen: `SKATE_BUILD_GAME` (Spiel, Standard ON), `SKATE_BUILD_TESTS` (Te
 
 ## Tests und Pruefung
 
-Die Kollisionslogik der Welt (`src/world_query.cpp`) und die Kameraplatzierung (`src/camera.cpp`) werden von `tests/test_world.cpp` getestet, die Skater-Simulation (`src/game_sim.cpp`), die Stick-Flick-Erkennung (`src/flick.cpp`) und der Spot Builder (`src/builder.cpp`) von `tests/test_game.cpp`, die Spot Challenges (`src/challenge.cpp`), die Event-Liste und der Synthesizer (`src/audio.cpp`) von `tests/test_systems.cpp`. Nichts davon braucht OpenGL oder ein Audiogeraet:
+Die Kollisionslogik der Welt (`src/world_query.cpp`) und die Kameraplatzierung (`src/camera.cpp`) werden von `tests/test_world.cpp` getestet, die Skater-Simulation (`src/game_sim.cpp`), die Stick-Flick-Erkennung (`src/flick.cpp`), der Spot Builder (`src/builder.cpp`) und die Replay-Aufzeichnung (`src/replay.cpp`) von `tests/test_game.cpp`, die Spot Challenges (`src/challenge.cpp`), die Event-Liste und der Synthesizer (`src/audio.cpp`) von `tests/test_systems.cpp`. Nichts davon braucht OpenGL oder ein Audiogeraet:
 
     ctest --test-dir build
 
@@ -230,14 +255,15 @@ Das ersetzt keinen echten Build und keinen Lauf mit Grafik.
 | `src/world.h`, `src/world.cpp` | Meshes der Karte, nach Zonen und Material gebatcht (Bounding-Spheres fuer Culling) |
 | `src/world_layout.cpp` | `World::buildCollision`: Boxen, Hoehenfelder, Grind-Kanten, Props und Spots (ohne GL, getestet) |
 | `src/world_query.cpp`, `src/world_fields.h` | Kollisionsabfragen (Gelaende, Boxen, Hoehenfelder, Grind-Kanten) |
-| `src/camera.h`, `src/camera.cpp` | Kameraplatzierung mit Wandpruefung und Ausweichpunkten (ohne GL, getestet) |
+| `src/camera.h`, `src/camera.cpp` | Kameraplatzierung mit Wandpruefung und Ausweichpunkten, Replay-Kameras (ohne GL, getestet) |
 | `src/game.h`, `src/game_sim.cpp` | Skater-Zustandsmaschine, Flip- und Grind-Tabelle, Manuals, Powerslides, Spins, Wallrides, Slow-Motion, Bail mit Slam-Wertung, Punkte, Partikel (ohne GL, getestet) |
 | `src/game.cpp` | Meshes und Zeichnen von Skater und Board |
 | `src/flick.h`, `src/flick.cpp` | Stick-Flick-Gestenerkennung fuer den rechten Stick (ohne GL, getestet) |
 | `src/challenge.h`, `src/challenge.cpp` | Spot Challenges: Tabelle pro Spot, Uhr, Hooks fuer Tricks, Lines, Grinds, Manuals und Slams (ohne GL, getestet) |
 | `src/builder.h`, `src/builder.cpp` | Spot Builder: Objekttabelle, Platzierungspruefung, Vorschau-Umriss und `World::applyDrops` (ohne GL, getestet) |
+| `src/replay.h`, `src/replay.cpp` | Replay Editor: Ringpuffer der letzten 30 s, Interpolation, Wiedergabe, Spulen und Tempo (ohne GL, getestet) |
 | `src/audio.h`, `src/audio.cpp` | Prozeduraler Synthesizer fuer Rollen, Pop, Landung, Grind, Slide, Bail und UI-Klaenge, Untergrund-Zuordnung (ohne SDL und GL, getestet) |
-| `src/hud.h`, `src/vfont.h` | HUD, Session-Menue, Pause- und Hilfe-Overlay, Vektorschrift |
+| `src/hud.h`, `src/vfont.h` | HUD, Session-Menue, Pause- und Hilfe-Overlay, Replay-Zeitleiste, Vektorschrift |
 | `src/gfx_settings.h` | Laufzeit-Grafikeinstellungen (F1 bis F4) |
 | `src/math3d.h` | Vektor- und Matrixmathematik |
 

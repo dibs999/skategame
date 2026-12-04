@@ -365,6 +365,47 @@ int main() {
         assert(!cameraBlocked(c, rr, 0.f));
         assert(rr.y >= c.supportHeight(rr.x, rr.z, rr.y + 2.f) + 0.3f);
         g_fields.clear();
+
+        // REPLAY EDITOR cameras next to the wall and in the corner: never in a solid,
+        // the rider inside the view cone
+        for (const Vec3& rider0 : pivots) {
+            Vec3 rider = rider0 - Vec3(0, 0.8f, 0);              // board centre on the ground
+            for (int k = 0; k < 16; k++) {
+                float yaw = k / 16.f * 2.f * PI;
+                Vec3 tripod = replayTripod(c, rider, yaw);
+                assert(!c.insideSolid(tripod, 0.1f) && !cameraBlocked(c, tripod, rider.y));
+                assert(tripod.z > 1.f);                          // never behind the wall
+                for (int mode = 0; mode < RC_COUNT; mode++)
+                    for (float clipT : {0.f, 2.f, 7.5f}) {
+                        Vec3 prev = rider + Vec3(0, 1.2f, 2.f);
+                        ReplayShot sh = replayCamera(c, mode, rider, yaw, clipT, tripod, prev);
+                        assert(!c.insideSolid(sh.pos, 0.1f) && !cameraBlocked(c, sh.pos, rider.y));
+                        assert((sh.target - rider).len() < 1.2f);   // aims at the rider
+                        Vec3 look = (sh.target - sh.pos).normalized();
+                        Vec3 toRider = (rider + Vec3(0, 0.5f, 0) - sh.pos).normalized();
+                        assert(look.dot(toRider) > std::cos(sh.fov * 0.5f * PI / 180.f));
+                        assert(sh.fov > 40.f && sh.fov < 120.f && sh.distort > 0.f);
+                    }
+            }
+        }
+        // the lens camera is low and wide with a strong fisheye, the follow camera is not
+        {
+            Vec3 rider(-20, 0, -20);
+            ReplayShot lens = replayCamera(c, RC_LENS, rider, 0.f, 0.f, rider, rider + Vec3(-2, 1, 0));
+            ReplayShot fol = replayCamera(c, RC_FOLLOW, rider, 0.f, 0.f, rider, rider + Vec3(-2, 1, 0));
+            assert(lens.pos.y < fol.pos.y && lens.fov > fol.fov + 15.f && lens.distort > fol.distort * 2.f);
+            assert(near(fol.pos.x, rider.x - 3.f) && near(fol.pos.y, 1.f));   // open ground: as wanted
+            // tripod in the open: 6 m to the right of the clip start, 1.5 m up
+            Vec3 tp = replayTripod(c, rider, 0.f);
+            assert(near(tp.x, rider.x) && near(tp.z, rider.z + TRIPOD_SIDE) && near(tp.y, TRIPOD_H));
+            // orbit circles the rider over time
+            ReplayShot o0 = replayCamera(c, RC_ORBIT, rider, 0.f, 0.f, tp, rider);
+            ReplayShot o1 = replayCamera(c, RC_ORBIT, rider, 0.f, 3.f, tp, rider);
+            assert((o0.pos - o1.pos).len() > 2.f);
+            assert(near(std::hypot(o0.pos.x - rider.x, o0.pos.z - rider.z), 3.6f, 0.01f));
+            // names for the HUD
+            for (int m = 0; m < RC_COUNT; m++) assert(replayCamName(m)[0]);
+        }
     }
 
     std::printf("all world tests passed\n");

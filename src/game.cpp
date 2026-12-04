@@ -196,8 +196,7 @@ void Game::init(const TexSet& t) {
     resetSim(false);
 }
 
-Mat4 Game::boardMatrix() const {
-    const Skater& s = this->s;
+Mat4 Game::boardMatrix(const Skater& s, const Vec3& grindDir, const Vec3& groundN) const {
     if (s.state == S_BAIL) {
         Vec3 p = s.looseBoard.pos;
         Vec3 f(std::cos(s.yaw), 0, std::sin(s.yaw));
@@ -210,7 +209,7 @@ Mat4 Game::boardMatrix() const {
     if (s.state == S_GRIND && s.grindEdge >= 0) {
         // board along the edge (pitched to its slope), then the grind / slide pose
         // (smoothed over kink and coping joints)
-        Vec3 d = grindBoardDir();
+        Vec3 d = grindDir;
         Vec3 upG = (Vec3(0, 1, 0) - d * d.y).normalized();
         Vec3 rightG = d.cross(upG).normalized();
         Vec3 up2 = rightG.cross(d);
@@ -237,7 +236,7 @@ Mat4 Game::boardMatrix() const {
     float vy = s.visYaw();
     Vec3 f(std::cos(vy), 0, std::sin(vy));
     Vec3 n{0, 1, 0};
-    if (s.state == S_GROUND || s.state == S_MANUAL) n = world.supportNormal(s.pos.x, s.pos.z, s.pos.y);
+    if (s.state == S_GROUND || s.state == S_MANUAL) n = groundN;
     Vec3 fwd = (f - n * f.dot(n)).normalized();
     Vec3 right = fwd.cross(n).normalized();
     Vec3 up = right.cross(fwd);
@@ -285,7 +284,7 @@ static Mat4 faceXform(const Vec3& p, const Vec3& dir) {
     return Mat4::fromBasis(dir, up, dir.cross(up).normalized(), p);
 }
 
-void Game::drawBoard(std::vector<DrawItem>& out, const Mat4& bm, bool loose) const {
+void Game::drawBoard(std::vector<DrawItem>& out, const Mat4& bm, float wheelSpin) const {
     Mat4 truckOff[2] = {
         Mat4::mul(bm, Mat4::translation({0.26f, 0, 0})),
         Mat4::mul(bm, Mat4::translation({-0.26f, 0, 0})),
@@ -304,18 +303,17 @@ void Game::drawBoard(std::vector<DrawItem>& out, const Mat4& bm, bool loose) con
         for (int wS = -1; wS <= 1; wS += 2) {
             Mat4 wm = Mat4::mul(truckOff[tI], Mat4::translation({0, -0.055f, 0.115f * wS}));
             Mat4 wh = wm; // hub does not need the spoke spin but keeps the same pivot
-            wm = Mat4::mul(wm, Mat4::rotateAxis({0, 0, 1}, s.wheelSpin + tI * 1.7f + wS));
+            wm = Mat4::mul(wm, Mat4::rotateAxis({0, 0, 1}, wheelSpin + tI * 1.7f + wS));
             out.push_back({&mWheel, wm, wheelMat});
             out.push_back({&mWheelHub, wh, hubMat});
         }
     }
-    (void)loose;
 }
 
-void Game::drawSkater(std::vector<DrawItem>& out) const {
-    const Skater& s = this->s;
-    Mat4 bm = boardMatrix();
-    if (s.state != S_BAIL) drawBoard(out, bm, false);
+void Game::drawSkater(std::vector<DrawItem>& out, const Skater& s, const Vec3& grindDir,
+                      const Vec3& groundN) const {
+    Mat4 bm = boardMatrix(s, grindDir, groundN);
+    if (s.state != S_BAIL) drawBoard(out, bm, s.wheelSpin);
 
     // ---- pose ----
     // Heading frame (f = board nose / travel, rgt = toe side) and the sideways body frame:
@@ -517,9 +515,10 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
     out.push_back({&mSphere, ballXform(handR, 0.048f), skin});
 
     // bail: draw loose board separately
-    if (s.state == S_BAIL) drawBoard(out, bm, true);
+    if (s.state == S_BAIL) drawBoard(out, bm, s.wheelSpin);
+}
 
-    // session marker
+void Game::drawMarker(std::vector<DrawItem>& out) const {
     if (hasMarker) {
         Mat4 mm = Mat4::translation(markerPos + Vec3(0, 0.02f, 0));
         out.push_back({&mMarker, mm, {0, 1.f, {0.2f, 0.2f, 0.2f}, 0.4f, 30.f, 1.f, 0.3f, 0.f}});
@@ -530,5 +529,11 @@ void Game::drawSkater(std::vector<DrawItem>& out) const {
 
 void Game::collectDraws(std::vector<DrawItem>& out) const {
     drawDrops(out);
-    drawSkater(out);
+    drawMarker(out);
+    if (replaying) {
+        drawSkater(out, replaySkater, replayCur.grindDir, replayCur.groundN);
+    } else {
+        ReplayFrame live = replayFrame();
+        drawSkater(out, s, live.grindDir, live.groundN);
+    }
 }

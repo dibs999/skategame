@@ -204,6 +204,8 @@ void Game::resetSim(bool buildWorld) {
     cur = Input();
     challenges.build(world.spots);
     events.clear();
+    replay.clear();
+    replaying = false;
 }
 
 void Game::pushEvent(GameEventType t, float v) {
@@ -841,11 +843,15 @@ void Game::vertLaunch(const Vec3& vPre, const Vec3& n) {
 }
 
 void Game::update(const Input& in, float dt) {
-    if (building) return;                    // Spot Builder: the skater stands still
+    if (building || replaying) return;       // Spot Builder / replay: the skater stands still
     Skater& s = this->s;
     cur = in;
     // slow motion runs on real time: dt here is already scaled by timeScale
     float realDt = dt / std::max(timeScale, 0.05f);
+    // replay: a frame of the pose before this step every 1/60 real second, so slow
+    // motion is recorded with more frames per simulated second and replays slow
+    if (replay.frameDue()) replay.tick(replayFrame(), realDt, dt);
+    else replay.advance(realDt, dt);
     if (slowT > 0) slowT -= realDt;
     float tsTarget = slowT > 0 ? SLOWMO_SCALE : 1.f;
     timeScale = dampf(timeScale, tsTarget, 9.f, realDt);

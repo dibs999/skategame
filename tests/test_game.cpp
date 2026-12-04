@@ -13,6 +13,7 @@
 
 static const float DT = 1.f / 120.f;
 static const float DEG = 3.14159265f / 180.f;
+static bool near(float a, float b, float e = 1e-3f) { return std::fabs(a - b) < e; }
 
 // Records every gesture the detector fires.
 struct Feed {
@@ -1584,6 +1585,182 @@ static void testSpotBuilder() {
     }
 }
 
+// REPLAY EDITOR recording (src/replay.cpp): the replay matches the live run, the ring
+// keeps 30 s, angles blend the short way, slow motion gets more frames per sim second,
+// and playing a replay leaves the live simulation untouched
+static void testReplay() {
+    const float PI = 3.14159265f;
+    // (1) ollie + kickflip for 5 s: frames and samples match the live values
+    {
+        Game g;
+        placeOnFlat(g);
+        Driver d(g);
+        struct Snap { float t; Vec3 pos; int flip; float roll; int state; };
+        std::vector<Snap> live;
+        auto snap = [&] { live.push_back({g.replay.clock, g.s.pos, g.s.flip, g.s.boardRoll, g.s.state}); };
+        auto hold = [&](float x, float y, float t) {
+            for (int i = 0, n = (int)std::lround(t / DT); i < n; i++) { d.step(x, y); snap(); }
+        };
+        auto move = [&](float x0, float y0, float x1, float y1, float t) {
+            int n = std::max(1, (int)std::lround(t / DT));
+            for (int i = 1; i <= n; i++) {
+                float k = i / (float)n;
+                d.step(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k);
+                snap();
+            }
+        };
+        d.in.push = true;
+        hold(0, 0, 0.6f);
+        d.in.push = false;
+        move(0, 0, 0, -1, 0.04f);              // ollie
+        hold(0, -1, 0.3f);
+        move(0, -1, 0, 1, 0.05f);
+        move(0, 1, 0, 0, 0.03f);
+        assert(g.s.state == S_AIR);
+        hold(0, 0, 0.08f);
+        move(0, 0, -1, 0, 0.03f);              // late kickflip
+        move(-1, 0, 0, 0, 0.03f);
+        assert(g.s.flip == F_KICK);
+        hold(0, 0, 5.f - live.size() * DT);
+        assert(g.s.state == S_GROUND);
+        const ReplayBuffer& r = g.replay;
+        assert(near(r.clock, 5.f, 0.01f));
+        assert(r.size() >= 295 && r.size() <= 302);            // 60 Hz on real time
+        // every frame equals the live state at its time
+        int exact = 0, flipFrames = 0;
+        for (int j = 0; j < r.size(); j++) {
+            const ReplayFrame& f = r.at(j);
+            for (const Snap& sn : live) {
+                if (std::fabs(sn.t - f.t) > 1e-6f) continue;
+                assert((f.pos - sn.pos).len() < 1e-5f);
+                assert(f.flip == sn.flip && f.state == sn.state && near(f.boardRoll, sn.roll, 1e-5f));
+                ReplayFrame smp;
+                assert(r.sample(sn.t, smp));
+                assert((smp.pos - sn.pos).len() < 1e-4f && smp.flip == sn.flip);
+                exact++;
+                if (sn.flip == F_KICK) flipFrames++;
+            }
+        }
+        assert(exact >= 290 && flipFrames >= 8);
+        // samples between frames stay within the interpolation tolerance
+        int mids = 0;
+        for (size_t i = 1; i < live.size(); i += 3) {
+            const Snap& sn = live[i];
+            if (sn.t > r.endTime()) break;
+            Skater out;
+            assert(r.sample(sn.t, out));
+            assert((out.pos - sn.pos).len() < 0.05f);
+            assert(std::fabs(wrapAngle(out.boardRoll - sn.roll)) < 0.35f);
+            mids++;
+        }
+        assert(mids > 150);
+        // the replayed skater mid flip shows the flip
+        float tFlip = -1;
+        for (const Snap& sn : live) if (sn.flip == F_KICK && std::fabs(sn.roll) > 1.f) { tFlip = sn.t; break; }
+        assert(tFlip > 0);
+        // playing the replay leaves the live skater untouched
+        Skater before = g.s;
+        float ts = g.timeScale, clock = r.clock;
+        int frames = r.size();
+        assert(g.enterReplay());
+        assert(g.replaying && !g.replayPaused && near(g.replaySpeed(), 1.f));
+        assert((g.replaySkater.pos - r.at(0).pos).len() < 1e-5f);
+        g.replaySeek(tFlip);
+        assert(g.viewSkater().flip == F_KICK && std::fabs(g.replaySkater.boardRoll) > 0.5f);
+        assert(&g.viewSkater() == &g.replaySkater);
+        Input push;
+        push.push = true; push.jump = true;
+        for (int i = 0; i < 120; i++) g.update(push, DT);      // the simulation stands still
+        assert(r.size() == frames && r.clock == clock);
+        g.replaySpeedStep(-1);
+        assert(near(g.replaySpeed(), 0.5f));
+        float t0 = g.replayT;
+        g.replayAdvance(0.5f);
+        assert(near(g.replayT, t0 + 0.25f, 1e-4f));
+        g.replayScrub(-1.f, 0.25f);                            // back 1 s, pauses
+        assert(g.replayPaused && near(g.replayT, std::max(r.startTime(), t0 - 0.75f), 1e-3f));
+        g.replayTogglePlay();
+        for (int i = 0; i < 2000; i++) g.replayAdvance(DT);   // runs to the end and stops
+        assert(g.replayPaused && near(g.replayT, r.endTime(), 1e-5f));
+        g.replayTogglePlay();                                  // at the end: from the start
+        assert(!g.replayPaused && near(g.replayT, r.startTime(), 1e-5f));
+        g.exitReplay();
+        assert(!g.replaying && &g.viewSkater() == &g.s);
+        assert(g.s.pos.x == before.pos.x && g.s.pos.y == before.pos.y && g.s.pos.z == before.pos.z);
+        assert(g.s.vel.x == before.vel.x && g.s.yaw == before.yaw && g.s.state == before.state);
+        assert(g.s.wheelSpin == before.wheelSpin && g.s.totalScore == before.totalScore);
+        assert(g.timeScale == ts);
+        g.update(push, DT);                                    // and resumes recording
+        assert(r.clock > clock);
+    }
+    // (2) the ring keeps the last 30 s
+    {
+        Game g;
+        placeOnFlat(g);
+        Input none;
+        for (int i = 0; i < 40 * 120; i++) g.update(none, DT);
+        const ReplayBuffer& r = g.replay;
+        assert(r.size() == ReplayBuffer::CAP);
+        assert(r.duration() <= ReplayBuffer::LENGTH + 1e-3f && r.duration() > ReplayBuffer::LENGTH - 0.05f);
+        assert(near(r.startTime(), 10.f, 0.05f));
+        assert(near(r.endTime(), 40.f, 0.02f));
+        for (int j = 1; j < r.size(); j++) assert(r.at(j).t > r.at(j - 1).t);
+        g.resetSim(true);
+        assert(g.replay.size() == 0 && !g.enterReplay());      // nothing to replay
+    }
+    // (3) angles blend the short way across +-pi; a teleport is not smeared
+    {
+        assert(std::fabs(std::fabs(lerpAngle(3.0f, -3.0f, 0.5f)) - PI) < 1e-3f);
+        assert(near(lerpAngle(-3.0f, 3.0f, 0.25f), -3.0f - (2 * PI - 6.f) * 0.25f, 1e-3f));
+        ReplayBuffer r;
+        Skater a, b;
+        a.yaw = 3.0f; b.yaw = -3.0f;
+        a.boardRoll = 6.2f; b.boardRoll = 0.f;                 // flip end snaps to 0
+        a.pos = {0, 0, 0}; b.pos = {1, 0, 0};
+        a.flip = F_KICK; b.flip = F_NONE;
+        r.record(a, 0.f);
+        r.record(b, 1.f);
+        ReplayFrame f;
+        assert(r.sample(0.5f, f));
+        assert(std::fabs(std::fabs(wrapAngle(f.yaw)) - PI) < 0.01f);
+        assert(std::fabs(wrapAngle(f.boardRoll)) < 0.1f);
+        assert(near(f.pos.x, 0.5f));
+        assert(r.sample(0.4f, f) && f.flip == F_KICK);         // discrete: the nearer frame
+        assert(r.sample(0.6f, f) && f.flip == F_NONE);
+        assert(r.sample(-1.f, f) && near(f.pos.x, 0.f));       // clamped to the clip
+        Skater c = b;
+        c.pos = {30, 0, 0};
+        r.record(c, 2.f);
+        assert(r.sample(1.4f, f) && near(f.pos.x, 1.f));       // teleport: nearer frame
+    }
+    // (4) slow motion: frames stay 1/60 s apart in real time, so there are more of them
+    // per simulated second and the replay plays the slow motion slow
+    {
+        Game g;
+        placeOnFlat(g);
+        g.s.lineScore = 6000;
+        Input pop, none;
+        pop.jump = true;
+        g.update(pop, DT);
+        for (int i = 0; i < 720; i++) g.update(none, DT * g.timeScale);
+        const ReplayBuffer& r = g.replay;
+        int slow = 0;
+        for (int j = 1; j < r.size(); j++) {
+            const ReplayFrame& a = r.at(j - 1);
+            const ReplayFrame& b = r.at(j);
+            assert(near(b.t - a.t, 1.f / 60.f, 1e-4f));
+            if (a.timeScale < 0.7f) {
+                assert(b.simT - a.simT < 0.7f / 60.f);
+                slow++;
+            } else if (a.timeScale == 1.f) {
+                assert(near(b.simT - a.simT, 1.f / 60.f, 1e-4f));
+            }
+        }
+        assert(slow > 20);
+        assert(r.clock > r.simClock + 0.2f);
+    }
+}
+
 int main() {
     testGestures();
     testGame();
@@ -1592,6 +1769,7 @@ int main() {
     testKickerWall();
     testTransitions();
     testSpotBuilder();
+    testReplay();
     std::printf("all game tests passed\n");
     return 0;
 }
