@@ -674,6 +674,25 @@ static void testTricks() {
         for (int i = 0; i < 60 && g.s.state == S_AIR; i++) g.update(none, DT);
         assert(g.s.state == S_BAIL);
     }
+    // a slow sideways drift into it in the air (as out of a vert air) only brushes the wall:
+    // the speed into it is taken away, the rider falls down beside it and lands
+    {
+        Game g;
+        emptyWorld(g);
+        g.world.solids.push_back({{0, 0, 0}, {10, 3, 1}});
+        g.s.state = S_AIR;
+        g.s.pos = {5, 2.0f, -0.6f};
+        g.s.vel = {0, 2, 2.5f};
+        g.s.fallStart = 2.f;
+        Input none;
+        bool touched = false;
+        for (int i = 0; i < 240 && g.s.state == S_AIR; i++) {
+            g.update(none, DT);
+            touched = touched || g.s.pos.z > -0.27f;
+        }
+        assert(touched && g.s.state == S_GROUND);
+        assert(g.s.pos.z < -0.25f && std::fabs(g.s.vel.z) < 1e-4f);
+    }
     // slow motion: a big line near the apex eases time down, then back to normal
     {
         Game g;
@@ -1032,6 +1051,57 @@ static void testCoasting() {
         assert(vmax > 10.f);                                // the road is fast now
         assert(turned && back < 106.f);                     // rolled back up the road
         assert(g.s.state == S_GROUND);
+    }
+    // (f2) angled runs down the road (up to about 18 degrees off straight, with and without
+    // pushing): the vert air out of the run-out quarter keeps its sideways drift. North it
+    // brushes the tall side wall and falls back into the run-out (never into the alley
+    // behind it), south it flies out of the open end onto the street. No bail either way.
+    for (float hd : {-0.32f, -0.28f, -0.24f, 0.24f, 0.28f, 0.32f})
+        for (int pushT : {0, 4}) {
+            Game g;
+            g.resetSim(true);
+            rollFrom(g, {72.2f, 6.f, -43.f}, pushT ? 9.f : 0.5f);
+            g.s.pos.y = g.world.supportHeight(72.2f, -43.f, 6.3f);
+            g.s.yaw = hd;
+            g.s.vel = {g.s.vel.x * std::cos(hd), 0, g.s.vel.x * std::sin(hd)};
+            Input push;
+            push.push = true;
+            float peak = 0;
+            for (int i = 0; i < 120 * 30; i++) {
+                g.update(i < pushT * 120 ? push : none, DT);
+                assert(g.s.state != S_BAIL);
+                assert(g.s.pos.x < 111.f && g.s.pos.z > -56.f);
+                if (g.s.pos.x > 108.f) peak = std::max(peak, g.s.pos.y);
+            }
+            assert(peak > 3.f);                             // it did go up the quarter
+            assert(g.s.state == S_GROUND && g.s.pos.y < 0.3f);
+        }
+    // (g) the road foot is open from the street: push north along the graffiti wall, turn
+    // west at the foot and push up the road onto the plateau
+    for (float x0 : {108.3f, 109.8f}) {
+        const float PI = 3.14159265f;
+        Game g;
+        g.resetSim(true);
+        rollFrom(g, {x0, 0, -18}, 0.f);
+        g.s.yaw = -PI / 2;
+        int phase = 0;
+        bool top = false;
+        for (int i = 0; i < 120 * 40 && !top; i++) {
+            Input in;
+            in.push = true;
+            if (phase == 0 && g.s.pos.z < -43.f) {
+                assert(g.s.pos.y < 0.5f);                   // at the foot, not on top of something
+                phase = 1;
+            }
+            if (phase == 1) {
+                in.right = true;
+                if (std::cos(g.s.yaw) < -0.99f) phase = 2;
+            }
+            g.update(in, DT);
+            assert(g.s.state != S_BAIL);
+            top = g.s.pos.y > 5.9f && g.s.pos.x < 72.f;
+        }
+        assert(phase == 2 && top);
     }
 }
 

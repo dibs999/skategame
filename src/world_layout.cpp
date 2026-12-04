@@ -255,10 +255,11 @@ void World::buildCollision() {
     }
     l.edge(60, 6.5f, -52, 70, 6.5f, -52, true);                                      // hilltop rail
     // run-out at the foot of the road: a quarter pipe against the graffiti wall turns a
-    // fast rider back up the road, side walls keep him on it
-    l.hf(HILL_QX, -56, 111, -30, 0, HILL_QX, 111 - HILL_QX);
-    l.solid(108, 0, -57, 112, HILL_QH + 0.7f, -56);
-    l.solid(108, 0, -30, 112, HILL_QH + 0.7f, -29);
+    // fast rider back up the road. The south end is open (lane from the street along the
+    // graffiti wall onto the road), the north side wall stands above any vert air out of
+    // the quarter so a sideways drift brushes it instead of flying into the alley.
+    l.hf(HILL_QX, -56, 111, -29, 0, HILL_QX, HILL_QH);
+    l.solid(108, 0, -57, 112, HILL_WH, -56);
     l.solid(111, 0, -56, 112, 3.f, -54);                                             // wall gap filler
 
     // ================= streets =================

@@ -75,6 +75,9 @@ struct World {
     static constexpr float MEGA_LX0 = 78, MEGA_LH = 2.2f;
     // hill road run-out: quarter pipe from foot HILL_QX up to the graffiti wall at x 111
     static constexpr float HILL_QX = 108.8f, HILL_QH = 111 - HILL_QX;
+    // north side wall of the run-out (x 108..112), taller than a vert air out of the quarter;
+    // the south end stays open as the lane between the road foot and the street
+    static constexpr float HILL_WH = 8.f;
     // Floodway Ditch: sunken concrete channel along x (analytic, in terrainHeight).
     // Flat bottom within DITCH_BW of the centre line, smooth banks up to the lip at
     // DITCH_RW, graded roll-ins over DITCH_END at both ends.

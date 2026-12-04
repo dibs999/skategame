@@ -24,6 +24,7 @@ static const float AIR_DRAG = 0.005f;        // 1/m, deceleration = AIR_DRAG * v
 static const float BRAKE_FRICTION = 3.0f;    // extra linear friction while foot braking
 static const float SPIN_OK = 35.f * DEG;     // landing tolerance around a multiple of 180
 static const float WALL_MAX_ANGLE = 40.f * DEG;
+static const float AIR_GRAZE = 3.5f;          // m/s into a wall below which an air touch does not bail
 static const float WALLRIDE_TIME = 0.9f;
 static const float GRIND_EXIT_R = 0.3f;      // edges this close to the last grind exit are skipped
 static const float JOINT_MIN_COS = 0.82f;    // joined edge within about 35 degrees: same grind
@@ -1107,6 +1108,9 @@ void Game::update(const Input& in, float dt) {
                 startWallride(wh);
                 break;
             }
+            // brushing a wall (sideways drift out of a vert air, a slow touch): collideWalls
+            // has already taken the speed into the wall away, the rider slides along it
+            if (into < AIR_GRAZE) break;
             bail(s.speed > 6.f ? "SLAMMED INTO A WALL" : "CLIPPED A WALL");
             break;
         }

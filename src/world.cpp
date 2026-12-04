@@ -390,11 +390,10 @@ void zoneStreets(Ctx& cx) {
             h.box({x0 + 3, top / 2, -56.5f}, {3, top / 2, 0.5f});
             h.box({x0 + 3, top / 2, -29.5f}, {3, top / 2, 0.5f});
         }
-        // run-out quarter against the graffiti wall, side walls, wall gap filler
-        const float qt = World::HILL_QH + 0.7f;
-        h.quarterPipe({World::HILL_QX, 0, -43}, {1, 0, 0}, 26, World::HILL_QH, 14, true);
-        h.box({110, qt / 2, -56.5f}, {2, qt / 2, 0.5f});
-        h.box({110, qt / 2, -29.5f}, {2, qt / 2, 0.5f});
+        // run-out quarter against the graffiti wall (open south end: lane to the street),
+        // tall north side wall, wall gap filler
+        h.quarterPipe({World::HILL_QX, 0, -42.5f}, {1, 0, 0}, 27, World::HILL_QH, 14, true);
+        h.box({110, World::HILL_WH / 2, -56.5f}, {2, World::HILL_WH / 2, 0.5f});
         h.box({111.5f, 1.5f, -55}, {0.5f, 1.5f, 1});
     }
 }
