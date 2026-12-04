@@ -37,6 +37,7 @@ void applyFrame(const ReplayFrame& f, Skater& o) {
 void ReplayBuffer::clear() {
     head = count = 0;
     clock = simClock = due = 0;
+    cutNext = false;
 }
 
 // pose fields of the skater (grind direction along the heading, flat ground)
@@ -88,6 +89,8 @@ bool ReplayBuffer::tick(ReplayFrame f, float realDt, float simDt) {
     if (rec) {
         f.t = clock;
         f.simT = simClock;
+        f.cut = cutNext;
+        cutNext = false;
         record(f);
         due += 1.f / RATE;
         if (due < 0) due = 0;            // long steps: at most one frame per step
@@ -125,7 +128,7 @@ bool ReplayBuffer::sample(float t, ReplayFrame& out) const {
     out.t = t;
     out.simT = lerpf(a.simT, b.simT, k);
     out.timeScale = lerpf(a.timeScale, b.timeScale, k);
-    if ((b.pos - a.pos).len() > CUT_DIST) return true;   // teleport: no blend
+    if (b.cut || (b.pos - a.pos).len() > CUT_DIST) return true;   // cut or teleport: no blend
     out.pos = a.pos.lerp(b.pos, k);
     out.vel = a.vel.lerp(b.vel, k);
     out.loosePos = a.loosePos.lerp(b.loosePos, k);

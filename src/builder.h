@@ -29,6 +29,7 @@ struct DropObject {
 constexpr int MAX_DROPS = 12;
 constexpr float QUARTER_R = 1.8f;      // quarter pipe radius (= coping height)
 constexpr float BANK_DECK = 1.0f;      // bank: flat deck length behind the slope
+constexpr float PIGEON_KEEP_R = 1.5f;  // no footprint this close to a pigeon spot
 
 // Horizontal facing (u axis) and across (v axis) of rotation r.
 Vec3 dropFacing(int rot);
@@ -43,7 +44,8 @@ void dropOutline(const DropObject& o, std::vector<Vec3>& segs);
 struct World;
 // Why o cannot be placed, or nullptr if it can: object cap (placed.size()), map bounds,
 // ground not flat at street level (bowls, ditch, height fields such as banks and the
-// hill road), overlap with any solid, grind edge or already placed object, or the
-// skater standing on the footprint.
+// hill road), overlap with any solid, grind edge or already placed object, a pigeon
+// spot under the footprint, or the skater standing on it. Pedestrians are checked by
+// Game::placeProblem on top of this.
 const char* dropProblem(const World& w, const std::vector<DropObject>& placed,
                         const DropObject& o, const Vec3& skater);

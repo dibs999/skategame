@@ -254,6 +254,12 @@ void World::buildCollision() {
         l.solid(x0, 0, -30, x0 + 6, top, -29);
     }
     l.edge(60, 6.5f, -52, 70, 6.5f, -52, true);                                      // hilltop rail
+    // run-out at the foot of the road: a quarter pipe against the graffiti wall turns a
+    // fast rider back up the road, side walls keep him on it
+    l.hf(HILL_QX, -56, 111, -30, 0, HILL_QX, 111 - HILL_QX);
+    l.solid(108, 0, -57, 112, HILL_QH + 0.7f, -56);
+    l.solid(108, 0, -30, 112, HILL_QH + 0.7f, -29);
+    l.solid(111, 0, -56, 112, 3.f, -54);                                             // wall gap filler
 
     // ================= streets =================
     // main street z 53..61: kerbs with kerb cuts

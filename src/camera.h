@@ -24,8 +24,8 @@ Vec3 resolveCamera(const World& w, const Vec3& pivot, const Vec3& desired,
 constexpr float CAM_MIN_DIST = 0.8f;
 
 // ---- REPLAY EDITOR cameras ----
-// FOLLOW: filmer behind the rider. TRIPOD: fixed beside the start of the clip, turns to
-// follow. LENS: low and close with a wide angle and a strong fisheye. ORBIT: circles the
+// FOLLOW: filmer behind the rider. TRIPOD: fixed beside the rider where it was set up
+// (clip start, playhead on choosing it, re-set when it loses him), turns to follow. LENS: low and close with a wide angle and a strong fisheye. ORBIT: circles the
 // rider slowly.
 enum ReplayCamMode { RC_FOLLOW, RC_TRIPOD, RC_LENS, RC_ORBIT, RC_COUNT };
 const char* replayCamName(int mode);
@@ -38,8 +38,15 @@ struct ReplayShot {
 
 // Tripod spot for a clip that starts at `start` with heading `startYaw`: TRIPOD_SIDE m to
 // the rider's right at TRIPOD_H m above the start, made collision safe by resolveCamera.
+// If a solid hides the rider from there, the left side and then 3 m to either side are
+// tried before falling back to the resolved right-hand spot.
 constexpr float TRIPOD_SIDE = 6.f, TRIPOD_H = 1.5f;
 Vec3 replayTripod(const World& w, const Vec3& start, float startYaw);
+// The tripod has lost the rider: more than TRIPOD_MAX m away (horizontally) or a solid
+// between the tripod and the rider's chest. The REPLAY EDITOR then sets the tripod up
+// again beside the rider at the playhead (a cut).
+constexpr float TRIPOD_MAX = 20.f;
+bool tripodLost(const World& w, const Vec3& tripod, const Vec3& rider);
 
 // Camera of mode for the replayed rider (board centre, displayed heading yaw). clipT is
 // the playhead (orbit angle), tripod the spot from replayTripod, prevCam the camera of the

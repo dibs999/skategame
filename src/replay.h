@@ -40,6 +40,7 @@ struct ReplayFrame {
     Vec3 grindDir{1, 0, 0}; // displayed board direction on the edge (Game::grindBoardDir)
     Vec3 groundN{0, 1, 0};  // surface normal under the board (ground and manual)
     char label[40] = {0};   // trick popup of the frame (Skater::trickName)
+    bool cut = false;       // first frame after a break (Spot Builder): no blend into it
 };
 
 // Angle a + k * (b - a) along the shorter way round (handles the +pi / -pi wrap).
@@ -61,8 +62,12 @@ struct ReplayBuffer {
     float clock = 0;                // replay clock (real seconds)
     float simClock = 0;             // simulated seconds
     float due = 0;                  // real seconds until the next frame is due
+    bool cutNext = false;           // the next frame recorded by tick is a cut
 
     void clear();
+    // the recording is interrupted here (Spot Builder): the next frame starts a new shot,
+    // sample does not blend across it
+    void markCut() { if (count) cutNext = true; }
     void record(const ReplayFrame& f);
     // frame of the skater at time t (grind direction along the heading, flat ground)
     void record(const Skater& s, float t);
@@ -79,7 +84,8 @@ struct ReplayBuffer {
     float duration() const { return endTime() - startTime(); }
     // Pose at time t (clamped to the clip): positions blend linearly, angles the short
     // way round, discrete fields (state, flip, grab, grind type, label ...) come from
-    // the nearer frame. False if nothing is recorded.
+    // the nearer frame. No blend across a cut frame or a teleport (CUT_DIST): the whole
+    // pose comes from the nearer frame. False if nothing is recorded.
     bool sample(float t, ReplayFrame& out) const;
     bool sample(float t, Skater& out) const;
 };

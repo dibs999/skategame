@@ -1012,6 +1012,27 @@ static void testCoasting() {
         assert(g.s.speed > 15.f);                           // faster than any push
         assert(std::fabs(g.s.speed - prev) < 0.3f);         // levelled off
     }
+    // (f) the real hill road with no input: the run-out quarter at its foot sends the rider
+    // back up the road instead of into the graffiti wall (no bail at any start speed)
+    for (float v0 : {0.5f, 3.f, 9.f}) {
+        Game g;
+        g.resetSim(true);
+        rollFrom(g, {72.2f, 6.f, -43.f}, v0);
+        g.s.pos.y = g.world.supportHeight(72.2f, -43.f, 6.3f);
+        float vmax = 0, back = 1e9f;
+        bool turned = false;
+        for (int i = 0; i < 120 * 30; i++) {
+            g.update(none, DT);
+            assert(g.s.state != S_BAIL);
+            assert(g.s.pos.x < 111.f);
+            vmax = std::max(vmax, g.s.speed);
+            if (g.s.pos.x > 108.f) turned = true;
+            if (turned) back = std::min(back, g.s.pos.x);
+        }
+        assert(vmax > 10.f);                                // the road is fast now
+        assert(turned && back < 106.f);                     // rolled back up the road
+        assert(g.s.state == S_GROUND);
+    }
 }
 
 static void testStickInterplay() {
@@ -1583,6 +1604,53 @@ static void testSpotBuilder() {
         assert(top > 1.0f && back);
         assert(g.s.pos.x < 0.4f);                                // never over the deck
     }
+    // (3b) a bank facing +z on the cross street: ride up the slope onto the deck
+    {
+        Game g;
+        g.resetSim(true);
+        assertOpen(g, 32, 28, 36, 44);
+        assert(g.addDrop(drop(D_BANK, 34, 36, 1)));
+        rollAt(g, {34, 0, 31.f}, PI * 0.5f, 6.f);                // 3.25 m before the foot
+        bool deck = false;
+        for (int i = 0; i < 480 && !deck; i++) {
+            g.update(none, DT);
+            assert(g.s.state != S_BAIL);
+            float u = g.s.pos.z - 36;                            // along the facing
+            if (g.s.state == S_GROUND && u > 0.75f && u < 1.75f && near(g.s.pos.y, 0.9f, 0.02f)) deck = true;
+        }
+        assert(deck);
+    }
+    // (3c) a low ledge (facing -z) and a box rail (facing +z): ollie onto the side edge of
+    // the ledge and onto the bar, both grind on the new edges along the object
+    for (int type : {D_LEDGE, D_BOXRAIL}) {
+        Game g;
+        g.resetSim(true);
+        assertOpen(g, 32, 28, 36, 44);
+        const int rot = type == D_LEDGE ? 3 : 1;
+        const size_t base = g.world.edges.size();
+        assert(g.addDrop(drop(type, 34, 36, rot)));
+        Vec3 f = dropFacing(rot);
+        float lineX = type == D_LEDGE ? 34 - dropDef(D_LEDGE).hv : 34;   // ledge: west edge
+        float yaw = rot * PI * 0.5f;
+        rollAt(g, {lineX, 0, 36 - f.z * 6.f}, yaw, 6.f);
+        Driver d(g);
+        while ((g.s.pos.z - 36) * f.z < -5.1f) d.step(0, 0);
+        ollieGesture(d);
+        bool grind = false;
+        for (int i = 0; i < 240 && !grind; i++) {
+            d.step(0, 0);
+            assert(g.s.state != S_BAIL);
+            if (g.s.state == S_GRIND) {
+                grind = true;
+                assert(g.s.grindEdge >= (int)base);
+                const GrindEdge& e = g.world.edges[g.s.grindEdge];
+                assert(std::fabs(e.a.x - e.b.x) < 1e-4f && near(e.a.x, lineX));   // along z
+                assert(e.rail == (type == D_BOXRAIL));
+                assert(near(g.s.pos.y, dropDef(type).h, 0.05f));
+            }
+        }
+        assert(grind);
+    }
     // (5) undo and clear restore the baseline collision exactly
     {
         Game g;
@@ -1604,8 +1672,13 @@ static void testSpotBuilder() {
         }
         assert(g.undoDrop());
         assert(g_fields.size() == f5 && g.world.solids.size() == s5 && g.world.edges.size() == e5);
-        g.clearDrops();
-        assert(g.drops.empty());
+        // clear needs two presses in a row: the first only arms, any other action disarms
+        assert(!g.requestClear() && g.clearArmed && g.drops.size() == D_COUNT - 1);
+        g.rotateDrop();
+        assert(!g.clearArmed);
+        assert(!g.requestClear() && g.drops.size() == D_COUNT - 1);
+        assert(g.requestClear());
+        assert(g.drops.empty() && !g.clearArmed);
         assert(g_fields.size() == nf && g.world.solids.size() == ns && g.world.edges.size() == ne);
         const GrindEdge& le = g.world.edges.back();
         assert(le.a.x == lastEdge.a.x && le.b.z == lastEdge.b.z && le.rail == lastEdge.rail);
@@ -1623,6 +1696,22 @@ static void testSpotBuilder() {
         assert(is(why(drop(D_LEDGE, -2, 14, 0)), "BLOCKED"));                 // plaza funbox
         assert(is(why(drop(D_RAIL, World::BOWL_X, World::BOWL_Z, 0)), "NOT FLAT"));
         assert(is(why(drop(D_KICKER, World::WX1 - 1, 0, 0)), "OUT OF BOUNDS"));
+        for (const Vec3& c : g.world.pigeonSpots) {                          // pigeon homes
+            assert(is(why(drop(D_KICKER, c.x, c.z, 0)), "PIGEON SPOT"));
+            assert(is(why(drop(D_RAIL, c.x + 1.5f, c.z, 1)), "PIGEON SPOT"));
+        }
+        {   // a pedestrian standing on the footprint (they stand still while building)
+            DropObject k = drop(D_KICKER, -50, 49, 0);
+            g.ambient.peds.clear();
+            assert(!g.placeProblem(k));
+            Pedestrian& p = g.ambient.place(g.world, 0, 36.f, 1.f);         // path 0 starts at x -86
+            assert(near(p.pos.x, -50.f) && near(p.pos.z, 49.2f));
+            assert(is(g.placeProblem(k), "SOMEONE IN THE WAY") && !g.addDrop(k));
+            assert(is(g.buildMsg, "SOMEONE IN THE WAY") && g.drops.empty());
+            p.pos.x = -46.f;                                                  // walked on
+            assert(!g.placeProblem(k));
+            g.ambient.peds.clear();
+        }
         g.s.pos = {0, 0, LANE_Z};
         assert(is(why(drop(D_KICKER, 0, LANE_Z, 0)), "TOO CLOSE"));
         g.s.pos = {-20, 0, LANE_Z};
@@ -1822,6 +1911,37 @@ static void testReplay() {
         c.pos = {30, 0, 0};
         r.record(c, 2.f);
         assert(r.sample(1.4f, f) && near(f.pos.x, 1.f));       // teleport: nearer frame
+    }
+    // (3b) a Spot Builder session (stop and turn in place) is a cut: one frame marked,
+    // no heading or speed blend across it, the clip goes on afterwards
+    {
+        Game g;
+        placeOnFlat(g);
+        Input push, none;
+        push.push = true;
+        for (int i = 0; i < 120; i++) g.update(push, DT);
+        assert(g.s.speed > 2.f);
+        float yaw0 = g.s.yaw;
+        assert(g.enterBuilder());
+        g.aimBuilder(1.f, 0.f, 0.8f);                          // turn about 80 degrees
+        g.exitBuilder();
+        for (int i = 0; i < 60; i++) g.update(none, DT);
+        const ReplayBuffer& r = g.replay;
+        int cut = -1, cuts = 0;
+        for (int j = 0; j < r.size(); j++) if (r.at(j).cut) { cut = j; cuts++; }
+        assert(cuts == 1 && cut > 0 && cut < r.size() - 1);
+        const ReplayFrame& a = r.at(cut - 1);
+        const ReplayFrame& b = r.at(cut);
+        assert(std::fabs(wrapAngle(a.yaw - yaw0)) < 0.05f && std::fabs(wrapAngle(b.yaw - a.yaw)) > 1.f);
+        assert((b.pos - a.pos).len() < ReplayBuffer::CUT_DIST);   // not a teleport
+        ReplayFrame f;
+        for (float k : {0.25f, 0.45f, 0.55f, 0.75f}) {
+            assert(r.sample(lerpf(a.t, b.t, k), f));
+            const ReplayFrame& n = k < 0.5f ? a : b;
+            assert(f.yaw == n.yaw && f.vel.x == n.vel.x && f.pos.x == n.pos.x);
+        }
+        g.resetSim(true);
+        assert(!g.replay.cutNext);
     }
     // (4) slow motion: frames stay 1/60 s apart in real time, so there are more of them
     // per simulated second and the replay plays the slow motion slow

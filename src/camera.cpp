@@ -105,11 +105,39 @@ const char* replayCamName(int mode) {
     }
 }
 
+// Line of sight from the tripod to the rider's chest in 0.2 m steps (fine enough for
+// fences and thin walls); the last 0.3 m at the rider are skipped (wallride, ledges).
+static bool tripodSees(const World& w, const Vec3& tripod, const Vec3& rider) {
+    Vec3 chest = rider + Vec3(0, 0.7f, 0);
+    Vec3 d = chest - tripod;
+    float L = d.len();
+    if (L < 1e-3f) return true;
+    int n = (int)std::ceil(L / 0.2f);
+    for (int i = 1; i < n; i++) {
+        float s = i / (float)n;
+        if (L * (1.f - s) < 0.3f) break;
+        if (w.insideSolid(tripod + d * s, 0.02f)) return false;
+    }
+    return true;
+}
+
 Vec3 replayTripod(const World& w, const Vec3& start, float startYaw) {
     Vec3 right(-std::sin(startYaw), 0, std::cos(startYaw));
     Vec3 pivot = start + Vec3(0, 0.8f, 0);
-    Vec3 desired = start + right * TRIPOD_SIDE + Vec3(0, TRIPOD_H, 0);
-    return resolveCamera(w, pivot, desired, desired, start.y);
+    Vec3 first;
+    const float sides[] = {TRIPOD_SIDE, -TRIPOD_SIDE, 3.f, -3.f};
+    for (int i = 0; i < 4; i++) {
+        Vec3 desired = start + right * sides[i] + Vec3(0, TRIPOD_H, 0);
+        Vec3 c = resolveCamera(w, pivot, desired, desired, start.y);
+        if (i == 0) first = c;
+        if (tripodSees(w, c, start)) return c;
+    }
+    return first;
+}
+
+bool tripodLost(const World& w, const Vec3& tripod, const Vec3& rider) {
+    if (std::hypot(rider.x - tripod.x, rider.z - tripod.z) > TRIPOD_MAX) return true;
+    return !tripodSees(w, tripod, rider);
 }
 
 ReplayShot replayCamera(const World& w, int mode, const Vec3& rider, float yaw, float clipT,

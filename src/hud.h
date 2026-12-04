@@ -29,7 +29,8 @@ struct UiState {
     bool muted = false;
     bool audioOk = false;
     int replayCam = RC_FOLLOW;          // REPLAY EDITOR camera (camera.h)
-    Vec3 tripod{0, 0, 0};               // tripod spot of the current clip
+    Vec3 tripod{0, 0, 0};               // tripod spot (set up beside the rider at the playhead)
+    float tripodAt = -1e9f;             // replay clock when the tripod was set up
 
     // REPLAY EDITOR: opens at the start of the clip; the tripod stands beside its start
     bool openReplay(Game& g) {
@@ -38,14 +39,25 @@ struct UiState {
         placeTripod(g);
         return true;
     }
+    // beside the rider at the playhead: on opening, on choosing TRIPOD, after Home
     void placeTripod(const Game& g) {
         if (g.replay.size() == 0) return;
-        const ReplayFrame& f0 = g.replay.at(0);
-        tripod = replayTripod(g.world, f0.pos, f0.yaw + f0.dispYawOff);
+        const ReplayFrame& f = g.replayCur;
+        tripod = replayTripod(g.world, f.pos, f.yaw + f.dispYawOff);
+        tripodAt = g.replayT;
     }
     void cycleReplayCam(const Game& g) {
         replayCam = (replayCam + 1) % RC_COUNT;
         if (replayCam == RC_TRIPOD) placeTripod(g);
+    }
+    // TRIPOD only: rider too far away or hidden (also after scrubbing) -> set up again.
+    // At most every half clip second, so a spot that cannot see him does not jitter.
+    // True if the tripod moved (the camera snaps: a cut).
+    bool followTripod(const Game& g) {
+        if (replayCam != RC_TRIPOD || std::fabs(g.replayT - tripodAt) < 0.5f) return false;
+        if (!tripodLost(g.world, tripod, g.replayCur.pos)) return false;
+        placeTripod(g);
+        return true;
     }
 
     // pause items for the current game state (ABORT only while a challenge runs)
@@ -360,8 +372,8 @@ struct HUD {
         const char* why = g.buildProblem();
         font.drawBold(lb, why ? why : "READY TO PLACE", x, y + 58 * u, 2.0f * u, why ? red : green);
         if (g.buildMsg[0]) font.draw(lb, g.buildMsg, x, y + 80 * u, 1.7f * u, white);
-        const char* kb = "LEFT/RIGHT OBJECT  R ROTATE  ENTER PLACE  BACKSPACE UNDO  DEL/X CLEAR  A/D AIM  W/S DISTANCE  B/ESC DONE";
-        const char* pad = "LB/RB OBJECT  Y ROTATE  A PLACE  X UNDO  BACK CLEAR  LEFT STICK AIM  B DONE";
+        const char* kb = "LEFT/RIGHT OBJECT  R ROTATE  ENTER PLACE  BACKSPACE UNDO  DEL/X TWICE CLEAR  A/D AIM  W/S DISTANCE  B/ESC DONE";
+        const char* pad = "LB/RB OBJECT  Y ROTATE  A PLACE  X UNDO  BACK TWICE CLEAR  LEFT STICK AIM  B DONE";
         font.draw(lb, kb, W / 2 - font.textWidth(kb, 1.6f * u) / 2, H - 62 * u, 1.6f * u, dim);
         font.draw(lb, pad, W / 2 - font.textWidth(pad, 1.6f * u) / 2, H - 44 * u, 1.6f * u, dim);
     }
@@ -398,6 +410,12 @@ struct HUD {
             if (f.timeScale >= 0.98f) continue;
             float fx = x0 + (x1 - x0) * (f.t - t0) / len;
             lb.line({fx, y + h + 2 * u, 0}, {fx, y + h + 6 * u, 0}, {0.45f, 0.75f, 1.f}, 0.9f);
+        }
+        for (int i = 1; i < r.size(); i++) {               // cuts (Spot Builder sessions)
+            const ReplayFrame& f = r.at(i);
+            if (!f.cut) continue;
+            float fx = x0 + (x1 - x0) * (f.t - t0) / len;
+            lb.line({fx, y - 4 * u, 0}, {fx, y + h + 4 * u, 0}, {1.f, 0.55f, 0.2f}, 1.f);
         }
         float px = x0 + (x1 - x0) * k;
         lb.line({px, y - 6 * u, 0}, {px, y + h + 6 * u, 0}, white, 1.f);

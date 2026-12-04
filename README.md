@@ -129,7 +129,7 @@ Mit dem **Spot Builder** (Taste `B`, Gamepad Steuerkreuz links) stellt man eigen
 | A / D, W / S | Linker Stick | Skater auf der Stelle drehen, Abstand der Vorschau aendern |
 | Enter | A | Platzieren |
 | Rueckschritt | X | Letztes Objekt entfernen |
-| Entf / X | Back | Alle Objekte entfernen |
+| Entf / X (zweimal) | Back (zweimal) | Alle Objekte entfernen: der erste Druck fragt nur nach (`CLEAR ALL? PRESS AGAIN`), erst der zweite direkt danach leert, jede andere Builder-Aktion bricht ab |
 | B / Esc | B / Steuerkreuz links | Builder schliessen |
 
 | Objekt | Masse | Fahrverhalten |
@@ -141,7 +141,7 @@ Mit dem **Spot Builder** (Taste `B`, Gamepad Steuerkreuz links) stellt man eigen
 | `BOX RAIL` | 4 m Holzbox mit Flatbar in 0,5 m | Rail-Grinds ueber der Box |
 | `BANK` | 2,5 m Schraege auf 0,9 m, 1 m Deck | Hochfahren, vom Deck droppen, Deck-Kanten grindbar |
 
-Platzierte Objekte sind echte Kollision (Hoehenfelder, Boxen und Grind-Kanten in `World::applyDrops`, `src/builder.cpp`) und funktionieren in allen vier Ausrichtungen. Abgelehnt wird ein Platz ausserhalb der Karte (`OUT OF BOUNDS`), auf Gebaeuden, Bordsteinen, Moebeln und Kanten (`BLOCKED`), auf Schraegen, Rampen, im Bowl oder im Kanal (`NOT FLAT`), zu nah an einem anderen Objekt (`OVERLAPS OBJECT`), direkt am Skater (`TOO CLOSE`) und ab 12 Objekten (`LIMIT REACHED`). Entfernen und Leeren stellen die Kollision der festen Karte exakt wieder her.
+Platzierte Objekte sind echte Kollision (Hoehenfelder, Boxen und Grind-Kanten in `World::applyDrops`, `src/builder.cpp`) und funktionieren in allen vier Ausrichtungen. Abgelehnt wird ein Platz ausserhalb der Karte (`OUT OF BOUNDS`), auf Gebaeuden, Bordsteinen, Moebeln und Kanten (`BLOCKED`), auf Schraegen, Rampen, im Bowl oder im Kanal (`NOT FLAT`), zu nah an einem anderen Objekt (`OVERLAPS OBJECT`), direkt am Skater (`TOO CLOSE`), an einem Taubenplatz (`PIGEON SPOT`, die Tauben kommen immer dorthin zurueck), ueber einem Fussgaenger (`SOMEONE IN THE WAY`, er steht still, solange der Builder offen ist) und ab 12 Objekten (`LIMIT REACHED`). Fussgaenger, die spaeter auf ein Objekt zulaufen, drehen davor um. Entfernen und Leeren stellen die Kollision der festen Karte exakt wieder her.
 
 ## Replay Editor
 
@@ -160,11 +160,11 @@ Das Spiel zeichnet laufend die letzten 30 Sekunden auf: Skater, Board und beim B
 | Kamera | Bild |
 |---|---|
 | `FOLLOW CAM` | Filmer etwa 3 m hinter dem Skater |
-| `TRIPOD` | Stativ 6 m rechts neben dem Startpunkt des Clips in 1,5 m Hoehe, schwenkt mit dem Skater |
+| `TRIPOD` | Stativ 6 m rechts neben dem Skater an der Abspielposition in 1,5 m Hoehe (beim Oeffnen, beim Wechsel auf `TRIPOD` und nach Pos1 / X), schwenkt mit dem Skater. Ist er mehr als 20 m weg oder steht etwas zwischen Stativ und Skater, wird das Stativ neben ihm neu aufgestellt (harter Schnitt, auch beim Spulen). Verdeckt eine Wand die rechte Seite, steht es links oder naeher dran |
 | `FISHEYE LENS` | Tief und nah am Board, Weitwinkel mit starkem Fischauge (`uDistort` im Composite-Pass) |
 | `ORBIT` | Kreist langsam um den Skater |
 
-Alle Kameras werden wie die Spielkamera gegen Waende und Boden geprueft (`replayCamera` und `replayTripod` in `src/camera.cpp`, getestet). Das HUD zeigt statt der normalen Anzeigen eine Zeitleiste mit Abspielposition und markierten Slow-Motion-Stellen, Zeit, Geschwindigkeit, Kamera und den Trick-Namen des Moments. Rollen-, Grind- und Slide-Klang folgen dem abgespielten Skater, solange der Clip laeuft. Die Aufzeichnung (`src/replay.cpp`) speichert pro Bild genau die Felder, die das Zeichnen von Skater und Board braucht, dazu Grind-Richtung und Bodennormale; Positionen werden linear, Winkel auf dem kuerzeren Weg interpoliert, Zustaende kommen vom naeheren Bild.
+Alle Kameras werden wie die Spielkamera gegen Waende und Boden geprueft (`replayCamera` und `replayTripod` in `src/camera.cpp`, getestet). Das HUD zeigt statt der normalen Anzeigen eine Zeitleiste mit Abspielposition, markierten Slow-Motion-Stellen und orangen Schnittmarken, Zeit, Geschwindigkeit, Kamera und den Trick-Namen des Moments. Rollen-, Grind- und Slide-Klang folgen dem abgespielten Skater, solange der Clip laeuft. Die Aufzeichnung (`src/replay.cpp`) speichert pro Bild genau die Felder, die das Zeichnen von Skater und Board braucht, dazu Grind-Richtung und Bodennormale; Positionen werden linear, Winkel auf dem kuerzeren Weg interpoliert, Zustaende kommen vom naeheren Bild. Eine Spot-Builder-Sitzung (der Skater bleibt stehen und dreht sich auf der Stelle) ist im Clip ein Schnitt: ueber diese Stelle wird nicht interpoliert, genau wie bei einem Teleport.
 
 ## Leben in der Stadt
 
@@ -302,7 +302,7 @@ Die Karte ist 212 x 146 m gross (x von -100 bis 112, z von -70 bis 76; Norden is
 | 8 | Spine | -6, -52 | zwei Rueckseite an Rueckseite stehende Quarters mit Coping-Grat |
 | 9 | Mega Ramp | 53, 40 | Tower, Roll-in, Kicker (2,6 m), Landung ab 2,2 m, Big Quarter (bestehend) |
 | 10 | Rooftop | -80, 7 | 3 m hohes Podest mit Ledges und Roof-Rail, Zufahrt ueber eine Bank |
-| 11 | Hilltop | 64, -43 | Plateau mit Rail, 36 m lange Downhill-Strasse mit 6 m Gefaelle |
+| 11 | Hilltop | 64, -43 | Plateau mit Rail, 36 m lange Downhill-Strasse mit 6 m Gefaelle, unten eine 2,2 m hohe Quarterpipe vor der Graffitiwand als Auslauf (wer ungebremst runterrollt, bekommt Vert-Air und rollt die Strasse wieder hoch) |
 | 12 | Main Street | -60, 57 | Strasse mit Mittellinie, Zebrastreifen, Kerbs mit Kerb Cuts, parkende Autos |
 | 13 | Parking Lot | -48, 36 | Asphaltplatz mit Lot Rail, Barrier-Ledges, Zaun, Dumpster |
 | 14 | Boardwalk | -70, 68 | Holzpromenade mit Flat Rails, Stage, Ledge-Reihe, Baenken und Seemauer mit Handrail |

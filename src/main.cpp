@@ -409,7 +409,11 @@ int main(int argc, char** argv) {
                     if (up) { game.replaySpeedStep(1); blipPitch = 1.f; }
                     if (down) { game.replaySpeedStep(-1); blipPitch = 1.f; }
                     if (eC || eY) { ui.cycleReplayCam(game); rcSnap = true; blipPitch = 1.f; }
-                    if (eHome || eX) { game.replaySeek(game.replay.startTime()); rcSnap = true; blipPitch = 1.f; }
+                    if (eHome || eX) {
+                        game.replaySeek(game.replay.startTime());
+                        if (ui.replayCam == RC_TRIPOD) ui.placeTripod(game);
+                        rcSnap = true; blipPitch = 1.f;
+                    }
                 }
                 break;
             case UI_BUILD:
@@ -421,7 +425,7 @@ int main(int argc, char** argv) {
                     if (eKey[1] || eY) { game.rotateDrop(); blipPitch = 1.f; }
                     if (ok) blipPitch = game.placeDrop() ? 1.5f : 0.6f;
                     if (eKey[4] || eX) blipPitch = game.undoDrop() ? 0.9f : 0.6f;
-                    if (eKey[2] || eKey[3] || eBack) { game.clearDrops(); blipPitch = 0.75f; }
+                    if (eKey[2] || eKey[3] || eBack) blipPitch = game.requestClear() ? 0.75f : 1.f;
                 }
                 break;
             case UI_SESSION: {
@@ -560,6 +564,7 @@ int main(int argc, char** argv) {
         }
         // replay cameras (src/camera.cpp): collision safe, snap on a cut, then smoothed
         if (replayMode) {
+            if (ui.followTripod(game)) rcSnap = true;
             ReplayShot shot = replayCamera(game.world, ui.replayCam, view.pos, view.dispYaw(),
                                            game.replayT, ui.tripod, rcPos);
             float rate = ui.replayCam == RC_TRIPOD ? 1e4f : 8.f;

@@ -405,6 +405,22 @@ int main() {
             assert(near(std::hypot(o0.pos.x - rider.x, o0.pos.z - rider.z), 3.6f, 0.01f));
             // names for the HUD
             for (int m = 0; m < RC_COUNT; m++) assert(replayCamName(m)[0]);
+            // the tripod loses the rider beyond TRIPOD_MAX or behind a thin fence
+            assert(!tripodLost(c, tp, rider));
+            assert(!tripodLost(c, tp, rider + Vec3(TRIPOD_MAX - 1.f, 0, 0)));
+            assert(tripodLost(c, tp, rider + Vec3(TRIPOD_MAX + 1.f, 0, 0)));
+            World f = c;
+            f.solids.push_back({{rider.x - 4, 0, rider.z + 3}, {rider.x + 4, 2.5f, rider.z + 3.12f}});
+            assert(tripodLost(f, tp, rider));
+            // set up again with that fence on the right: on the rider's side of it
+            Vec3 tf = replayTripod(f, rider, 0.f);
+            assert(!tripodLost(f, tf, rider) && tf.z < rider.z + 3.f);
+            // a fence between the coarse camera march samples: the right-hand spot would
+            // stand behind it, so the tripod goes to the left
+            World f2 = c;
+            f2.solids.push_back({{rider.x - 4, 0, rider.z + 3.2f}, {rider.x + 4, 2.5f, rider.z + 3.32f}});
+            Vec3 tf2 = replayTripod(f2, rider, 0.f);
+            assert(!tripodLost(f2, tf2, rider) && near(tf2.z, rider.z - TRIPOD_SIDE));
         }
     }
 

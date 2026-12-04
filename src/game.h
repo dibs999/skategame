@@ -242,11 +242,18 @@ struct Game {
     // preview: buildDist ahead along the heading, snapped to 0.5 m, facing the heading
     // (snapped to 90 degrees) plus buildRot
     DropObject buildCandidate() const;
-    const char* buildProblem() const { return dropProblem(world, drops, buildCandidate(), s.pos); }
-    bool addDrop(const DropObject& o);   // checks dropProblem, appends, rebuilds
+    // dropProblem plus the pedestrians (they stand still while building, so nobody can
+    // end up inside a new object): SOMEONE IN THE WAY
+    const char* placeProblem(const DropObject& o) const;
+    const char* buildProblem() const { return placeProblem(buildCandidate()); }
+    bool addDrop(const DropObject& o);   // checks placeProblem, appends, rebuilds
     bool placeDrop() { return addDrop(buildCandidate()); }
     bool undoDrop();
-    void clearDrops();
+    // clear key: the first press only arms (HUD asks to press again), a second press in a
+    // row clears everything; any other builder action disarms it
+    bool requestClear();
+    bool clearArmed = false;
+    void clearDrops();          // immediate, no confirmation
     void rebuildDrops();
     // REPLAY EDITOR (replay.h, replay.cpp): Game::update records the last 30 s. While
     // replaying the simulation stands still (update does nothing) and the pose at the

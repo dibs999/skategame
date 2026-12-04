@@ -134,6 +134,11 @@ const char* dropProblem(const World& w, const std::vector<DropObject>& placed,
     }
     for (const HeightField& f : g_fields)
         if (rectsOverlap(mx0, mz0, mx1, mz1, f.x0, f.z0, f.x1, f.z1)) return "NOT FLAT";
+    // pigeon groups sit within 1.2 m of their spot and always fly back to it
+    for (const Vec3& c : w.pigeonSpots) {
+        float cx = clampf(c.x, mx0, mx1), cz = clampf(c.z, mz0, mz1);
+        if (std::hypot(cx - c.x, cz - c.z) < PIGEON_KEEP_R) return "PIGEON SPOT";
+    }
     const float st = 0.25f;
     for (float x = mx0; x <= mx1 + 1e-3f; x += st)
         for (float z = mz0; z <= mz1 + 1e-3f; z += st)

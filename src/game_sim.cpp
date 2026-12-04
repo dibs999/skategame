@@ -702,23 +702,28 @@ bool Game::enterBuilder() {
     s.vel = {0, 0, 0};
     s.speed = 0;
     s.pushAnim = 0;
+    replay.markCut();                        // stop and turn in place: a new shot in the clip
     building = true;
+    clearArmed = false;
     buildMsg = "";
     return true;
 }
 
 void Game::exitBuilder() {
     building = false;
+    clearArmed = false;
     buildMsg = "";
 }
 
 void Game::cycleDropType(int dir) {
     buildType = ((buildType + dir) % D_COUNT + D_COUNT) % D_COUNT;
+    clearArmed = false;
     buildMsg = "";
 }
 
 void Game::rotateDrop() {
     buildRot = (buildRot + 1) & 3;
+    clearArmed = false;
     buildMsg = "";
 }
 
@@ -737,8 +742,19 @@ DropObject Game::buildCandidate() const {
     return o;
 }
 
+const char* Game::placeProblem(const DropObject& o) const {
+    if (const char* why = dropProblem(world, drops, o, s.pos)) return why;
+    if (!ambientEnabled) return nullptr;
+    float x0, z0, x1, z1;
+    dropBounds(o, Ambient::PED_R + 0.25f, x0, z0, x1, z1);
+    for (const Pedestrian& p : ambient.peds)
+        if (p.pos.x > x0 && p.pos.x < x1 && p.pos.z > z0 && p.pos.z < z1) return "SOMEONE IN THE WAY";
+    return nullptr;
+}
+
 bool Game::addDrop(const DropObject& o) {
-    const char* why = dropProblem(world, drops, o, s.pos);
+    clearArmed = false;
+    const char* why = placeProblem(o);
     if (why) { buildMsg = why; return false; }
     drops.push_back(o);
     rebuildDrops();
@@ -747,6 +763,7 @@ bool Game::addDrop(const DropObject& o) {
 }
 
 bool Game::undoDrop() {
+    clearArmed = false;
     if (drops.empty()) { buildMsg = "NOTHING TO REMOVE"; return false; }
     drops.pop_back();
     rebuildDrops();
@@ -754,7 +771,15 @@ bool Game::undoDrop() {
     return true;
 }
 
+bool Game::requestClear() {
+    if (drops.empty()) { clearArmed = false; buildMsg = "NOTHING TO REMOVE"; return false; }
+    if (!clearArmed) { clearArmed = true; buildMsg = "CLEAR ALL? PRESS AGAIN"; return false; }
+    clearDrops();
+    return true;
+}
+
 void Game::clearDrops() {
+    clearArmed = false;
     drops.clear();
     rebuildDrops();
     buildMsg = "CLEARED";
