@@ -62,6 +62,9 @@ struct VFont {
         g['='] = "1323|1443";
         g['|'] = "2006";
         g['#'] = "1115|3115|0214|0243";
+        g[','] = "2425|2516";
+        g['\''] = "2021";
+        g['?'] = "0030|3041|4142|4223|2324|2526";
     }
     float width(char c) const { return c == ' ' ? 3.f : (g.count(std::toupper(c)) ? 5.f : 5.f); }
     float textWidth(const std::string& s, float scale) const {
