@@ -924,6 +924,96 @@ static void testTransitions() {
 
 // Review round 2: the right stick drives grind selection, manual scoring and slow motion
 // through Game::update (the earlier tests called tryGrind / endManual directly).
+// Rolling out (round 3 FEAT-006): constant rolling resistance plus quadratic air drag
+// instead of a linear brake. A push coasts far, braking still stops quickly, pushing
+// levels off near the cap and a long downhill reaches a finite terminal speed.
+static void testCoasting() {
+    Input none;
+    // (a) 5 m/s on flat ground, no input: still >= 3.5 m/s after 7 m, >= 25 m roll-out
+    {
+        Game g;
+        emptyWorld(g);
+        rollFrom(g, {0, 0, 0}, 5.f);
+        float at7 = -1, outX = -1;
+        for (int i = 0; i < 120 * 60 && outX < 0; i++) {
+            g.update(none, DT);
+            assert(g.s.state == S_GROUND);
+            if (at7 < 0 && g.s.pos.x >= 7.f) at7 = g.s.speed;
+            if (g.s.speed < 1.f) outX = g.s.pos.x;
+        }
+        assert(at7 >= 3.5f);
+        assert(outX >= 25.f);
+        for (int i = 0; i < 120 * 10; i++) g.update(none, DT);
+        assert(g.s.speed < 0.05f);                          // comes to rest, no creeping
+    }
+    // (b) 10 m/s: between 7.5 and 9.5 m/s after 2 s
+    {
+        Game g;
+        emptyWorld(g);
+        rollFrom(g, {0, 0, 0}, 10.f);
+        for (int i = 0; i < 240; i++) g.update(none, DT);
+        assert(g.s.state == S_GROUND);
+        assert(g.s.speed > 7.5f && g.s.speed < 9.5f);
+    }
+    // (c) foot brake from 8 m/s stops within about 4 m
+    {
+        Game g;
+        emptyWorld(g);
+        rollFrom(g, {0, 0, 0}, 8.f);
+        Input brake;
+        brake.brake = true;
+        for (int i = 0; i < 120 * 4; i++) {
+            g.update(brake, DT);
+            assert(g.s.state == S_GROUND && !g.s.powerslide);
+            if (g.s.speed <= 0.05f) break;
+        }
+        assert(g.s.speed <= 0.05f);
+        assert(g.s.pos.x < 4.2f);
+    }
+    // (d) holding push from rest reaches the cap in a few pushes and does not overshoot it
+    {
+        Game g;
+        emptyWorld(g);
+        rollFrom(g, {0, 0, 0}, 0.f);
+        Input push;
+        push.push = true;
+        float reach = -1, top = 0;
+        for (int i = 0; i < 120 * 10; i++) {
+            g.update(push, DT);
+            top = std::max(top, g.s.speed);
+            if (reach < 0 && g.s.speed >= 8.5f) reach = i * DT;
+        }
+        assert(reach > 0 && reach < 6.f);
+        assert(top < 9.6f);
+        // let go at the cap: the board rolls on for a long way (moved back from the map edge)
+        g.s.pos.x = -100.f;
+        float x0 = g.s.pos.x;
+        while (g.s.speed > 1.f) g.update(none, DT);
+        assert(g.s.pos.x - x0 > 50.f);
+    }
+    // (e) steady downhill with the hill road grade (1 in 6): finite terminal speed below 22 m/s.
+    // The map is about 224 m wide, so the rider is shifted back up the same slope
+    // ("treadmill") whenever he nears the far end.
+    {
+        Game g;
+        emptyWorld(g);
+        g_fields.push_back({-110, -5, 110, 5, 1, 40.f, 40.f - 220.f / 6.f});
+        rollFrom(g, {-100, 40.f - 10.f / 6.f, 0}, 2.f);
+        float prev = 0;
+        for (int t = 0; t < 40; t++) {
+            prev = g.s.speed;
+            for (int i = 0; i < 120; i++) {
+                g.update(none, DT);
+                assert(g.s.state == S_GROUND);
+                assert(std::isfinite(g.s.speed) && g.s.speed < 22.f);
+                if (g.s.pos.x > 90.f) { g.s.pos.x -= 180.f; g.s.pos.y += 30.f; }
+            }
+        }
+        assert(g.s.speed > 15.f);                           // faster than any push
+        assert(std::fabs(g.s.speed - prev) < 0.3f);         // levelled off
+    }
+}
+
 static void testStickInterplay() {
     const float PI = 3.14159265f;
     // a 12 m rail at 0.6 m on empty ground, skater falling onto it moving +x
@@ -2044,6 +2134,7 @@ int main() {
     testStickInterplay();
     testKickerWall();
     testTransitions();
+    testCoasting();
     testSpotBuilder();
     testReplay();
     testAmbient();

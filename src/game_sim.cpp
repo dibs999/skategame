@@ -10,11 +10,18 @@
 #include <algorithm>
 
 static const float GRAV = 12.5f;
-static const float PUSH_ACCEL = 4.2f, PUSH_CAP = 9.0f;
+// A push starts below PUSH_CAP; its thrust fades towards PUSH_TOP (the leg cannot kick
+// faster than the board rolls), so pushing levels off a little above the cap.
+static const float PUSH_ACCEL = 4.6f, PUSH_CAP = 9.0f, PUSH_TOP = 11.f;
 static const float PI = 3.14159265f, TAU = 6.2831853f;
 static const float DEG = PI / 180.f;
 static const float GRIP = 10.f;              // how fast the wheels pull the velocity onto the heading
 static const float SLIDE_FRICTION = 3.6f;    // extra friction while powersliding
+// Rolling: constant wheel/bearing resistance plus quadratic air drag, so a push rolls
+// out far (5 m/s coasts about 40 m) while high speeds still level off downhill.
+static const float ROLL_RESIST = 0.25f;      // m/s^2, never reverses the velocity
+static const float AIR_DRAG = 0.005f;        // 1/m, deceleration = AIR_DRAG * v^2
+static const float BRAKE_FRICTION = 3.0f;    // extra linear friction while foot braking
 static const float SPIN_OK = 35.f * DEG;     // landing tolerance around a multiple of 180
 static const float WALL_MAX_ANGLE = 40.f * DEG;
 static const float WALLRIDE_TIME = 0.9f;
@@ -766,7 +773,7 @@ bool Game::rideGround(const Input& in, float dt, float steer, bool manual) {
     // pushing (not in a manual)
     if (!manual) {
         if (in.push && s.pushAnim <= 0 && s.speed < PUSH_CAP && !s.powerslide) s.pushAnim = 0.75f;
-        if (s.pushAnim > 0) s.vel += f * (PUSH_ACCEL * dt);
+        if (s.pushAnim > 0) s.vel += f * (PUSH_ACCEL * std::max(0.f, 1.f - s.speed / PUSH_TOP) * dt);
     }
     // carving (a powerslide holds the heading)
     float yawRate = s.powerslide ? 0.f : steer * (1.6f + s.speed * 0.12f);
@@ -791,10 +798,17 @@ bool Game::rideGround(const Input& in, float dt, float steer, bool manual) {
         s.vel.z += (tgt.z - s.vel.z) * k;
     }
     // friction (horizontal part only: steep transitions keep their vertical speed)
-    float fr = 0.4f + scrub;
+    float rs = std::hypot(s.vel.x, s.vel.z);
+    if (rs > 1e-4f) {
+        float decel = ROLL_RESIST + AIR_DRAG * rs * rs;
+        float keep = std::max(0.f, 1.f - decel * dt / rs);
+        s.vel.x *= keep;
+        s.vel.z *= keep;
+    }
+    float fr = scrub;                       // carving, manual, slide and brake on top
     if (manual) fr += 0.15f;
     if (s.powerslide) fr += SLIDE_FRICTION;
-    else if (in.brake && !manual) fr += 3.0f;
+    else if (in.brake && !manual) fr += BRAKE_FRICTION;
     s.vel.x -= s.vel.x * fr * dt;
     s.vel.z -= s.vel.z * fr * dt;
     if (s.speed > PUSH_CAP * 1.02f && s.pushAnim > 0) {
