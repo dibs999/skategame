@@ -102,7 +102,6 @@ elseif(WIN32)
         find_package(GLEW REQUIRED)
         target_compile_definitions(skategame PRIVATE SDL_MAIN_HANDLED)
         target_link_libraries(skategame PRIVATE
-            $<TARGET_NAME_IF_EXISTS:SDL2::SDL2main>
             $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
             GLEW::GLEW
             OpenGL::GL
@@ -112,6 +111,7 @@ elseif(WIN32)
     if(MSVC)
         target_compile_definitions(skategame PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
         target_compile_options(skategame PRIVATE /O2 /W3 /MP)
+        target_link_options(skategame PRIVATE /ENTRY:mainCRTStartup /MANIFEST:NO)
     else()
         target_compile_options(skategame PRIVATE -O3 -flto -Wall)
         target_link_options(skategame PRIVATE -O3 -flto -mwindows)
