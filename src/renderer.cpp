@@ -151,11 +151,12 @@ Renderer::AtmospherePreset Renderer::presetFor(TimeOfDay tod) {
         p.cloudDensity        = 0.72f;
         p.exposure            = 0.90f;
         p.bloomAmt            = 0.24f;
+        p.sunShaftGain        = 0.10f;
         p.floodlightIntensity = 0.0f;
         p.floodlightRadius    = 18.0f;
         p.floodlightColor     = {1.0f, 0.88f, 0.68f};
-        p.gradeShadows        = {0.97f, 0.99f, 1.03f};
-        p.gradeHighlights     = {1.02f, 1.01f, 0.98f};
+        p.gradeShadows        = {0.95f, 0.98f, 1.05f};
+        p.gradeHighlights     = {1.03f, 1.01f, 0.97f};
         break;
 
     case TOD_SUNSET:
@@ -172,11 +173,12 @@ Renderer::AtmospherePreset Renderer::presetFor(TimeOfDay tod) {
         p.cloudDensity        = 0.92f;
         p.exposure            = 1.04f;
         p.bloomAmt            = 0.44f;
+        p.sunShaftGain        = 0.30f;
         p.floodlightIntensity = 56.0f;
         p.floodlightRadius    = 36.0f;
         p.floodlightColor     = {1.0f, 0.82f, 0.50f};
-        p.gradeShadows        = {0.90f, 0.94f, 1.10f};
-        p.gradeHighlights     = {1.08f, 0.98f, 0.90f};
+        p.gradeShadows        = {0.88f, 0.92f, 1.12f};
+        p.gradeHighlights     = {1.10f, 0.97f, 0.88f};
         break;
 
     case TOD_GOLDEN:
@@ -194,11 +196,12 @@ Renderer::AtmospherePreset Renderer::presetFor(TimeOfDay tod) {
         p.cloudDensity        = 0.82f;
         p.exposure            = 0.96f;
         p.bloomAmt            = 0.28f;
+        p.sunShaftGain        = 0.24f;
         p.floodlightIntensity = 0.0f;
         p.floodlightRadius    = 18.0f;
         p.floodlightColor     = {1.0f, 0.84f, 0.56f};
-        p.gradeShadows        = {0.95f, 0.98f, 1.05f};
-        p.gradeHighlights     = {1.04f, 1.01f, 0.95f};
+        p.gradeShadows        = {0.93f, 0.97f, 1.07f};
+        p.gradeHighlights     = {1.06f, 1.01f, 0.93f};
         break;
     }
     return p;
@@ -386,7 +389,7 @@ void Renderer::cacheUniforms() {
     m_water.use();
     m_water.setI(m_waterLoc.normalTex, 0);
 
-    // 5. Contact & Point shaders
+    // 5. Contact, Point & Decal shaders
     m_contactLoc.mvp      = m_contact.loc("uMVP");
     m_contactLoc.opacity  = m_contact.loc("uOpacity");
     m_contactLoc.softness = m_contact.loc("uSoftness");
@@ -394,7 +397,33 @@ void Renderer::cacheUniforms() {
     m_pointLoc.viewportH  = m_point.loc("uViewportH");
     m_pointLoc.coreBoost  = m_point.loc("uCoreBoost");
 
-    // 6. Bloom shaders
+    m_decalLoc.vp          = m_decal.loc("uVP");
+    m_decalLoc.camPos      = m_decal.loc("uCamPos");
+    m_decalLoc.sunDir      = m_decal.loc("uSunDir");
+    m_decalLoc.sunColor    = m_decal.loc("uSunColor");
+    m_decalLoc.skyZenith   = m_decal.loc("uSkyZenith");
+    m_decalLoc.skyHorizon  = m_decal.loc("uSkyHorizon");
+    m_decalLoc.skySunGlow  = m_decal.loc("uSkySunGlow");
+    m_decalLoc.fogColor    = m_decal.loc("uFogColor");
+    m_decalLoc.fogSunColor = m_decal.loc("uFogSunColor");
+    m_decalLoc.fogDensity  = m_decal.loc("uFogDensity");
+    m_decalLoc.time        = m_decal.loc("uTime");
+
+    // 6. Half-Res SSAO & Bilateral Blur shaders
+    m_ssaoLoc.depthTex  = m_ssao.loc("uDepthTex");
+    m_ssaoLoc.projScale = m_ssao.loc("uProjScale");
+    m_ssaoLoc.nearP     = m_ssao.loc("uNear");
+    m_ssaoLoc.farP      = m_ssao.loc("uFar");
+    m_ssaoLoc.strength  = m_ssao.loc("uStrength");
+    m_ssao.use();
+    m_ssao.setI(m_ssaoLoc.depthTex, 0);
+
+    m_ssaoBlurLoc.tex      = m_ssaoBlur.loc("uTex");
+    m_ssaoBlurLoc.texelDir = m_ssaoBlur.loc("uTexelDir");
+    m_ssaoBlur.use();
+    m_ssaoBlur.setI(m_ssaoBlurLoc.tex, 0);
+
+    // 7. Bloom shaders
     m_bloomPreLoc.tex        = m_bloomPre.loc("uTex");
     m_bloomPreLoc.texelSize  = m_bloomPre.loc("uTexelSize");
     m_bloomPreLoc.threshold  = m_bloomPre.loc("uThreshold");
@@ -413,22 +442,31 @@ void Renderer::cacheUniforms() {
     m_bloomUp.use();
     m_bloomUp.setI(m_bloomUpLoc.tex, 0);
 
-    // 7. Fused Post-FX shader
-    m_postLoc.scene           = m_postFused.loc("uScene");
-    m_postLoc.bloom           = m_postFused.loc("uBloom");
-    m_postLoc.sceneInvSize    = m_postFused.loc("uSceneInvSize");
-    m_postLoc.fxaaEnabled     = m_postFused.loc("uFxaaEnabled");
-    m_postLoc.bloomAmt        = m_postFused.loc("uBloomAmt");
-    m_postLoc.distort         = m_postFused.loc("uDistort");
-    m_postLoc.chromatic       = m_postFused.loc("uChromatic");
-    m_postLoc.vignette        = m_postFused.loc("uVignette");
-    m_postLoc.exposure        = m_postFused.loc("uExposure");
-    m_postLoc.flash           = m_postFused.loc("uFlash");
-    m_postLoc.gradeShadows    = m_postFused.loc("uGradeShadows");
-    m_postLoc.gradeHighlights = m_postFused.loc("uGradeHighlights");
+    // 8. Fused Post-FX shader
+    m_postLoc.scene            = m_postFused.loc("uScene");
+    m_postLoc.bloom            = m_postFused.loc("uBloom");
+    m_postLoc.ssao             = m_postFused.loc("uSsao");
+    m_postLoc.sceneInvSize     = m_postFused.loc("uSceneInvSize");
+    m_postLoc.fxaaEnabled      = m_postFused.loc("uFxaaEnabled");
+    m_postLoc.ssaoEnabled      = m_postFused.loc("uSsaoEnabled");
+    m_postLoc.bloomAmt         = m_postFused.loc("uBloomAmt");
+    m_postLoc.distort          = m_postFused.loc("uDistort");
+    m_postLoc.chromatic        = m_postFused.loc("uChromatic");
+    m_postLoc.vignette         = m_postFused.loc("uVignette");
+    m_postLoc.exposure         = m_postFused.loc("uExposure");
+    m_postLoc.flash            = m_postFused.loc("uFlash");
+    m_postLoc.motionBlur       = m_postFused.loc("uMotionBlur");
+    m_postLoc.sunScreenPos     = m_postFused.loc("uSunScreenPos");
+    m_postLoc.sunShaftStrength = m_postFused.loc("uSunShaftStrength");
+    m_postLoc.sunShaftColor    = m_postFused.loc("uSunShaftColor");
+    m_postLoc.slowMo           = m_postFused.loc("uSlowMo");
+    m_postLoc.time             = m_postFused.loc("uTime");
+    m_postLoc.gradeShadows     = m_postFused.loc("uGradeShadows");
+    m_postLoc.gradeHighlights  = m_postFused.loc("uGradeHighlights");
     m_postFused.use();
     m_postFused.setI(m_postLoc.scene, 0);
     m_postFused.setI(m_postLoc.bloom, 1);
+    m_postFused.setI(m_postLoc.ssao,  2);
 
     glUseProgram(0);
 }
@@ -446,6 +484,9 @@ bool Renderer::init(int w, int h, const GraphicsSettings& cfg) {
     if (!m_water.compile(WATER_VS, WATER_FS)) return false;
     if (!m_contact.compile(CONTACT_VS, CONTACT_FS)) return false;
     if (!m_point.compile(POINT_VS, POINT_FS)) return false;
+    if (!m_decal.compile(DECAL_VS, DECAL_FS)) return false;
+    if (!m_ssao.compile(FSQ_VS, SSAO_FS)) return false;
+    if (!m_ssaoBlur.compile(FSQ_VS, SSAO_BLUR_FS)) return false;
     if (!m_bloomPre.compile(FSQ_VS, BLOOM_PREFILTER_FS)) return false;
     if (!m_bloomDown.compile(FSQ_VS, BLOOM_DOWN_FS)) return false;
     if (!m_bloomUp.compile(FSQ_VS, BLOOM_UP_FS)) return false;
@@ -466,6 +507,27 @@ bool Renderer::init(int w, int h, const GraphicsSettings& cfg) {
         glBindVertexArray(0);
     }
 
+    // Persistent dynamic DecalQuad batch VAO/VBO (pre-allocated for 512 quads = 3072 verts)
+    {
+        glGenVertexArrays(1, &m_decalVao);
+        glGenBuffers(1, &m_decalVbo);
+        glBindVertexArray(m_decalVao);
+        glBindBuffer(GL_ARRAY_BUFFER, m_decalVbo);
+        m_decalVboCap = 3072u * sizeof(DecalVert);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)m_decalVboCap, nullptr, GL_DYNAMIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(DecalVert), (void*)offsetof(DecalVert, x));
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(DecalVert), (void*)offsetof(DecalVert, nx));
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(DecalVert), (void*)offsetof(DecalVert, u));
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(DecalVert), (void*)offsetof(DecalVert, r));
+        glEnableVertexAttribArray(4);
+        glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(DecalVert), (void*)offsetof(DecalVert, kind));
+        glBindVertexArray(0);
+    }
+
     m_skyCube = buildUnitSkyCube();
     m_contactQuad = buildContactShadowQuad();
 
@@ -476,15 +538,16 @@ bool Renderer::init(int w, int h, const GraphicsSettings& cfg) {
     buildCloudLutTexture();
     buildDummyShadowTexture();
 
-    // Pre-reserve per-frame scratch vectors (zero per-frame heap alloc!)
-    m_lightOrder.reserve(32);
-    m_opaqueStatic.reserve(512);
-    m_cutoutStatic.reserve(64);
-    m_sortedDyn.reserve(128);
-    m_shadowStaticOp.reserve(256);
-    m_shadowStaticCut.reserve(64);
-    m_shadowDynOp.reserve(128);
-    m_shadowDynCut.reserve(16);
+    // Pre-reserve per-frame scratch vectors for 64-cell 10-district open world (zero per-frame heap alloc!)
+    m_lightOrder.reserve(64);
+    m_opaqueStatic.reserve(1024);
+    m_cutoutStatic.reserve(192);
+    m_sortedDyn.reserve(256);
+    m_shadowStaticOp.reserve(512);
+    m_shadowStaticCut.reserve(128);
+    m_shadowDynOp.reserve(256);
+    m_shadowDynCut.reserve(32);
+    m_decalVerts.reserve(2048);
 
     rebuildShadowFBOs();
     rebuildScreenFBOs();
@@ -521,12 +584,33 @@ void Renderer::rebuildScreenFBOs() {
     int sw = std::max(64, (int)std::round((float)m_width * scale));
     int sh = std::max(64, (int)std::round((float)m_height * scale));
     int wantMips = m_cfg.bloomEnabled ? clampi((int)m_cfg.bloomMips, 2, MAX_BLOOM_MIPS) : 0;
+    bool wantSsao = m_cfg.ssaoEnabled;
 
     bool sizeChanged = (sw != m_sceneW || sh != m_sceneH || !m_sceneFbo.fbo);
-    if (sizeChanged) {
+    bool depthModeChanged = (m_sceneFbo.hasDepthTex() != wantSsao);
+    if (sizeChanged || depthModeChanged) {
         m_sceneW = sw;
         m_sceneH = sh;
-        m_sceneFbo.createColor(m_sceneW, m_sceneH, true, true, false);
+        m_sceneFbo.createColor(m_sceneW, m_sceneH, true, true, wantSsao);
+    }
+
+    bool canSsao = wantSsao && m_sceneFbo.hasDepthTex();
+    if (sizeChanged || canSsao != m_ssaoActive || (canSsao && !m_ssaoFbo.fbo)) {
+        m_ssaoActive = canSsao;
+        if (m_ssaoActive) {
+            int aw = std::max(32, m_sceneW / 2);
+            int ah = std::max(32, m_sceneH / 2);
+            // Depthless half-res RGBA8 targets (R=AO, GB=16-bit packed depth) -> 100% WebGL2 & GL3.3 safe!
+            if (!m_ssaoFbo.createColor(aw, ah, false, false, false) ||
+                !m_ssaoBlurFbo.createColor(aw, ah, false, false, false)) {
+                m_ssaoFbo.destroy();
+                m_ssaoBlurFbo.destroy();
+                m_ssaoActive = false;
+            }
+        } else {
+            m_ssaoFbo.destroy();
+            m_ssaoBlurFbo.destroy();
+        }
     }
 
     if (sizeChanged || wantMips != m_activeBloomMips) {
@@ -572,6 +656,9 @@ void Renderer::destroy() {
     m_water.destroy();
     m_contact.destroy();
     m_point.destroy();
+    m_decal.destroy();
+    m_ssao.destroy();
+    m_ssaoBlur.destroy();
     m_bloomPre.destroy();
     m_bloomDown.destroy();
     m_bloomUp.destroy();
@@ -580,22 +667,182 @@ void Renderer::destroy() {
     m_shadow0.destroy();
     m_shadow1.destroy();
     m_sceneFbo.destroy();
+    m_ssaoFbo.destroy();
+    m_ssaoBlurFbo.destroy();
     for (int i = 0; i < MAX_BLOOM_MIPS; ++i) m_bloomMips[i].destroy();
     m_shadowRes0 = 0;
     m_shadowRes1 = 0;
     m_activeBloomMips = 0;
+    m_ssaoActive = false;
+    m_slowMoBlend = 0.0f;
 
     m_skyCube.destroy();
     m_contactQuad.destroy();
     if (m_fsqVbo)        { glDeleteBuffers(1, &m_fsqVbo); m_fsqVbo = 0; }
     if (m_fsqVao)        { glDeleteVertexArrays(1, &m_fsqVao); m_fsqVao = 0; }
+    if (m_decalVbo)      { glDeleteBuffers(1, &m_decalVbo); m_decalVbo = 0; }
+    if (m_decalVao)      { glDeleteVertexArrays(1, &m_decalVao); m_decalVao = 0; }
+    m_decalVboCap = 0;
     if (m_whiteTex)      { glDeleteTextures(1, &m_whiteTex); m_whiteTex = 0; }
     if (m_flatNormTex)   { glDeleteTextures(1, &m_flatNormTex); m_flatNormTex = 0; }
     if (m_defaultOrmTex) { glDeleteTextures(1, &m_defaultOrmTex); m_defaultOrmTex = 0; }
     if (m_blackTex)      { glDeleteTextures(1, &m_blackTex); m_blackTex = 0; }
     if (m_dummyShadowTex){ glDeleteTextures(1, &m_dummyShadowTex); m_dummyShadowTex = 0; }
     if (m_cloudLutTex)   { glDeleteTextures(1, &m_cloudLutTex); m_cloudLutTex = 0; }
+
+    m_puddleWorldTag = nullptr;
+    m_puddleBatchCount = 0;
+    m_staticPuddles.clear();
+    m_decalVerts.clear();
     m_initialized = false;
+}
+
+void Renderer::ensureScenicPuddles(const World& world) {
+    const void* tag = world.batches().empty() ? (const void*)&world : (const void*)world.batches().data();
+    const size_t cnt = world.batches().size();
+    if (m_puddleWorldTag == tag && m_puddleBatchCount == cnt) return;
+
+    m_puddleWorldTag = tag;
+    m_puddleBatchCount = cnt;
+    m_staticPuddles.clear();
+
+    // Curated California coastal/fountain reflective wet puddles snapped to flat plaza/boardwalk surfaces
+    struct PuddleSite { float x, z, hw, hl, yaw; };
+    static const PuddleSite kSites[] = {
+        {-52.5f,  17.5f, 1.85f, 1.35f,  0.35f}, // Downtown Civic Plaza hero view
+        {-43.0f,  10.5f, 1.55f, 1.10f, -0.60f}, // Downtown Fountain apron
+        {-64.5f,  21.0f, 1.40f, 1.15f,  0.90f}, // Downtown West plaza
+        {-15.5f, 102.0f, 2.15f, 1.45f,  0.15f}, // Waterfront Boardwalk coastal spray
+        {  5.5f,  99.5f, 1.90f, 1.30f, -0.40f}, // Waterfront Pier approach
+        {-34.0f,  96.5f, 1.65f, 1.25f,  0.70f}, // Waterfront Marina promenade
+        { 14.5f, -12.5f, 1.50f, 1.10f, -0.25f}, // Memorial Skatepark deck
+        {-20.0f, -79.0f, 1.60f, 1.20f,  0.50f}, // University courtyard
+    };
+    m_staticPuddles.reserve(sizeof(kSites) / sizeof(kSites[0]));
+    for (const auto& s : kSites) {
+        SupportInfo si = world.supportInfo(s.x, s.z, 2.5f);
+        if (si.onBowl || si.onRamp) continue;
+        if (si.normal.y < 0.985f) continue;
+        if (si.y < -0.05f || si.y > 1.5f) continue;
+        DecalQuad q;
+        q.pos    = {s.x, si.y, s.z};
+        q.normal = si.normal.normalized();
+        q.fwd    = fwdFromYaw(s.yaw);
+        q.halfW  = s.hw;
+        q.halfL  = s.hl;
+        q.color  = {1.0f, 1.0f, 1.0f, 0.90f};
+        q.kind   = 2;
+        q.age    = 0.0f;
+        m_staticPuddles.push_back(q);
+    }
+}
+
+void Renderer::appendDecalQuad(const DecalQuad& q, const Frustum& frustum,
+                               const Vec3& camPos, float maxDist2) const {
+    if (q.halfW <= 1e-4f || q.halfL <= 1e-4f || q.color.w <= 0.005f) return;
+    if (q.pos.dist2(camPos) > maxDist2) return;
+    const float radius = std::hypot(q.halfW, q.halfL) + 0.15f;
+    if (!frustum.intersectsSphere(q.pos, radius)) return;
+
+    Vec3 up = (q.normal.len2() > 1e-4f) ? q.normal.normalized() : Vec3(0.0f, 1.0f, 0.0f);
+    Vec3 fwd = q.fwd.projectOnPlane(up);
+    if (fwd.len2() < 1e-4f) fwd = Vec3(1.0f, 0.0f, 0.0f).projectOnPlane(up);
+    if (fwd.len2() < 1e-4f) fwd = Vec3(0.0f, 0.0f, 1.0f).projectOnPlane(up);
+    fwd = fwd.normalized();
+    Vec3 right = fwd.cross(up).normalized();
+
+    const float lift = (q.kind == 2) ? 0.011f : 0.014f;
+    const Vec3 c = q.pos + up * lift;
+    const Vec3 rx = right * q.halfW;
+    const Vec3 fz = fwd * q.halfL;
+
+    const Vec3 p0 = c - rx - fz;
+    const Vec3 p1 = c + rx - fz;
+    const Vec3 p2 = c + rx + fz;
+    const Vec3 p3 = c - rx + fz;
+
+    const float fk = (float)q.kind;
+    const DecalVert v0{p0.x, p0.y, p0.z, up.x, up.y, up.z, 0.0f, 0.0f, q.color.x, q.color.y, q.color.z, q.color.w, fk, q.age};
+    const DecalVert v1{p1.x, p1.y, p1.z, up.x, up.y, up.z, 1.0f, 0.0f, q.color.x, q.color.y, q.color.z, q.color.w, fk, q.age};
+    const DecalVert v2{p2.x, p2.y, p2.z, up.x, up.y, up.z, 1.0f, 1.0f, q.color.x, q.color.y, q.color.z, q.color.w, fk, q.age};
+    const DecalVert v3{p3.x, p3.y, p3.z, up.x, up.y, up.z, 0.0f, 1.0f, q.color.x, q.color.y, q.color.z, q.color.w, fk, q.age};
+
+    m_decalVerts.push_back(v0);
+    m_decalVerts.push_back(v1);
+    m_decalVerts.push_back(v2);
+    m_decalVerts.push_back(v0);
+    m_decalVerts.push_back(v2);
+    m_decalVerts.push_back(v3);
+}
+
+void Renderer::drawDecalsPass(const World& world, const std::vector<DecalQuad>* decals,
+                              const Mat4& vp, const Frustum& frustum, const Vec3& camPos,
+                              float drawDist, const AtmospherePreset& atmo, float timeSec,
+                              StateCache& st, int& dc, int& tris) {
+    if (!m_cfg.decalsEnabled || !m_decalVao) return;
+
+    m_decalVerts.clear();
+    const float maxDist = std::min(drawDist, 145.0f);
+    const float maxDist2 = maxDist * maxDist;
+
+    bool callerHasPuddles = false;
+    if (decals) {
+        for (const auto& q : *decals) {
+            if (q.kind == 2) { callerHasPuddles = true; break; }
+        }
+    }
+    // 1. Scenic coastal/fountain reflective puddles (fallback when caller supplies none)
+    if (!callerHasPuddles) {
+        ensureScenicPuddles(world);
+        for (const auto& q : m_staticPuddles) {
+            appendDecalQuad(q, frustum, camPos, maxDist2);
+        }
+    }
+    // 2. Gameplay-emitted dynamic decals (skidmarks, grind scrapes, wet puddles)
+    if (decals && !decals->empty()) {
+        for (const auto& q : *decals) {
+            appendDecalQuad(q, frustum, camPos, maxDist2);
+        }
+    }
+    if (m_decalVerts.empty()) return;
+
+    const size_t bytes = m_decalVerts.size() * sizeof(DecalVert);
+    glBindVertexArray(m_decalVao);
+    st.vao = m_decalVao;
+    glBindBuffer(GL_ARRAY_BUFFER, m_decalVbo);
+    if (bytes > m_decalVboCap) {
+        m_decalVboCap = std::max(bytes, m_decalVboCap * 2u);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)m_decalVboCap, nullptr, GL_DYNAMIC_DRAW);
+    }
+    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)bytes, m_decalVerts.data());
+
+    st.setCullBack(false);
+    st.setDepthTest(true);
+    st.setDepthMask(false);
+    st.setBlend(1);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-2.0f, -2.5f);
+
+    st.useProg(m_decal.prog);
+    m_decal.setMat4(m_decalLoc.vp, vp);
+    m_decal.setVec3(m_decalLoc.camPos, camPos);
+    m_decal.setVec3(m_decalLoc.sunDir, atmo.sunDir);
+    m_decal.setVec3(m_decalLoc.sunColor, atmo.sunColor);
+    m_decal.setVec3(m_decalLoc.skyZenith, atmo.skyZenith);
+    m_decal.setVec3(m_decalLoc.skyHorizon, atmo.skyHorizon);
+    m_decal.setVec3(m_decalLoc.skySunGlow, atmo.skySunGlow);
+    m_decal.setVec3(m_decalLoc.fogColor, atmo.fogColor);
+    m_decal.setVec3(m_decalLoc.fogSunColor, atmo.fogSunColor);
+    m_decal.setF(m_decalLoc.fogDensity, atmo.fogDensity);
+    m_decal.setF(m_decalLoc.time, timeSec);
+
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)m_decalVerts.size());
+    dc++;
+    tris += (int)m_decalVerts.size() / 3;
+
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    st.setDepthMask(true);
+    st.setBlend(0);
 }
 
 void Renderer::drawFSQ(StateCache& st, int& dc, int& tris) const {
@@ -620,17 +867,27 @@ void Renderer::drawShadowPass(const FBO& shadowFbo, const Mat4& shadowVP, bool i
     m_shadowDynOp.clear();
     m_shadowDynCut.clear();
 
-    for (const auto& b : world.batches()) {
-        if (!b.castShadow || !b.mat.castShadow || !b.mesh.valid()) continue;
-        if (isFarCascade && (!b.castShadowFar || b.lodTier >= 2)) continue;
-        if (skipDetail && b.lodTier >= 2) continue;
-        if (b.worldBounds.valid() && !frustum.intersects(b.worldBounds)) continue;
+    auto collectWorldShadowBatch = [&](const DrawBatch& b) {
+        if (!b.castShadow || !b.mat.castShadow || !b.mesh.valid()) return;
+        if (b.cellId == World::CELL_SKYLINE) return;
+        if (isFarCascade && (!b.castShadowFar || b.lodTier >= 2)) return;
+        if (skipDetail && b.lodTier >= 2) return;
+        if (b.worldBounds.valid() && !frustum.intersects(b.worldBounds)) return;
         if (b.mat.alphaCutout && b.mat.albedoTex != 0) m_shadowStaticCut.push_back(&b);
         else m_shadowStaticOp.push_back(&b);
+    };
+
+    for (const auto& b : world.batches()) {
+        collectWorldShadowBatch(b);
+    }
+    // Automatically cast CSM shadows from Skate 3 Object Dropper dynamic props!
+    for (const auto& b : world.dynamicPropBatches()) {
+        collectWorldShadowBatch(b);
     }
 
     for (const auto& d : dynamicItems) {
         if (!d.mesh || !d.castShadow || !d.mat.castShadow || !d.mesh->valid()) continue;
+        if (d.mat.alpha < 0.99f) continue;
         if (isFarCascade && (!d.castShadowFar || d.lodTier >= 2)) continue;
         if (skipDetail && d.lodTier >= 2) continue;
         if (d.hasBounds && d.worldBounds.valid() && !frustum.intersects(d.worldBounds)) continue;
@@ -760,18 +1017,24 @@ void Renderer::renderFrame(const World& world,
                            float timeSec,
                            SpriteBatch& particles,
                            float flashAlpha,
-                           const GraphicsSettings& cfg) {
+                           const GraphicsSettings& cfg,
+                           const std::vector<DecalQuad>* decals) {
     if (!m_initialized) return;
 
     using Clock = std::chrono::steady_clock;
     const auto tFrameStart = Clock::now();
 
-    // Live-apply settings changes (only rebuilds FBOs when scale/shadow/bloom dimensions change)
+    // Live-apply settings changes (only rebuilds FBOs when scale/shadow/bloom/SSAO config changes)
     if (cfg.needsFboRebuild(m_cfg)) {
         applySettings(cfg);
     } else {
         m_cfg = cfg;
     }
+
+    // Smooth cinematic slow-mo visual transition
+    const float slowTarget = skater.slowMo ? 1.0f : 0.0f;
+    m_slowMoBlend += (slowTarget - m_slowMoBlend) * 0.22f;
+    if (std::fabs(m_slowMoBlend - slowTarget) < 0.002f) m_slowMoBlend = slowTarget;
 
     StateCache st;
     st.reset();
@@ -779,11 +1042,14 @@ void Renderer::renderFrame(const World& world,
     int tris = 0;
 
     const AtmospherePreset atmo = presetFor(tod);
+    const float drawDist = clampf(m_cfg.drawDistance, 120.0f, 650.0f);
 
-    // ---- Camera matrices (1100m far plane covers full 380x300m open world + skyline + Bay Bridge) ----
+    // ---- Camera matrices (1400m far plane covers full V4 800x640m 64-cell open world + skyline + Bay Bridge + Pelican Island) ----
+    constexpr float kNear = 0.08f;
+    constexpr float kFar  = 1400.0f;
     float aspect = (float)m_width / (float)std::max(1, m_height);
     float fovy = clampf(cam.fovDeg, 40.0f, 125.0f) * DEG2RAD;
-    Mat4 proj = Mat4::perspective(fovy, aspect, 0.08f, 1100.0f);
+    Mat4 proj = Mat4::perspective(fovy, aspect, kNear, kFar);
     Mat4 view = Mat4::lookAt(cam.pos, cam.target, {0, 1, 0});
     if (std::fabs(cam.roll) > 0.0005f) {
         view = Mat4::mul(Mat4::rotateZ(cam.roll), view);
@@ -818,14 +1084,15 @@ void Renderer::renderFrame(const World& world,
     glClearColor(atmo.fogColor.x, atmo.fogColor.y, atmo.fogColor.z, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    // 2a. Lit PBR Geometry: Dynamic Skater FIRST (Early-Z occluder) -> Opaque Static (front-to-back) -> Cutout Static
+    // 2a. Lit PBR Geometry: Dynamic Skater/Living FIRST -> Opaque Static & Dropped Props -> Cutout Static
     {
-        const float drawDist = clampf(m_cfg.drawDistance, 120.0f, 550.0f);
         const float drawDist2 = drawDist * drawDist;
         const float detailDist = drawDist * 0.58f;
         const float detailDist2 = detailDist * detailDist;
+        const float macroDist = std::max(drawDist * 2.6f, 760.0f);
+        const float macroDist2 = macroDist * macroDist;
 
-        // Collect & material-sort visible dynamic skater/board items
+        // Collect & material-sort visible dynamic skater/board/traffic/AI items
         m_sortedDyn.clear();
         for (const auto& d : dynamicItems) {
             if (!d.mesh || !d.mesh->valid()) continue;
@@ -845,18 +1112,19 @@ void Renderer::renderFrame(const World& world,
         std::sort(m_sortedDyn.begin(), m_sortedDyn.end(),
                   [](const SortedDyn& a, const SortedDyn& b) { return a.sortKey < b.sortKey; });
 
-        // Collect & frustum+LOD cull static world batches into opaque (front-to-back/material) & cutout lists
+        // Collect & frustum+LOD cull static world (64 playable cells 0..63 + CELL_SKYLINE=64) + Object Dropper props
         m_opaqueStatic.clear();
         m_cutoutStatic.clear();
-        for (const auto& b : world.batches()) {
-            if (!b.mesh.valid()) continue;
+        auto collectWorldBatch = [&](const DrawBatch& b) {
+            if (!b.mesh.valid()) return;
             const bool hasBounds = b.worldBounds.valid();
-            if (hasBounds && !camFrustum.intersects(b.worldBounds)) continue;
+            if (hasBounds && !camFrustum.intersects(b.worldBounds)) return;
 
             float d2 = hasBounds ? dist2ToAABB(cam.pos, b.worldBounds) : 0.0f;
-            if (b.cellId != World::CELL_SKYLINE) {
-                if (b.lodTier == 1 && d2 > drawDist2) continue;
-                if (b.lodTier >= 2 && d2 > detailDist2) continue;
+            if (b.cellId < World::CELL_SKYLINE) {
+                if (b.lodTier == 0 && d2 > macroDist2) return;
+                if (b.lodTier == 1 && d2 > drawDist2) return;
+                if (b.lodTier >= 2 && d2 > detailDist2) return;
             }
 
             if (b.mat.alphaCutout) {
@@ -868,7 +1136,15 @@ void Renderer::renderFrame(const World& world,
                 uint32_t key = (ring << 24) | (((uint32_t)b.matId & 0x3FFu) << 14) | ((uint32_t)b.mat.albedoTex & 0x3FFFu);
                 m_opaqueStatic.push_back({&b, key});
             }
+        };
+
+        for (const auto& b : world.batches()) {
+            collectWorldBatch(b);
         }
+        for (const auto& b : world.dynamicPropBatches()) {
+            collectWorldBatch(b);
+        }
+
         std::sort(m_opaqueStatic.begin(), m_opaqueStatic.end(),
                   [](const SortedStatic& a, const SortedStatic& b) { return a.sortKey < b.sortKey; });
         std::sort(m_cutoutStatic.begin(), m_cutoutStatic.end(),
@@ -929,11 +1205,14 @@ void Renderer::renderFrame(const World& world,
             st.drawMesh(mesh, dc, tris);
         };
 
-        // 1) Dynamic skater/board FIRST (closest to camera -> Early-Z occludes background!)
+        // 1) Dynamic skater/board/living FIRST (closest to camera -> Early-Z occludes background!)
+        //    Split opaque dynamic items before translucent hologram/glass items cleanly!
         for (const auto& sd : m_sortedDyn) {
-            submitPbr(*sd.item->mesh, sd.item->model, sd.item->mat);
+            if (sd.item->mat.alpha >= 0.99f) {
+                submitPbr(*sd.item->mesh, sd.item->model, sd.item->mat);
+            }
         }
-        // 2) Opaque static world front-to-back (maximizes Early-Z, minimizes state switches)
+        // 2) Opaque static world + Object Dropper props front-to-back
         for (const auto& sb : m_opaqueStatic) {
             submitPbr(sb.batch->mesh, sb.batch->model, sb.batch->mat);
         }
@@ -974,7 +1253,10 @@ void Renderer::renderFrame(const World& world,
         st.setDepthMask(true);
     }
 
-    // 2c. Projected Soft Contact Shadow beneath Skateboard/Skater
+    // 2c. Dynamic World Decals (Skid Marks, Grind Scrapes & Reflective Coastal Wet Puddles)
+    drawDecalsPass(world, decals, vp, camFrustum, cam.pos, drawDist, atmo, timeSec, st, dc, tris);
+
+    // 2d. Projected Soft Contact Shadow beneath Skateboard/Skater
     {
         Vec3 shadowPos = {skater.pos.x, skater.groundHeight + 0.018f, skater.pos.z};
         float heightAbove = std::max(0.0f, skater.pos.y - skater.groundHeight);
@@ -1013,7 +1295,7 @@ void Renderer::renderFrame(const World& world,
         }
     }
 
-    // 2d. Quality-Tiered Animated Coastal Ocean Water
+    // 2e. Quality-Tiered Animated Coastal Ocean Water
     if (!world.waterBatches().empty()) {
         float wMinX, wMaxX, wMinZ, wMaxZ;
         world.getBounds(wMinX, wMaxX, wMinZ, wMaxZ);
@@ -1046,7 +1328,34 @@ void Renderer::renderFrame(const World& world,
         }
     }
 
-    // 2e. Particles (Alpha dust/smoke + Additive glowing grind sparks)
+    // 2e2. Translucent dynamic items (Object Dropper hologram shells, Deathrace glowing gate beacons)
+    //      Drawn AFTER opaque + sky + decals + ocean so alpha blends cleanly over sky & water!
+    {
+        bool anyTranslucent = false;
+        for (const auto& sd : m_sortedDyn) {
+            if (sd.item->mat.alpha >= 0.99f) continue;
+            if (!anyTranslucent) {
+                st.useProg(m_lit.prog);
+                st.setDepthTest(true);
+                st.setDepthMask(false);
+                st.setBlend(1);
+                anyTranslucent = true;
+            }
+            bindPbrMaterial(sd.item->mat, st);
+            m_lit.setMat4(m_litLoc.mvp, Mat4::mul(vp, sd.item->model));
+            m_lit.setMat4(m_litLoc.model, sd.item->model);
+            float nm[9];
+            sd.item->model.normalMat3(nm);
+            m_lit.setMat3(m_litLoc.normalMat, nm);
+            st.drawMesh(*sd.item->mesh, dc, tris);
+        }
+        if (anyTranslucent) {
+            st.setDepthMask(true);
+            st.setBlend(0);
+        }
+    }
+
+    // 2f. Particles (Soft billowing dust plumes + Streaked incandescent metal grind sparks)
     if (!particles.alphaVerts.empty() || !particles.addVerts.empty()) {
         st.setCullBack(false);
         st.setDepthMask(false);
@@ -1062,7 +1371,7 @@ void Renderer::renderFrame(const World& world,
         }
         if (!particles.addVerts.empty()) {
             st.setBlend(2);
-            m_point.setF(m_pointLoc.coreBoost, 2.2f);
+            m_point.setF(m_pointLoc.coreBoost, 2.8f);
             particles.flushAdditive();
             dc++;
         }
@@ -1071,14 +1380,42 @@ void Renderer::renderFrame(const World& world,
         st.setBlend(0);
     }
 
-    // ---- Pass 3: Quality-Tiered Depthless Dual-Kawase HDR Bloom ----
+    // ---- Pass 3a: Half-Res SSAO + Separable Edge-Preserving Bilateral Blur ----
     st.setDepthTest(false);
     st.setCullBack(false);
     st.setBlend(0);
 
+    const bool runSsao = (m_cfg.ssaoEnabled && m_ssaoActive && m_sceneFbo.depthTex && m_ssaoFbo.fbo && m_ssaoBlurFbo.fbo);
+    if (runSsao) {
+        const float tanHalfFov = std::tan(fovy * 0.5f);
+        // Half-res SSAO pass (samples full-res non-compare depthTex; m_sceneFbo is now unbound -> zero feedback!)
+        m_ssaoFbo.bind();
+        st.useProg(m_ssao.prog);
+        st.bindTex(0, m_sceneFbo.depthTex);
+        m_ssao.setVec2(m_ssaoLoc.projScale, tanHalfFov * aspect, tanHalfFov);
+        m_ssao.setF(m_ssaoLoc.nearP, kNear);
+        m_ssao.setF(m_ssaoLoc.farP, kFar);
+        m_ssao.setF(m_ssaoLoc.strength, 1.35f);
+        drawFSQ(st, dc, tris);
+
+        // Separable Horizontal Bilateral Blur: m_ssaoFbo -> m_ssaoBlurFbo
+        m_ssaoBlurFbo.bind();
+        st.useProg(m_ssaoBlur.prog);
+        st.bindTex(0, m_ssaoFbo.tex);
+        m_ssaoBlur.setVec2(m_ssaoBlurLoc.texelDir, 1.0f / (float)m_ssaoFbo.w, 0.0f);
+        drawFSQ(st, dc, tris);
+
+        // Separable Vertical Bilateral Blur: m_ssaoBlurFbo -> m_ssaoFbo
+        m_ssaoFbo.bind();
+        st.bindTex(0, m_ssaoBlurFbo.tex);
+        m_ssaoBlur.setVec2(m_ssaoBlurLoc.texelDir, 0.0f, 1.0f / (float)m_ssaoBlurFbo.h);
+        drawFSQ(st, dc, tris);
+    }
+
+    // ---- Pass 3b: Quality-Tiered Depthless Dual-Kawase HDR Bloom ----
     const bool runBloom = (m_activeBloomMips >= 2 && m_cfg.bloomEnabled && atmo.bloomAmt > 0.005f);
     if (runBloom) {
-        // 3a. 5-tap Karis NaN-safe prefilter -> mip[0]
+        // 5-tap Karis NaN-safe prefilter -> mip[0]
         m_bloomMips[0].bind();
         st.useProg(m_bloomPre.prog);
         st.bindTex(0, m_sceneFbo.tex);
@@ -1087,7 +1424,7 @@ void Renderer::renderFrame(const World& world,
         m_bloomPre.setF(m_bloomPreLoc.knee, 0.45f);
         drawFSQ(st, dc, tris);
 
-        // 3b. Downsample chain mip[0] -> ... -> mip[activeBloomMips-1]
+        // Downsample chain mip[0] -> ... -> mip[activeBloomMips-1]
         st.useProg(m_bloomDown.prog);
         for (int i = 1; i < m_activeBloomMips; ++i) {
             m_bloomMips[i].bind();
@@ -1098,7 +1435,7 @@ void Renderer::renderFrame(const World& world,
             drawFSQ(st, dc, tris);
         }
 
-        // 3c. Additive tent upsample back to mip[0]
+        // Additive tent upsample back to mip[0]
         st.setBlend(3); // GL_ONE, GL_ONE
         st.useProg(m_bloomUp.prog);
         for (int i = m_activeBloomMips - 1; i >= 1; --i) {
@@ -1113,11 +1450,12 @@ void Renderer::renderFrame(const World& world,
         st.setBlend(0);
     }
 
-    // ---- Pass 4: Fused Single-Pass Post-FX + Inline FXAA -> Default Framebuffer (Native Res!) ----
+    // ---- Pass 4: Fused Single-Pass Post-FX + Inline FXAA + SSAO + Motion Blur + Sun Shafts ----
     FBO::bindDefault(m_width, m_height);
     st.useProg(m_postFused.prog);
     st.bindTex(0, m_sceneFbo.tex);
     st.bindTex(1, runBloom ? m_bloomMips[0].tex : m_blackTex);
+    st.bindTex(2, runSsao  ? m_ssaoFbo.tex      : m_whiteTex);
 
     float fisheye   = m_cfg.fisheyeCA ? clampf(cam.fisheye, 0.0f, 0.14f) : 0.0f;
     float chromatic = m_cfg.fisheyeCA
@@ -1127,14 +1465,52 @@ void Renderer::renderFrame(const World& world,
     float vignette  = m_cfg.fisheyeCA ? (0.18f + cam.speedNorm * 0.14f + fisheye * 0.90f) : 0.10f;
     float flash     = clampf(std::max(flashAlpha, cam.flash), 0.0f, 1.0f);
 
+    // Speed-sense radial peripheral motion blur (> 55 km/h downhill/Mega-Ramp bombs!)
+    const float speedKmh = skater.speed * 3.6f;
+    const float blurSpeed = smoothstep(55.0f, 108.0f, speedKmh);
+    const float blurCam   = smoothstep(0.62f, 1.00f, cam.speedNorm);
+    const float motionBlurAmt = m_cfg.motionBlur ? clampf(std::max(blurSpeed, blurCam * 0.85f), 0.0f, 1.0f) : 0.0f;
+
+    // Project sun direction into screen space for crepuscular golden-hour shafts
+    Vec2 sunScreenPos(0.5f, 0.5f);
+    float sunShaftStrength = 0.0f;
+    {
+        Vec3 camFwd = (cam.target - cam.pos).normalized();
+        float sunViewDot = camFwd.dot(atmo.sunDir);
+        if (sunViewDot > 0.12f && atmo.sunShaftGain > 0.01f) {
+            Vec3 farSun = cam.pos + atmo.sunDir * 500.0f;
+            float cx = vp(0, 0) * farSun.x + vp(1, 0) * farSun.y + vp(2, 0) * farSun.z + vp(3, 0);
+            float cy = vp(0, 1) * farSun.x + vp(1, 1) * farSun.y + vp(2, 1) * farSun.z + vp(3, 1);
+            float cw = vp(0, 3) * farSun.x + vp(1, 3) * farSun.y + vp(2, 3) * farSun.z + vp(3, 3);
+            if (cw > 0.1f) {
+                float sx = (cx / cw) * 0.5f + 0.5f;
+                float sy = (cy / cw) * 0.5f + 0.5f;
+                sunScreenPos = {clampf(sx, -0.35f, 1.35f), clampf(sy, -0.35f, 1.35f)};
+                float offScreenDist = std::hypot(std::max(0.0f, std::fabs(sx - 0.5f) - 0.55f),
+                                                 std::max(0.0f, std::fabs(sy - 0.5f) - 0.55f));
+                float offFade = 1.0f - smoothstep(0.0f, 0.65f, offScreenDist);
+                sunShaftStrength = atmo.sunShaftGain * smoothstep(0.12f, 0.62f, sunViewDot) * offFade;
+                if (!runBloom) sunShaftStrength *= 0.45f;
+            }
+        }
+    }
+    const Vec3 sunShaftColor = atmo.skySunGlow * 0.65f + atmo.sunColor * 0.14f;
+
     m_postFused.setVec2(m_postLoc.sceneInvSize, 1.0f / (float)m_sceneW, 1.0f / (float)m_sceneH);
     m_postFused.setI(m_postLoc.fxaaEnabled, m_cfg.fxaaEnabled ? 1 : 0);
+    m_postFused.setI(m_postLoc.ssaoEnabled, runSsao ? 1 : 0);
     m_postFused.setF(m_postLoc.bloomAmt, runBloom ? atmo.bloomAmt : 0.0f);
     m_postFused.setF(m_postLoc.distort, fisheye);
     m_postFused.setF(m_postLoc.chromatic, chromatic);
     m_postFused.setF(m_postLoc.vignette, vignette);
     m_postFused.setF(m_postLoc.exposure, atmo.exposure);
     m_postFused.setF(m_postLoc.flash, flash);
+    m_postFused.setF(m_postLoc.motionBlur, motionBlurAmt);
+    m_postFused.setVec2(m_postLoc.sunScreenPos, sunScreenPos);
+    m_postFused.setF(m_postLoc.sunShaftStrength, sunShaftStrength);
+    m_postFused.setVec3(m_postLoc.sunShaftColor, sunShaftColor);
+    m_postFused.setF(m_postLoc.slowMo, m_slowMoBlend);
+    m_postFused.setF(m_postLoc.time, timeSec);
     m_postFused.setVec3(m_postLoc.gradeShadows, atmo.gradeShadows);
     m_postFused.setVec3(m_postLoc.gradeHighlights, atmo.gradeHighlights);
     drawFSQ(st, dc, tris);

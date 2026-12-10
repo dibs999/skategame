@@ -15,6 +15,8 @@
 #include "camera.h"
 #include <vector>
 
+class LivingWorld;
+
 class Game {
 public:
     void init(const World& world);
@@ -28,13 +30,27 @@ public:
     bool consumeToggleGuide();
 
     void handleEvent(const SDL_Event& ev, int winW, int winH);
-    void update(float dt, const World& world);
+    void update(float dt, World& world, LivingWorld* living = nullptr, const MaterialLibrary* mats = nullptr);
+
+    // V3 Skate 3 Career Modes, Live Object Dropper, Decals & Procedural Radio
+    const std::vector<DecalQuad>& decals() const { return m_decals; }
+    void startMode(int modeIdx, World& world); // 0=FreeSkate, 1=OwnTheSpot 60s, 2=ObservatoryDeathrace, 3=HallOfMeat
+    void toggleObjectDropper();
+    void cycleRadioStation(GameSettings& settings);
 
     const SkaterRenderState& renderState() const { return m_render; }
     const CameraRenderState& cameraState() const { return m_camera.state(); }
     const HudTelemetry& hudTelemetry() const { return m_hud; }
     const AudioFrameState& audioState() const { return m_audio; }
     void drainParticles(SpriteBatch& batch);
+
+    // V4 Discoverable Secret Spots bitmask (bit i set when world.secretSpots()[i] is discovered)
+    uint32_t discoveredSecretsMask() const { return m_discoveredSecretsMask; }
+    float cameraFollowYaw() const { return m_camera.followYaw(); }
+
+    // Deterministic headless test helpers (unused in normal interactive gameplay)
+    void setSyntheticInput(const InputState& st, bool enabled) { m_input.setSyntheticInput(st, enabled); }
+    void setTestState(const Vec3& pos, const Vec3& vel, float yaw, const World& world, SkaterState state = S_GROUND);
 
     TimeOfDay timeOfDay() const { return m_tod; }
     float flashAlpha() const { return m_camera.flashAlpha(); }
@@ -64,18 +80,23 @@ private:
         float pumpMul        = 1.0f;
     };
 
+    static constexpr int MAX_DYN_DECALS = 180;
+    static const char* dropperKindName(int kind);
+
     DifficultyParams diffParams() const;
 
-    void stepSubstep(float dt, const World& world);
+    void stepSubstep(float dt, World& world, LivingWorld* living);
     void handleMetaInputs(const World& world);
+    void updateObjectDropper(float rawDt, World& world, LivingWorld* living, const MaterialLibrary* mats);
+    void updateActiveMode(float rawDt, const World& world);
 
     // State updates
-    void updateGround(float dt, const World& world);
-    void updateManual(float dt, const World& world);
-    void updateAir(float dt, const World& world);
+    void updateGround(float dt, const World& world, LivingWorld* living);
+    void updateManual(float dt, const World& world, LivingWorld* living);
+    void updateAir(float dt, const World& world, LivingWorld* living);
     void updateGrind(float dt, const World& world);
     void updateLip(float dt, const World& world);
-    void updateWalk(float dt, const World& world);
+    void updateWalk(float dt, const World& world, LivingWorld* living);
     void updateBail(float dt, const World& world);
 
     // Actions & transitions
@@ -84,6 +105,7 @@ private:
     void startFlip(FlipKind fk, bool isNolliePop);
     void tryRevert();
     void tryFootplant(const World& world);
+    bool tryStartWallride(const World& world, const WallHit* hitHint = nullptr);
     bool tryLockGrindOrLip(const World& world);
     void exitGrind(bool popOut, float lateralSteer);
     void exitLip(bool popOut, const World& world);
@@ -96,6 +118,15 @@ private:
     void setMarkerHere();
     void teleportMarker(const World& world);
 
+    // V3 Helpers (Board Sales, Decals, Crowd Cheer, Radio, Traffic Collision)
+    void awardBoardSales(int boards);
+    void initScenicPuddles(const World& world);
+    void emitDecal(const DecalQuad& q);
+    void updateDecals(float dt);
+    void checkCrowdCheer(int trickPts, float airTime);
+    void setRadioStation(int station, bool showBanner);
+    bool checkTrafficCollision(const World& world, LivingWorld* living);
+
     // Helpers
     bool effectiveGoofy() const;
     Mat4 computeBoardMatrix(const World& world) const;
@@ -103,12 +134,13 @@ private:
     void updateDistrictTracking(float dt, const World& world);
     void evaluateSpotScore(int linePts);
     void checkGapZones(const World& world);
+    void checkSecretSpots(const World& world);
     void emitAudio(AudioEventType t, float intensity = 1.0f);
     void emitDust(const Vec3& p, int n, float spread, const Vec3& baseVel = {0, 0, 0},
                   ParticleKind kind = PART_DUST);
     void emitSparks(const Vec3& p, const Vec3& dir, int n);
     void updateParticles(float dt);
-    void syncOutputs(const World& world);
+    void syncOutputs(const World& world, LivingWorld* living = nullptr);
 
     // Subsystems
     InputManager m_input;
@@ -142,6 +174,9 @@ private:
     // Fluid Skate 3 motion channels (fed into SkaterRenderState!)
     float m_landingSquat = 0.0f;
     float m_landingSquatVel = 0.0f;
+    float m_boardFlex = 0.0f;
+    float m_boardFlexVel = 0.0f;
+    float m_pumpSquat = 0.0f;
     float m_speedTuck = 0.0f;
     float m_windmilling = 0.0f;
     float m_pushImpulse = 0.0f;
@@ -169,6 +204,25 @@ private:
     float m_revertDir = 1.0f;
     float m_revertSaveWindow = 0.0f;
     float m_offBoardCooldown = 0.0f;
+    float m_rollbackCooldown = 0.0f;
+    float m_fakieRollbackTimer = 0.0f;
+
+    // V3 Wallride state
+    bool m_wallriding = false;
+    float m_wallrideTimer = 0.0f;
+    float m_wallrideCooldown = 0.0f;
+    Vec3 m_wallrideNormal{1, 0, 0};
+    float m_wallrideSide = 0.0f;    // -1 = wall on left, +1 = wall on right
+
+    // V3 Skitching state (rear-bumper tow behind LivingWorld traffic)
+    bool m_skitchPrompt = false;
+    bool m_skitching = false;
+    int m_skitchCarIdx = -1;
+    float m_skitchTime = 0.0f;
+    float m_skitchSpeed = 0.0f;
+    float m_skitchCooldown = 0.0f;
+    float m_skitchImmunityTimer = 0.0f;
+    float m_skitchLateralOff = 0.0f;
 
     // Air / tricks / grabs / hippie jump / body varial
     float m_airTime = 0.0f;
@@ -233,18 +287,55 @@ private:
     float m_balVel = 0.0f;
     float m_balNoise = 0.0f;
 
-    // Off-board walking state
+    // Off-board walking, sprint & Caveman throw-down state
     float m_walkPhase = 0.0f;
     float m_walkSpeed = 0.0f;
     bool m_walkGrounded = true;
+    bool m_sprintingOnFoot = false;
+    float m_throwDownBlend = 0.0f;
 
-    // Bail / Hall of Meat slow-mo
+    // Bail / Hall of Meat slow-mo & V3 instant manual Slow-Mo
     BailPose m_bailPose = BAIL_RAGDOLL;
     float m_slowMoTimer = 0.0f;
+    bool m_manualSlowMo = false;
     float m_timeScale = 1.0f;
 
-    // District progression, Own The Spot challenges & 28-Gap Discovery Checklist
-    DistrictStatus m_districts[6] = {};
+    // V3 Board Sales Career, Active Modes & Observatory Deathrace
+    int m_boardSales = 0;
+    int m_nextMilestoneIdx = 0;
+    char m_milestoneBanner[64] = {};
+    float m_milestoneTimer = 0.0f;
+
+    int m_activeMode = 0;           // 0=FreeSkate, 1=OwnTheSpot 60s, 2=Deathrace, 3=HallOfMeat
+    float m_modeTimer = 0.0f;
+    int m_raceGate = 0;
+    int m_raceGateTotal = 0;
+    float m_bestRaceTime = 0.0f;
+    float m_lastRaceTime = 0.0f;
+
+    // V3 Live Object Dropper
+    bool m_dropperActive = false;
+    int m_dropperKind = 0;          // 0=Kicker, 1=Quarterpipe, 2=Flatbar, 3=Ledge, 4=Funbox
+    float m_dropperYaw = 0.0f;
+    Vec3 m_dropperPos{0, 0, 0};
+
+    // V3 Dynamic Ground Decals (permanent scenic puddles + 180-slot zero-alloc skid/grind ring buffer)
+    std::vector<DecalQuad> m_decals;
+    size_t m_puddleCount = 0;
+    size_t m_decalWriteIdx = 0;
+    float m_skidDecalAcc = 0.0f;
+    float m_grindDecalAcc = 0.0f;
+
+    // V3 Living Audio & Radio
+    float m_musicVolume = 0.55f;
+    int m_radioStation = 1;
+    char m_radioTrackName[40] = {};
+    float m_radioBannerTimer = 0.0f;
+    bool m_crowdCheerTrigger = false;
+    float m_crowdCheerCooldown = 0.0f;
+
+    // 10-District progression, Own The Spot challenges, Gap Discovery & 12 Secret Spots
+    DistrictStatus m_districts[HudTelemetry::MAX_DISTRICTS] = {};
     int m_activeDistrictIdx = 0;
     float m_districtBannerTimer = 0.0f;
     char m_districtName[48] = {};
@@ -255,6 +346,12 @@ private:
     std::vector<bool> m_gapDiscovered;  // session-persistent discovered gaps
     std::vector<int>  m_gapDistrictIdx; // cached district index per gap
     int m_totalGapsFound = 0;
+
+    // V4 12 Discoverable Secret Spots (Golden Skate Decks)
+    uint32_t m_discoveredSecretsMask = 0u;
+    int m_secretsFound = 0;
+    char m_secretBanner[72] = {};
+    float m_secretBannerTimer = 0.0f;
 
     // Session marker
     bool m_hasMarker = false;
@@ -277,6 +374,10 @@ private:
     bool m_showTrickFeed = true;
     bool m_showWhisperHints = true;
     bool m_showFps = true;
+    bool m_decalsEnabled = true;
+    bool m_trafficEnabled = true;
+    bool m_aiSkatersEnabled = true;
+    bool m_showMinimap = true;
     float m_particleDensity = 0.75f;
     float m_masterVolume = 0.85f;
     float m_sfxVolume = 0.90f;

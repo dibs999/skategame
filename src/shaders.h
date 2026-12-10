@@ -769,7 +769,7 @@ void main() {
 )";
 
 // ============================================================================
-// 6. Soft / Additive Point-Sprite Particles (dust, wax chips, sparks)
+// 6. Soft Volumetric Dust Plumes & Streaked Glowing Metal Grind Sparks
 // ============================================================================
 static const char* POINT_VS = R"(
 layout(location=0) in vec3 aPos;
@@ -780,34 +780,220 @@ uniform mat4 uVP;
 uniform float uViewportH;
 
 out vec4 vColor;
+out float vAngle;
 
 void main() {
     vec4 c = uVP * vec4(aPos, 1.0);
     gl_Position = c;
-    float ps = aSize * uViewportH * 0.65 / max(c.w, 0.15);
-    gl_PointSize = clamp(ps, 1.5, 96.0);
+    float ps = aSize * uViewportH * 0.68 / max(c.w, 0.15);
+    gl_PointSize = clamp(ps, 2.0, 108.0);
     vColor = aColor;
+    // Deterministic per-particle orientation angle for spark streaks & soft dust lobes
+    vAngle = fract(sin(dot(aPos, vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 6.2831853;
 }
 )";
 
 static const char* POINT_FS = R"(
 in vec4 vColor;
+in float vAngle;
 uniform float uCoreBoost;
 out vec4 fragColor;
 void main() {
     vec2 d = gl_PointCoord * 2.0 - 1.0;
     float r2 = dot(d, d);
     if (r2 > 1.0) discard;
-    float soft = 1.0 - r2;
-    soft = soft * soft;
-    float core = exp(-r2 * 5.0);
-    vec3 col = clamp(vColor.rgb * (1.0 + core * uCoreBoost), vec3(0.0), vec3(16.0));
-    fragColor = vec4(col, soft * vColor.a);
+
+    float ca = cos(vAngle);
+    float sa = sin(vAngle);
+    vec2 rd = vec2(d.x * ca - d.y * sa, d.x * sa + d.y * ca);
+
+    if (uCoreBoost > 0.5) {
+        // Anisotropic streaked incandescent metal grind sparks (blooms cleanly!)
+        vec2 sd = vec2(rd.x * 0.52, rd.y * 2.55);
+        float sr2 = dot(sd, sd);
+        float streak = exp(-sr2 * 3.8);
+        float halo = (1.0 - r2) * (1.0 - r2) * 0.35;
+        float core = exp(-sr2 * 13.0);
+        float intensity = clamp(streak + halo, 0.0, 1.0);
+        vec3 hotCore = mix(vColor.rgb, vec3(1.0, 0.96, 0.84), clamp(core * 0.85, 0.0, 1.0));
+        vec3 col = clamp(hotCore * (1.15 + core * uCoreBoost), vec3(0.0), vec3(20.0));
+        fragColor = vec4(col, intensity * vColor.a);
+    } else {
+        // Soft billowing sunlit dust & powerslide smoke puffs
+        float aPuff = (r2 > 1e-5) ? atan(rd.y, rd.x) : 0.0;
+        float puff = 0.84 + 0.16 * sin(aPuff * 3.0 + vAngle * 2.0) * smoothstep(0.15, 0.85, r2);
+        float soft = max(0.0, 1.0 - r2 / max(puff * puff, 0.25));
+        soft = soft * soft;
+        float topLight = mix(0.84, 1.14, clamp(-d.y * 0.5 + 0.5, 0.0, 1.0));
+        vec3 col = clamp(vColor.rgb * topLight, vec3(0.0), vec3(8.0));
+        fragColor = vec4(col, soft * vColor.a);
+    }
 }
 )";
 
 // ============================================================================
-// 7. Fullscreen Triangle + 5-Tap Karis NaN-Safe Dual-Kawase Bloom
+// 6b. Dynamic World Decals (Skid Marks, Silvery Grind Scrapes & Wet Puddles)
+// ============================================================================
+static const char* DECAL_VS = R"(
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec2 aUV;
+layout(location=3) in vec4 aColor;
+layout(location=4) in vec2 aMeta; // x = kind (0=skid, 1=grind, 2=puddle), y = age
+
+uniform mat4 uVP;
+
+out vec3 vWorld;
+out vec3 vNormal;
+out vec2 vUV;
+out vec4 vColor;
+out vec2 vMeta;
+
+void main() {
+    vWorld  = aPos;
+    vNormal = aNormal;
+    vUV     = aUV;
+    vColor  = aColor;
+    vMeta   = aMeta;
+    gl_Position = uVP * vec4(aPos, 1.0);
+}
+)";
+
+static const char* DECAL_FS = R"(
+in vec3 vWorld;
+in vec3 vNormal;
+in vec2 vUV;
+in vec4 vColor;
+in vec2 vMeta;
+
+uniform vec3 uCamPos;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uSkyZenith;
+uniform vec3 uSkyHorizon;
+uniform vec3 uSkySunGlow;
+uniform vec3 uFogColor;
+uniform vec3 uFogSunColor;
+uniform float uFogDensity;
+uniform float uTime;
+
+out vec4 fragColor;
+
+vec3 safeNorm(vec3 v, vec3 fb) {
+    float l2 = dot(v, v);
+    return (l2 > 1e-8) ? (v * inversesqrt(l2)) : fb;
+}
+
+void main() {
+    vec2 p = vUV * 2.0 - 1.0;
+    int kind = int(vMeta.x + 0.5);
+
+    vec3 toCam = uCamPos - vWorld;
+    float dist = sqrt(max(dot(toCam, toCam), 1e-8));
+    vec3 V = toCam / dist;
+    vec3 L = safeNorm(uSunDir, vec3(0.0, 1.0, 0.0));
+    vec3 N = safeNorm(vNormal, vec3(0.0, 1.0, 0.0));
+
+    // Coastal atmospheric fog (matches LIT_FS)
+    float fog = clamp(1.0 - exp(-dist * uFogDensity), 0.0, 0.85);
+    float sunDot = max(dot(-V, L), 0.0);
+    float sd2 = sunDot * sunDot;
+    vec3 fogCol = mix(uFogColor, uFogSunColor, sd2 * sd2 * sd2 * 0.50);
+
+    if (kind == 0) {
+        // Persistent black urethane powerslide skid marks (dual parallel wheel tracks)
+        float endFade = 1.0 - smoothstep(0.55, 1.0, abs(p.y));
+        float tl = (p.x + 0.44) * 4.8;
+        float tr = (p.x - 0.44) * 4.8;
+        float trackL = exp(-(tl * tl));
+        float trackR = exp(-(tr * tr));
+        float grain = 0.72 + 0.28 * sin(vWorld.x * 19.0 + vWorld.z * 23.0 + p.y * 14.0);
+        float mask = max(trackL, trackR) * endFade * grain;
+        float alpha = clamp(mask * vColor.a * 0.78, 0.0, 0.82);
+        if (alpha < 0.015) discard;
+        vec3 baseCol = max(vColor.rgb * vColor.rgb, vec3(0.0)) * vec3(0.06, 0.058, 0.062);
+        vec3 col = mix(baseCol, fogCol, fog);
+        fragColor = vec4(clamp(col, vec3(0.0), vec3(8.0)), alpha);
+        return;
+    }
+
+    if (kind == 1) {
+        // Silvery-wax aluminum grind scrapes on ledges, curbs & rails
+        float endFade = 1.0 - smoothstep(0.50, 1.0, abs(p.y));
+        float widthMask = 1.0 - smoothstep(0.20, 0.96, abs(p.x));
+        float scratch = 0.58 + 0.42 * sin(p.x * 26.0 + vWorld.x * 11.0 + vWorld.z * 9.0);
+        float mask = widthMask * endFade * scratch;
+        float alpha = clamp(mask * vColor.a * 0.74, 0.0, 0.84);
+        if (alpha < 0.015) discard;
+
+        vec3 H = safeNorm(L + V, N);
+        float NdotH = max(dot(N, H), 0.0);
+        float NdotL = max(dot(N, L), 0.0);
+        float spec = exp2(42.0 * (NdotH - 1.0)) * NdotL;
+        vec3 silver = max(vColor.rgb * vColor.rgb, vec3(0.0)) * vec3(0.52, 0.55, 0.60);
+        vec3 col = silver * (0.35 + 0.65 * NdotL) + uSunColor * spec * 0.55;
+        col = mix(col, fogCol, fog);
+        fragColor = vec4(clamp(col, vec3(0.0), vec3(16.0)), alpha);
+        return;
+    }
+
+    // kind == 2: Reflective coastal / fountain wet puddles (organic contour + sky-mirror Fresnel + ripple)
+    float p2 = dot(p, p);
+    float ang = (p2 > 1e-5) ? atan(p.y, p.x) : 0.0;
+    float seed = dot(floor(vWorld.xz * 0.25), vec2(1.7, 2.9));
+    float contour = 0.76
+                  + 0.13 * sin(ang * 2.0 + seed)
+                  + 0.07 * cos(ang * 3.0 - seed * 1.4)
+                  + 0.04 * sin(ang * 5.0 + seed * 0.7);
+    float r = length(p) / max(contour, 0.35);
+    if (r > 1.08) discard;
+
+    // Damp darkened concrete rim immediately outside puddle water meniscus
+    float wetRim = (1.0 - smoothstep(0.84, 1.08, r)) * smoothstep(0.68, 0.94, r);
+    float waterMask = 1.0 - smoothstep(0.76, 0.95, r);
+
+    // Subtle wind-driven capillary ripples across puddle surface
+    float ph1 = vWorld.x * 6.5 + vWorld.z * 4.2 + uTime * 2.1;
+    float ph2 = -vWorld.x * 4.8 + vWorld.z * 7.1 - uTime * 1.6;
+    vec3 rippleN = safeNorm(
+        N + vec3(cos(ph1) * 0.016 - cos(ph2) * 0.012, 0.0, sin(ph1) * 0.014 + sin(ph2) * 0.015) * waterMask,
+        N
+    );
+
+    float NdotV = max(dot(rippleN, V), 0.001);
+    float omv = 1.0 - NdotV;
+    float omv2 = omv * omv;
+    float fres = 0.03 + 0.97 * (omv2 * omv2 * omv);
+
+    // Crisp sky-mirror reflection + sun specular sparkle
+    vec3 R = reflect(-V, rippleN);
+    float rh = clamp(R.y, 0.0, 1.0);
+    vec3 skyRefl = mix(uSkyHorizon * 0.95, uSkyZenith * 1.35, pow(max(rh, 1e-5), 0.42));
+    float rl = max(dot(R, L), 0.0);
+    skyRefl += uSkySunGlow * exp2(16.0 * (rl - 1.0)) * 0.42;
+
+    vec3 H = safeNorm(L + V, rippleN);
+    float NdotH = max(dot(rippleN, H), 0.0);
+    float NdotL = max(dot(rippleN, L), 0.0);
+    vec3 glint = uSunColor * exp2(180.0 * (NdotH - 1.0)) * 0.72 * NdotL;
+
+    vec3 wetBase = vec3(0.035, 0.042, 0.052);
+    vec3 puddleCol = mix(wetBase, skyRefl, clamp(fres * 1.15 + 0.14, 0.14, 0.94)) + glint;
+    vec3 rimCol = vec3(0.04, 0.045, 0.052);
+
+    vec3 col = mix(rimCol, puddleCol, waterMask);
+    col = mix(col, fogCol, fog);
+    if (any(isnan(col)) || any(isinf(col))) col = fogCol;
+    col = clamp(col, vec3(0.0), vec3(24.0));
+
+    float alpha = clamp((waterMask * mix(0.46, 0.90, fres) + wetRim * 0.34) * vColor.a, 0.0, 0.92);
+    if (alpha < 0.01) discard;
+    fragColor = vec4(col, alpha);
+}
+)";
+
+// ============================================================================
+// 7. Fullscreen Triangle + Half-Res SSAO + Separable Bilateral Blur + Bloom
 // ============================================================================
 static const char* FSQ_VS = R"(
 layout(location=0) in vec2 aPos;
@@ -815,6 +1001,175 @@ out vec2 vUV;
 void main() {
     vUV = aPos * 0.5 + 0.5;
     gl_Position = vec4(aPos, 0.0, 1.0);
+}
+)";
+
+// Half-res 8-tap Interleaved-Gradient-Noise hemisphere SSAO (GL 3.3 Core + WebGL2 safe)
+// Outputs R = AO [0..1], GB = 16-bit packed linear depth for single-fetch bilateral blur!
+static const char* SSAO_FS = R"(
+in vec2 vUV;
+
+uniform sampler2D uDepthTex;
+uniform vec2 uProjScale; // (tan(fovy*0.5)*aspect, tan(fovy*0.5))
+uniform float uNear;
+uniform float uFar;
+uniform float uStrength;
+
+out vec4 fragColor;
+
+// 8 well-stratified hemisphere offsets (quadratic radial distribution for tight contact crevices)
+const vec3 SSAO_KERNEL[8] = vec3[8](
+    vec3( 0.16,  0.08, 0.22),
+    vec3(-0.24,  0.19, 0.25),
+    vec3( 0.11, -0.34, 0.28),
+    vec3(-0.42, -0.22, 0.35),
+    vec3( 0.52,  0.29, 0.38),
+    vec3(-0.28,  0.58, 0.42),
+    vec3( 0.64, -0.44, 0.48),
+    vec3(-0.68,  0.34, 0.62)
+);
+
+vec3 safeNorm(vec3 v, vec3 fb) {
+    float l2 = dot(v, v);
+    return (l2 > 1e-10) ? (v * inversesqrt(l2)) : fb;
+}
+
+float linearizeDepth(float d) {
+    float ndcZ = d * 2.0 - 1.0;
+    float denom = max(uFar + uNear - ndcZ * (uFar - uNear), 1e-4);
+    return (2.0 * uNear * uFar) / denom;
+}
+
+float interleavedGradientNoise(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+
+vec2 packDepth16(float zLin) {
+    float zn = clamp(zLin / 180.0, 0.0, 0.9999);
+    float s = zn * 255.0;
+    return vec2(floor(s) * (1.0 / 255.0), fract(s));
+}
+
+void main() {
+    float rawD = texture(uDepthTex, vUV).r;
+    if (rawD >= 0.99985) {
+        // Sky dome: zero occlusion
+        fragColor = vec4(1.0, 1.0, 1.0, 1.0);
+        return;
+    }
+
+    float zLin = linearizeDepth(rawD);
+    vec2 zPacked = packDepth16(zLin);
+    if (zLin > 160.0) {
+        fragColor = vec4(1.0, zPacked.x, zPacked.y, 1.0);
+        return;
+    }
+
+    vec3 viewPos = vec3((vUV * 2.0 - 1.0) * uProjScale * zLin, -zLin);
+
+    // Fast screen-space normal via dFdx/dFdy + silhouette discontinuity guard (zero dark rings!)
+    vec3 dpdx = dFdx(viewPos);
+    vec3 dpdy = dFdy(viewPos);
+    float dzEdge = max(abs(dpdx.z), abs(dpdy.z));
+    float radius = clamp(0.42 + zLin * 0.017, 0.42, 1.35);
+
+    vec3 N = safeNorm(cross(dpdx, dpdy), vec3(0.0, 0.0, 1.0));
+    vec3 viewDir = safeNorm(-viewPos, vec3(0.0, 0.0, 1.0));
+    if (dot(N, viewDir) < -0.1) N = -N;
+
+    float edgeGuard = 1.0 - smoothstep(radius * 0.9, radius * 2.4, dzEdge);
+
+    // Orthonormal tangent frame rotated per-pixel via Interleaved Gradient Noise
+    vec3 refUp = (abs(N.z) < 0.94) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 T = safeNorm(cross(refUp, N), vec3(1.0, 0.0, 0.0));
+    vec3 B = cross(N, T);
+
+    float ang = interleavedGradientNoise(gl_FragCoord.xy) * 6.2831853;
+    float ca = cos(ang);
+    float sa = sin(ang);
+    vec3 rT = T * ca + B * sa;
+    vec3 rB = -T * sa + B * ca;
+
+    float bias = 0.028 + zLin * 0.0026;
+    float occ = 0.0;
+    float valid = 0.0;
+
+    for (int i = 0; i < 8; i++) {
+        vec3 k = SSAO_KERNEL[i];
+        vec3 sp = viewPos + (rT * k.x + rB * k.y + N * k.z) * radius;
+        float expectedZ = -sp.z;
+        if (expectedZ <= uNear + 0.01) continue;
+
+        vec2 sNdc = sp.xy / (expectedZ * uProjScale);
+        vec2 sUV = sNdc * 0.5 + 0.5;
+        if (sUV.x < 0.001 || sUV.x > 0.999 || sUV.y < 0.001 || sUV.y > 0.999) continue;
+
+        float sceneZ = linearizeDepth(texture(uDepthTex, sUV).r);
+        float dz = abs(zLin - sceneZ);
+        float rangeCheck = smoothstep(radius * 2.1, radius * 0.40, dz);
+        float hit = (sceneZ < expectedZ - bias) ? 1.0 : 0.0;
+        occ += hit * rangeCheck;
+        valid += 1.0;
+    }
+
+    float aoRaw = (valid > 0.5) ? (occ / valid) : 0.0;
+    float distFade = 1.0 - smoothstep(92.0, 155.0, zLin);
+    float ao = clamp(1.0 - aoRaw * uStrength * edgeGuard * distFade, 0.0, 1.0);
+    // Gentle contrast curve for crisp grounded contact crevices (zero pow!)
+    ao = ao * (0.28 + 0.72 * ao);
+    if (isnan(ao) || isinf(ao)) ao = 1.0;
+
+    fragColor = vec4(ao, zPacked.x, zPacked.y, 1.0);
+}
+)";
+
+// Fast separable 7-tap depth-aware bilateral blur for Half-Res SSAO (H then V)
+static const char* SSAO_BLUR_FS = R"(
+in vec2 vUV;
+
+uniform sampler2D uTex;
+uniform vec2 uTexelDir; // (1/w, 0) for H-pass, (0, 1/h) for V-pass
+
+out vec4 fragColor;
+
+float unpackDepth16(vec2 gb) {
+    return (gb.x + gb.y * (1.0 / 255.0)) * 180.0;
+}
+
+void main() {
+    vec4 center = texture(uTex, vUV);
+    float cAo = center.r;
+    float cZ  = unpackDepth16(center.gb);
+
+    // Sky / distant passthrough
+    if (cZ >= 178.0) {
+        fragColor = vec4(1.0, center.g, center.b, 1.0);
+        return;
+    }
+
+    const float W[4] = float[4](0.26, 0.21, 0.12, 0.04);
+    float sumAo = cAo * W[0];
+    float sumW  = W[0];
+    float depthThresh = max(0.35, cZ * 0.035);
+    float invThresh2 = 1.0 / (depthThresh * depthThresh);
+
+    for (int i = 1; i <= 3; i++) {
+        vec2 off = uTexelDir * float(i);
+        vec4 sPos = texture(uTex, clamp(vUV + off, vec2(0.001), vec2(0.999)));
+        vec4 sNeg = texture(uTex, clamp(vUV - off, vec2(0.001), vec2(0.999)));
+
+        float dzP = unpackDepth16(sPos.gb) - cZ;
+        float dzN = unpackDepth16(sNeg.gb) - cZ;
+        float wP = W[i] * exp(-(dzP * dzP) * invThresh2);
+        float wN = W[i] * exp(-(dzN * dzN) * invThresh2);
+
+        sumAo += sPos.r * wP + sNeg.r * wN;
+        sumW  += wP + wN;
+    }
+
+    float outAo = clamp(sumAo / max(sumW, 1e-4), 0.0, 1.0);
+    if (isnan(outAo) || isinf(outAo)) outAo = 1.0;
+    fragColor = vec4(outAo, center.g, center.b, 1.0);
 }
 )";
 
@@ -904,21 +1259,30 @@ void main() {
 // ============================================================================
 // 8. Fused Single-Pass Post-FX -> Default Framebuffer (Zero m_postFbo!)
 //    Combines VX1000 Fisheye (zero-border) + CA + Inline HDR-Luma FXAA +
-//    Bloom + ACES Filmic + Skate 3 Color Grading + Vignette + Flash + sRGB Gamma.
+//    Half-Res SSAO Composite + Peripheral Speed Motion Blur + Golden Sun Shafts +
+//    Bloom + ACES Filmic + Skate 3 Film Grade + Slow-Mo Pulse + Vignette + Gamma.
 // ============================================================================
 static const char* POSTFX_FUSED_FS = R"(
 in vec2 vUV;
 
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
+uniform sampler2D uSsao;
 uniform vec2 uSceneInvSize;
 uniform int uFxaaEnabled;
+uniform int uSsaoEnabled;
 uniform float uBloomAmt;
 uniform float uDistort;
 uniform float uChromatic;
 uniform float uVignette;
 uniform float uExposure;
 uniform float uFlash;
+uniform float uMotionBlur;
+uniform vec2 uSunScreenPos;
+uniform float uSunShaftStrength;
+uniform vec3 uSunShaftColor;
+uniform float uSlowMo;
+uniform float uTime;
 uniform vec3 uGradeShadows;
 uniform vec3 uGradeHighlights;
 
@@ -1016,25 +1380,78 @@ void main() {
         hdr.b = mix(hdr.b, bC, 0.80);
     }
 
+    // High-speed (>55 km/h) center-anchored 5-tap radial peripheral motion blur (dither-free)
+    if (uMotionBlur > 0.005) {
+        float edgeMask = smoothstep(0.20, 0.98, sqrt(max(r2, 0.0)));
+        float blurAmt = uMotionBlur * edgeMask;
+        if (blurAmt > 0.004) {
+            vec2 radDir = (uvG - vec2(0.5)) * (blurAmt * 0.048);
+            vec3 acc = hdr * 0.34;
+            acc += safeHDR(texture(uScene, clamp(uvG - radDir * 0.25, vec2(0.001), vec2(0.999))).rgb) * 0.24;
+            acc += safeHDR(texture(uScene, clamp(uvG - radDir * 0.50, vec2(0.001), vec2(0.999))).rgb) * 0.18;
+            acc += safeHDR(texture(uScene, clamp(uvG - radDir * 0.75, vec2(0.001), vec2(0.999))).rgb) * 0.14;
+            acc += safeHDR(texture(uScene, clamp(uvG - radDir * 1.00, vec2(0.001), vec2(0.999))).rgb) * 0.10;
+            hdr = acc;
+        }
+    }
+
+    // Half-Res SSAO composite (preserves bright direct sun/emissives while grounding crevices!)
+    if (uSsaoEnabled != 0) {
+        float ao = clamp(texture(uSsao, uvG).r, 0.0, 1.0);
+        float lumH = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
+        float aoProtect = smoothstep(0.95, 2.75, lumH);
+        float aoFactor = mix(mix(0.30, 1.0, ao), 1.0, aoProtect * 0.78);
+        hdr *= aoFactor;
+    }
+
     // Add sanitized HDR bloom
     if (uBloomAmt > 1e-4) {
         vec3 bloom = safeHDR(texture(uBloom, uvG).rgb);
         hdr += bloom * uBloomAmt;
     }
 
+    // Smooth dither-free screen-space golden-hour crepuscular sun shafts & warm lens glare
+    if (uSunShaftStrength > 0.002) {
+        vec2 toSun = uSunScreenPos - uvG;
+        float sunDist = length(toSun);
+        float sunMask = exp(-sunDist * 2.8);
+        vec2 stepUV = toSun * 0.105;
+        vec2 marchUV = uvG;
+        vec3 shaftAcc = vec3(0.0);
+        float decay = 1.0;
+        for (int i = 0; i < 8; i++) {
+            marchUV += stepUV;
+            vec2 cUV = clamp(marchUV, vec2(0.002), vec2(0.998));
+            shaftAcc += safeHDR(texture(uBloom, cUV).rgb) * decay;
+            decay *= 0.80;
+        }
+        float shaftLum = min(dot(shaftAcc * (1.0 / 8.0), vec3(0.25, 0.55, 0.20)), 1.6);
+        vec3 glare = uSunShaftColor * (shaftLum * 0.34 + sunMask * (0.06 + 0.14 * shaftLum));
+        hdr += clamp(glare * uSunShaftStrength, vec3(0.0), vec3(0.65));
+    }
+
     // Exposure + ACES Filmic tone mapping
     vec3 col = acesFilmic(max(hdr * uExposure, vec3(0.0)));
 
-    // Skate 3 warm highlights / cool shadows color grading + vibrance
+    // Richer Skate 3 warm-gold highlights / cool-indigo shadows color grading + vibrance
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    vec3 grade = mix(uGradeShadows, uGradeHighlights, smoothstep(0.12, 0.85, lum));
+    vec3 grade = mix(uGradeShadows, uGradeHighlights, smoothstep(0.10, 0.84, lum));
     col *= grade;
-    col = mix(vec3(lum), col, 1.08);
+    col = mix(vec3(lum), col, 1.10);
+
+    // Subtle dramatic Skate 3 Slow-Mo film desaturation + cool rim contrast pulse
+    if (uSlowMo > 0.005) {
+        float smLum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        float pulse = 0.88 + 0.12 * sin(uTime * 4.5);
+        vec3 slowTint = mix(vec3(smLum) * vec3(0.92, 0.98, 1.06), col, 0.68);
+        col = mix(col, slowTint, clamp(uSlowMo * pulse, 0.0, 1.0));
+    }
     col = clamp(col, 0.0, 1.0);
 
-    // Speed-scaled subtle VX1000 vignette
-    if (uVignette > 1e-4) {
-        float vg = 1.0 - uVignette * smoothstep(0.35, 1.75, r2);
+    // Speed-scaled + Slow-Mo subtle VX1000 vignette
+    float vigAmt = uVignette + uSlowMo * 0.22;
+    if (vigAmt > 1e-4) {
+        float vg = 1.0 - vigAmt * smoothstep(0.32, 1.72, r2);
         col *= clamp(vg, 0.0, 1.0);
     }
 

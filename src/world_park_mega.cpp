@@ -205,6 +205,107 @@ void addExactFloodlight(WorldBuildContext& ctx, const Vec3& exactLightPos,
     ctx.addFloodlight(exactLightPos);
 }
 
+// Emits a smooth curved concrete/marble skate ledge with twin chrome coping & chained EDGE_LEDGE.
+void addParkCurvedLedge(WorldBuildContext& ctx, const std::vector<Vec3>& centerPts,
+                        float baseY, float topY, float halfWidth = 0.56f,
+                        MatId bodyMat = MAT_MARBLE_PLAZA) {
+    const int n = (int)centerPts.size();
+    if (n < 2) return;
+    Vec3 mid = centerPts[n / 2];
+    int cell = spatialCell(mid.x, mid.z);
+    auto& body  = ctx.batcher.get(cell, bodyMat, true, LOD_OBSTACLE);
+    auto& chrom = ctx.batcher.get(cell, MAT_METAL_CHROME, true, LOD_OBSTACLE);
+    body.setColor({0.96f, 0.94f, 0.90f}, 1.0f);
+    body.setUVScale(0.42f);
+    chrom.setColor({0.95f, 0.96f, 0.99f}, 1.0f);
+    chrom.setUVScale(1.0f);
+
+    std::vector<Vec3> inPts(n), outPts(n);
+    for (int i = 0; i < n; i++) {
+        Vec3 d = (i == 0) ? (centerPts[1] - centerPts[0])
+               : (i == n - 1) ? (centerPts[n - 1] - centerPts[n - 2])
+               : (centerPts[i + 1] - centerPts[i - 1]);
+        Vec3 fwdH = Vec3(d.x, 0.0f, d.z).normalized();
+        Vec3 rgtH(-fwdH.z, 0.0f, fwdH.x);
+        inPts[i]  = {centerPts[i].x + rgtH.x * halfWidth, topY, centerPts[i].z + rgtH.z * halfWidth};
+        outPts[i] = {centerPts[i].x - rgtH.x * halfWidth, topY, centerPts[i].z - rgtH.z * halfWidth};
+    }
+
+    for (int i = 0; i < n - 1; i++) {
+        Vec3 a0 = inPts[i], a1 = inPts[i + 1];
+        Vec3 b0 = outPts[i], b1 = outPts[i + 1];
+        Vec3 a0B(a0.x, baseY, a0.z), a1B(a1.x, baseY, a1.z);
+        Vec3 b0B(b0.x, baseY, b0.z), b1B(b1.x, baseY, b1.z);
+
+        body.quad(a0, a1, b1, b0, {0, 1, 0});
+        Vec3 inN = Vec3(a1.z - a0.z, 0.0f, -(a1.x - a0.x)).normalized();
+        body.quad(a0B, a1B, a1, a0, inN, -1.0f, topY - baseY, 0.72f, 0.72f, 0.96f, 0.96f);
+        body.quad(b1B, b0B, b0, b1, -inN, -1.0f, topY - baseY, 0.72f, 0.72f, 0.96f, 0.96f);
+
+        chrom.cylinder(a0 + Vec3(0, 0.014f, 0), a1 + Vec3(0, 0.014f, 0), 0.022f, 8, true);
+        chrom.cylinder(b0 + Vec3(0, 0.014f, 0), b1 + Vec3(0, 0.014f, 0), 0.022f, 8, true);
+
+        Vec3 mn = Vec3::vmin(Vec3::vmin(a0B, a1B), Vec3::vmin(b0B, b1B));
+        Vec3 mx = Vec3::vmax(Vec3::vmax(a0, a1), Vec3::vmax(b0, b1));
+        ctx.addSolid({{mn.x, baseY, mn.z}, {mx.x, topY, mx.z}, SURF_CONCRETE});
+    }
+    Vec3 d0 = (centerPts[1] - centerPts[0]).normalized();
+    Vec3 d1 = (centerPts[n - 1] - centerPts[n - 2]).normalized();
+    body.quad({inPts.front().x, baseY, inPts.front().z},
+              {outPts.front().x, baseY, outPts.front().z},
+              outPts.front(), inPts.front(), -d0);
+    body.quad({outPts.back().x, baseY, outPts.back().z},
+              {inPts.back().x, baseY, inPts.back().z},
+              inPts.back(), outPts.back(), d1);
+
+    for (auto& p : inPts)  p.y += 0.016f;
+    for (auto& p : outPts) p.y += 0.016f;
+    ctx.addEdgeChain(inPts,  {0, 1, 0}, EDGE_LEDGE, false);
+    ctx.addEdgeChain(outPts, {0, 1, 0}, EDGE_LEDGE, false);
+}
+
+// Emits a stack of weathered timber industrial shipping pallets (skateable top + grind edges).
+void addStackedPallets(WorldBuildContext& ctx, const Vec3& pos, float yaw, int layers = 4) {
+    int cell = spatialCell(pos.x, pos.z);
+    auto& wood  = ctx.batcher.get(cell, MAT_WOOD_SLAT, true, LOD_DETAIL);
+    auto& steel = ctx.batcher.get(cell, MAT_METAL_STEEL, true, LOD_DETAIL);
+    const Vec3 fwd = fwdFromYaw(yaw);
+    const Vec3 rgt = rightFromYaw(yaw);
+    const Vec3 up{0.0f, 1.0f, 0.0f};
+    const float hx = 0.72f, hz = 0.56f, layerH = 0.16f;
+    const int n = std::max(1, layers);
+
+    wood.setColor({0.84f, 0.74f, 0.58f}, 1.0f);
+    wood.setUVScale(0.9f);
+    steel.setColor({0.28f, 0.30f, 0.34f}, 1.0f);
+    for (int i = 0; i < n; i++) {
+        float y0 = pos.y + i * layerH;
+        float twist = (i % 2 == 1) ? 0.04f : -0.02f;
+        Vec3 lf = fwdFromYaw(yaw + twist);
+        Vec3 lr = rightFromYaw(yaw + twist);
+        // Bottom runner skids + top deck plank slab
+        wood.orientedBox(pos + Vec3(0, y0 + 0.04f, 0) - lr * (hz - 0.10f), lf, up, lr, {hx, 0.04f, 0.08f}, false, 0.70f);
+        wood.orientedBox(pos + Vec3(0, y0 + 0.04f, 0),                     lf, up, lr, {hx, 0.04f, 0.08f}, false, 0.70f);
+        wood.orientedBox(pos + Vec3(0, y0 + 0.04f, 0) + lr * (hz - 0.10f), lf, up, lr, {hx, 0.04f, 0.08f}, false, 0.70f);
+        wood.orientedBox(pos + Vec3(0, y0 + 0.12f, 0),                     lf, up, lr, {hx, 0.04f, hz},    true,  0.84f);
+    }
+    const float totalH = n * layerH;
+    // Industrial steel banding straps
+    steel.orientedBox(pos + Vec3(0, totalH * 0.5f, 0) - fwd * (hx * 0.55f), fwd, up, rgt, {0.025f, totalH * 0.51f, hz + 0.01f}, false, 0.80f);
+    steel.orientedBox(pos + Vec3(0, totalH * 0.5f, 0) + fwd * (hx * 0.55f), fwd, up, rgt, {0.025f, totalH * 0.51f, hz + 0.01f}, false, 0.80f);
+
+    float ca = std::fabs(fwd.x), sa = std::fabs(fwd.z);
+    float ex = ca * hx + sa * hz;
+    float ez = sa * hx + ca * hz;
+    ctx.addSolid({{pos.x - ex, pos.y, pos.z - ez}, {pos.x + ex, pos.y + totalH, pos.z + ez}, SURF_WOOD});
+    ctx.addEdge({pos - fwd * hx + rgt * hz + Vec3(0, totalH + 0.012f, 0),
+                 pos + fwd * hx + rgt * hz + Vec3(0, totalH + 0.012f, 0),
+                 {0, 1, 0}, EDGE_LEDGE, -1, -1});
+    ctx.addEdge({pos - fwd * hx - rgt * hz + Vec3(0, totalH + 0.012f, 0),
+                 pos + fwd * hx - rgt * hz + Vec3(0, totalH + 0.012f, 0),
+                 {0, 1, 0}, EDGE_LEDGE, -1, -1});
+}
+
 // Helper for corrugated industrial warehouse with pitched gable roof, concrete plinth,
 // recessed loading bay doors, and a 1.25m skateable loading dock with coping & rails.
 void buildIndustrialWarehouse(WorldBuildContext& ctx,
@@ -800,22 +901,24 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
         auto& graf1 = ctx.batcher.get(cNorth, MAT_GRAFFITI_1, false, LOD_OBSTACLE);
         auto& graf2 = ctx.batcher.get(cNorth, MAT_GRAFFITI_2, false, LOD_OBSTACLE);
         auto& graf3 = ctx.batcher.get(cNorth, MAT_GRAFFITI_3, false, LOD_OBSTACLE);
+        auto& graf4 = ctx.batcher.get(cNorth, MAT_GRAFFITI_4, false, LOD_OBSTACLE);
 
-        // 3 Architectural Concrete Graffiti Mural Bays along Z = -49.5 facing South (+Z) over the pools!
+        // 4 Architectural Concrete Graffiti Mural Bays along Z = -49.5 facing South (+Z) over the pools!
+        // Extended East to X = 79.4 to showcase the vibrant V3 Nano Banana MAT_GRAFFITI_4 Grizzly feature wall!
         const float wz0 = -50.2f, wz1 = -49.4f, wallH = 3.4f;
         wall.setColor({0.88f, 0.87f, 0.84f}, 1.0f);
         wall.setUVScale(0.35f);
-        wall.bevelBoxMinMax({14.0f, 0.0f, wz0}, {68.0f, wallH, wz1}, 0.05f, false, 0.72f);
-        ctx.addSolid({{14.0f, 0.0f, wz0}, {68.0f, wallH, wz1}, SURF_CONCRETE});
+        wall.bevelBoxMinMax({14.0f, 0.0f, wz0}, {79.4f, wallH, wz1}, 0.05f, false, 0.72f);
+        ctx.addSolid({{14.0f, 0.0f, wz0}, {79.4f, wallH, wz1}, SURF_CONCRETE});
 
-        // Concrete frame pilasters dividing the 3 giant graffiti murals
-        for (float px : {14.2f, 32.0f, 50.0f, 67.8f}) {
+        // Concrete frame pilasters dividing all 4 giant graffiti murals
+        for (float px : {14.2f, 32.0f, 50.0f, 67.8f, 79.2f}) {
             wall.bevelBoxMinMax({px - 0.45f, 0.0f, wz0 - 0.15f}, {px + 0.45f, wallH + 0.35f, wz1 + 0.18f}, 0.04f, false, 0.74f);
         }
-        // Low skateable kicker/grind curb running flush in front of the graffiti wall!
-        ctx.addCopingLedge(15.0f, wz1, 67.0f, wz1 + 0.85f, 0.0f, 0.42f, MAT_CONCRETE_PLAZA, true, EDGE_LEDGE, LOD_OBSTACLE);
+        // Low skateable kicker/grind curb running flush in front of all 4 graffiti mural bays!
+        ctx.addCopingLedge(15.0f, wz1, 78.6f, wz1 + 0.85f, 0.0f, 0.42f, MAT_CONCRETE_PLAZA, true, EDGE_LEDGE, LOD_OBSTACLE);
 
-        // Vibrant Graffiti Murals 1, 2, 3!
+        // Vibrant Graffiti Murals 1, 2, 3 & V3 Nano Banana Feature Mural #4!
         graf1.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
         graf1.quadUV({15.0f, 0.48f, wz1 + 0.04f}, {31.2f, 0.48f, wz1 + 0.04f},
                      {31.2f, wallH - 0.15f, wz1 + 0.04f}, {15.0f, wallH - 0.15f, wz1 + 0.04f},
@@ -828,12 +931,16 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
         graf3.quadUV({50.8f, 0.48f, wz1 + 0.04f}, {67.0f, 0.48f, wz1 + 0.04f},
                      {67.0f, wallH - 0.15f, wz1 + 0.04f}, {50.8f, wallH - 0.15f, wz1 + 0.04f},
                      {0, 0, 1}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+        graf4.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+        graf4.quadUV({68.6f, 0.48f, wz1 + 0.04f}, {78.5f, 0.48f, wz1 + 0.04f},
+                     {78.5f, wallH - 0.15f, wz1 + 0.04f}, {68.6f, wallH - 0.15f, wz1 + 0.04f},
+                     {0, 0, 1}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
 
         // Sponsor Banners & Pole Flags flanking the Memorial Park Graffiti Wall
         world_props::addSponsorBanner(ctx.batcher, -1, {24.0f, wallH, wz0 + 0.4f}, 0.0f, 7.2f, 2.0f, 3.0f, MAT_BANNER_1);
         world_props::addSponsorBanner(ctx.batcher, -1, {56.0f, wallH, wz0 + 0.4f}, 0.0f, 7.2f, 2.0f, 3.0f, MAT_BANNER_2);
         world_props::addPoleFlag(ctx.batcher, -1, {12.5f, 0.0f, -49.0f}, 0.2f, 6.4f, MAT_BANNER_1);
-        world_props::addPoleFlag(ctx.batcher, -1, {69.5f, 0.0f, -49.0f}, 0.2f, 6.4f, MAT_BANNER_2);
+        world_props::addPoleFlag(ctx.batcher, -1, {80.2f, 0.0f, -49.0f}, 0.2f, 6.4f, MAT_BANNER_2);
 
         // East Pool-Deck Return Quarterpipe (X[73.5, 79.0], Z[-36, -16], facing -X back toward Kidney!)
         const float qpXFoot = 73.5f, qpXLip = 76.7f, qpDeckX1 = 79.2f, qpH = 2.4f, qpK = 0.968f;
@@ -890,6 +997,7 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
 
     // ------------------------------------------------------------------------
     // 3E. 2.3m CONCRETE SPINE TRANSFER (X = +60, Z[-2, +14]) + RETURN QUARTERPIPE
+    //     + CURVED GRANITE LEDGE FLOW LINKING VOLCANO <-> SPINE!
     // ------------------------------------------------------------------------
     {
         const float spX = 60.0f, spZ0 = -2.0f, spZ1 = 14.0f, spZC = 0.5f * (spZ0 + spZ1);
@@ -918,6 +1026,21 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
         // GapZone #4 (D3): MEMORIAL SPINE TRANSFER (950 pts)
         ctx.addGap({{spX - 1.3f, spH + 0.05f, spZ0}, {spX + 1.3f, 9.2f, spZ1}, "MEMORIAL SPINE TRANSFER", 950});
 
+        // Sweeping Curved Marble/Granite Skate Ledge connecting Volcano (X=41.5) <-> Spine (X=57.2)!
+        // Stays strictly inside X[43.2, 49.8] to keep AI Skater Path 4 (X=51.5) 100% unobstructed!
+        {
+            std::vector<Vec3> arcPts;
+            const int arcSegs = 6;
+            for (int i = 0; i <= arcSegs; i++) {
+                float u = i / (float)arcSegs;
+                float ang = lerpf(PI * 0.92f, PI * 0.25f, u);
+                float px = 46.8f + 3.4f * std::cos(ang);
+                float pz = 11.2f - 7.8f * std::sin(ang);
+                arcPts.push_back({px, 0.0f, pz});
+            }
+            addParkCurvedLedge(ctx, arcPts, 0.0f, 0.56f, 0.54f, MAT_MARBLE_PLAZA);
+        }
+
         // East Return Quarterpipe (X[73.5, 79.2], Z[-2, +15], facing -X back across the Spine!)
         const float rqFoot = 73.5f, rqLip = 76.7f, rqDeckX1 = 79.2f, rqH = 2.45f;
         conc.quarterPipe({rqFoot, 0.0f, 6.5f}, {1.0f, 0.0f, 0.0f}, 17.0f, rqLip - rqFoot, rqH, 16, spK, rqDeckX1 - rqLip, true, true);
@@ -929,7 +1052,8 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
     }
 
     // ------------------------------------------------------------------------
-    // 3F. STREET PLAZA SECTION (A-Frame Funbox, Rainbow Rail, Manny Pad, Ledges)
+    // 3F. STREET PLAZA SECTION (A-Frame Funbox, Rainbow Rail, Bump-to-Trash/Bar,
+    //     Manny Pad, Ledges & Skate Shop Kiosk)
     // ------------------------------------------------------------------------
     {
         const int stCell = spatialCell(26.0f, 14.0f); // Cell 10
@@ -1008,15 +1132,35 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
             ctx.addEdgeChain(rbPts, {0, 1, 0}, EDGE_RAIL, false);
         }
 
-        // 3) Manny Pad, Waxed Yellow Ledge, Long Waxed Red Street Curb & Flatbar Rail!
+        // 3) Classic Skate 3 Bump-to-Trashcan / Bar Combo Line (X[32.5, 44.2], Z[+22.0, +24.2], clears AI Path 4!)
+        {
+            conc.setColor({0.97f, 0.96f, 0.93f}, 1.0f);
+            conc.setUVScale(0.42f);
+            conc.bank({32.5f, 0.0f, 23.1f}, {1.0f, 0.0f, 0.0f}, 2.2f, 3.0f, 0.54f, true, true);
+            ctx.addHF(32.5f, 22.0f, 35.5f, 24.2f, HF_LINEAR_X, 0.0f, 0.54f, 0.0f, SURF_CONCRETE, false);
+            ctx.addSolid({{35.1f, 0.0f, 22.0f}, {35.5f, 0.42f, 24.2f}, SURF_CONCRETE});
+
+            // Bonkable / ollieable street trash can directly after launch bump!
+            world_props::addTrashBin(ctx, {36.6f, 0.0f, 23.1f}, 0.0f);
+
+            // Sleek 5.8m Chrome Flatbar Rail catching skaters clearing the trash bin!
+            chrom.tubeRail({38.0f, 0.64f, 23.1f}, {43.8f, 0.64f, 23.1f}, 0.042f, 0.0f, 0.0f, 1, 10, true, true);
+            ctx.addEdge({{38.0f, 0.65f, 23.1f}, {43.8f, 0.65f, 23.1f}, {0, 1, 0}, EDGE_RAIL, -1, -1});
+            ctx.addGap({{35.6f, 0.45f, 21.8f}, {38.4f, 4.5f, 24.4f}, "MEMORIAL BUMP TO TRASH", 700});
+        }
+
+        // 4) Manny Pad, Waxed Yellow Ledge, Long Waxed Red Street Curb & Flatbar Rail!
         // (Carefully placed to keep Floodlight #3 at (26, 11.5, 16) completely clear!)
-        ctx.addCopingLedge(13.5f, 16.5f, 21.5f, 19.6f, 0.0f, 0.34f, MAT_CONCRETE_PLAZA, true,  EDGE_LEDGE, LOD_OBSTACLE);
-        ctx.addCopingLedge(13.5f, 22.0f, 22.5f, 24.0f, 0.0f, 0.62f, MAT_CURB_YELLOW,    true,  EDGE_LEDGE, LOD_OBSTACLE);
-        ctx.addCopingLedge(29.0f, 25.0f, 45.0f, 26.0f, 0.0f, 0.24f, MAT_CURB_RED,       false, EDGE_LEDGE, LOD_OBSTACLE);
+        ctx.addCopingLedge(13.5f, 16.5f, 21.5f, 19.6f, 0.0f, 0.34f, MAT_MARBLE_PLAZA, true,  EDGE_LEDGE, LOD_OBSTACLE);
+        ctx.addCopingLedge(13.5f, 22.0f, 22.5f, 24.0f, 0.0f, 0.62f, MAT_CURB_YELLOW,  true,  EDGE_LEDGE, LOD_OBSTACLE);
+        ctx.addCopingLedge(29.0f, 25.0f, 45.0f, 26.0f, 0.0f, 0.24f, MAT_CURB_RED,     false, EDGE_LEDGE, LOD_OBSTACLE);
 
         // Street Flatbar Rail east of the Rainbow Rail
         chrom.tubeRail({45.5f, 0.50f, 18.5f}, {53.0f, 0.50f, 18.5f}, 0.042f, 0.0f, 0.0f, 1, 10, true, true);
         ctx.addEdge({{45.5f, 0.51f, 18.5f}, {53.0f, 0.51f, 18.5f}, {0, 1, 0}, EDGE_RAIL, -1, -1});
+
+        // Memorial Park Skate Shop Kiosk facing North (-Z) along South Park Promenade (X[17.75, 27.25], Z[28.2, 32.0])
+        world_props::addStorefrontBlock(ctx, {22.5f, 0.0f, 28.2f}, PI, 9.5f, 3.8f, 5.2f);
     }
 
     // ------------------------------------------------------------------------
@@ -1072,7 +1216,8 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
     }
 
     // ------------------------------------------------------------------------
-    // 3H. MEMORIAL PARK PROPS, FENCING, TREES & 4 REQUIRED FLOODLIGHTS
+    // 3H. MEMORIAL PARK PROPS, SPECTATOR UMBRELLAS, POLE JAMS, FENCING, TREES
+    //     & 4 REQUIRED FLOODLIGHTS (ZERO OBSTRUCTION TO POOL_CUT OR WARP #3!)
     // ------------------------------------------------------------------------
     {
         // Exact 4 District 3 Floodlights from Masterplan #58/#70!
@@ -1080,6 +1225,38 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
         addExactFloodlight(ctx, {58.0f, 12.0f, -40.0f}, 0.0f,  2.35f);
         addExactFloodlight(ctx, {26.0f, 11.5f,  16.0f}, 0.0f, -0.75f);
         addExactFloodlight(ctx, {66.0f, 11.5f,  10.0f}, 0.0f, -2.55f);
+
+        // Colorful Spectator Café Umbrellas around Bleachers, Skate Shop Kiosk & Outer Pool Deck
+        // (Strictly outside POOL_CUT X[16,64], Z[-44,-8], AI Path 4, and Warp #3 (22.7, -26.0)!)
+        world_props::addCafeUmbrella(ctx, {45.8f, 0.0f,  26.8f}, 0.2f,  {0.92f, 0.44f, 0.16f}); // sunset orange
+        world_props::addCafeUmbrella(ctx, {48.2f, 0.0f,  23.4f}, 0.8f,  {0.16f, 0.62f, 0.76f}); // ocean teal
+        world_props::addCafeUmbrella(ctx, {29.0f, 0.0f,  29.5f}, -0.3f, {0.92f, 0.74f, 0.18f}); // california gold
+        world_props::addCafeUmbrella(ctx, {15.8f, 0.0f,  26.0f}, 0.5f,  {0.88f, 0.28f, 0.24f}); // coral red
+        world_props::addCafeUmbrella(ctx, {12.8f, 0.0f, -15.5f}, 0.0f,  {0.16f, 0.62f, 0.76f}); // poolside west lounge
+        world_props::addCafeUmbrella(ctx, {73.8f, 0.0f, -45.2f}, 1.1f,  {0.92f, 0.74f, 0.18f}); // poolside NE lounge
+
+        // Angled Yellow Skate 3 Pole Jams connecting Pool Deck, Spine & Street Plaza
+        world_props::addPoleJam(ctx, {29.5f, 0.0f, -3.5f},  0.00f, 1.05f);
+        world_props::addPoleJam(ctx, {54.0f, 0.0f, 15.5f}, -0.35f, 1.05f);
+        world_props::addPoleJam(ctx, {67.5f, 0.0f, 19.5f},  0.25f, 1.02f);
+
+        // Grindable Chrome Bike Racks, Street Trash Bins & Electrical Boxes
+        world_props::addBikeRack(ctx, {11.6f, 0.0f,  10.5f}, PI * 0.5f);
+        world_props::addBikeRack(ctx, {37.5f, 0.0f,  29.5f}, 0.0f);
+        world_props::addBikeRack(ctx, {68.5f, 0.0f,  -6.0f}, 0.0f);
+
+        world_props::addTrashBin(ctx, {53.5f, 0.0f,  24.0f}, 0.0f);
+        world_props::addTrashBin(ctx, {13.2f, 0.0f,  -3.5f}, 0.0f);
+        world_props::addTrashBin(ctx, {70.5f, 0.0f, -41.5f}, 0.0f);
+        world_props::addTrashBin(ctx, {28.2f, 0.0f,  26.6f}, 0.0f);
+
+        world_props::addElectricalBox(ctx, {12.2f, 0.0f, -34.0f}, PI * 0.5f);
+        world_props::addElectricalBox(ctx, {78.8f, 0.0f, -47.5f}, 0.0f);
+        world_props::addElectricalBox(ctx, {78.8f, 0.0f,  17.5f}, PI * 0.5f);
+
+        // Crisp Painted Park Entry Crosswalks
+        world_props::addCrosswalk(ctx, {11.2f, 0.0f,  -5.0f}, -PI * 0.5f, 8.0f, 2.4f);
+        world_props::addCrosswalk(ctx, {41.0f, 0.0f, -51.6f},  0.0f,      8.0f, 2.4f);
 
         // Skate benches, brick planters with trees, palms, fire hydrant & perimeter fencing
         world_props::addSkateBench(ctx.batcher, ctx.world, -1, {14.0f, 0.0f, -4.5f}, 0.0f, 2.6f, true);
@@ -1580,6 +1757,13 @@ void buildSuperUltraMegaPark(WorldBuildContext& ctx) {
     curb.bevelBoxMinMax({rollEndX, 0.0f, zAll0 - 0.45f}, {kickX0, 0.28f, zAll0 - 0.05f}, 0.025f, false, 0.72f);
     curb.bevelBoxMinMax({rollEndX, 0.0f, zAll1 + 0.05f}, {kickX0, 0.28f, zAll1 + 0.45f}, 0.025f, false, 0.72f);
     curb.bevelBoxMinMax({landX1,   0.0f, zA0   - 0.45f}, {qpX0,   0.28f, zA0   - 0.05f}, 0.025f, false, 0.72f);
+
+    // Mega Park North Spectator Viewing Apron (strictly Z <= 34.0, 4m+ NORTH of Line A Z=38.0 -> ZERO obstruction!)
+    world_props::addCafeUmbrella(ctx, {73.0f, 0.0f, 33.8f}, 0.2f, {0.16f, 0.62f, 0.76f});
+    world_props::addCafeUmbrella(ctx, {78.2f, 0.0f, 33.8f}, 0.9f, {0.92f, 0.44f, 0.16f});
+    world_props::addBikeRack(ctx, {100.0f, 0.0f, 33.8f}, 0.0f);
+    world_props::addTrashBin(ctx, { 95.5f, 0.0f, 33.8f}, 0.0f);
+    world_props::addCrosswalk(ctx, { 88.0f, 0.0f, 34.5f}, 0.0f, 8.0f, 2.4f);
 }
 
 // ============================================================================
@@ -1589,7 +1773,8 @@ void buildSuperUltraMegaPark(WorldBuildContext& ctx) {
 void buildIndustrialQuarry(WorldBuildContext& ctx) {
     // ------------------------------------------------------------------------
     // 4B-1. GIANT 34m SKATEABLE PRECAST CONCRETE CULVERT PIPE (X[134, 168], Z=-64)
-    //       Matches HF_CULVERT_X to <0.4mm + 16 Chained Coping Rims + Transfer Banks!
+    //       Matches HF_CULVERT_X to <0.4mm + 16 Chained Coping Rims + Transfer Banks
+    //       + Deep 0.95 ReverbZone + MAT_GRAFFITI_4 Portal Headwall Wings!
     // ------------------------------------------------------------------------
     {
         const float culX0 = 134.0f, culLen = 34.0f, culX1 = culX0 + culLen; // 134..168
@@ -1609,6 +1794,7 @@ void buildIndustrialQuarry(WorldBuildContext& ctx) {
         auto& conc  = ctx.batcher.get(culCell, MAT_ARCH_CONCRETE, true, LOD_MACRO);
         auto& bowl  = ctx.batcher.get(culCell, MAT_CONCRETE_BOWL, true, LOD_OBSTACLE);
         auto& chrom = ctx.batcher.get(culCell, MAT_METAL_CHROME,  true, LOD_OBSTACLE);
+        auto& graf4 = ctx.batcher.get(culCell, MAT_GRAFFITI_4,    false, LOD_OBSTACLE);
 
         // Precast concrete culvert pipe mesh (interior, exterior shell, collar ribs & cradle footings!)
         conc.setColor({0.89f, 0.88f, 0.84f}, 1.0f);
@@ -1620,6 +1806,10 @@ void buildIndustrialQuarry(WorldBuildContext& ctx) {
         ctx.addHF(culX0, zIn0, culX1, zIn1, HF_CULVERT_X,
                   botY, wallH, kSin, SURF_CONCRETE, true, 0.0f, 0.0f);
 
+        // Deep V3 Spatial Audio ReverbZone through the entire 34m Culvert Pipe (0.95f concrete tunnel echo!)
+        ctx.addReverbZone({{culX0 - 1.0f, 0.0f, zIn0 - 0.45f},
+                           {culX1 + 1.0f, rimY + 2.2f, zIn1 + 0.45f}}, 0.95f);
+
         // Smooth 3.4m concrete roll-in entry/exit aprons at West (130.6..134) & East (168..171.4) ends!
         const float apronRun = 3.4f, apronW = 5.4f;
         bowl.setColor({0.92f, 0.91f, 0.88f}, 1.0f);
@@ -1630,6 +1820,33 @@ void buildIndustrialQuarry(WorldBuildContext& ctx) {
                   HF_LINEAR_X, 0.0f, botY, 0.0f, SURF_CONCRETE, false);
         ctx.addHF(culX1, culZC - apronW * 0.5f, culX1 + apronRun, culZC + apronW * 0.5f,
                   HF_LINEAR_X, botY, 0.0f, 0.0f, SURF_CONCRETE, false);
+
+        // Iconic Concrete Portal Headwall Wings w/ Vibrant MAT_GRAFFITI_4 Murals flanking BOTH Pipe Ends!
+        // Placed strictly outside the culvert shell & entry aprons (Z[-73.0, -68.8] & Z[-59.2, -55.0])!
+        const float zOutN = culZC - (innerR + wallThick) * kSin; // -68.54
+        const float zOutS = culZC + (innerR + wallThick) * kSin; // -59.46
+        graf4.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+        for (int end = 0; end < 2; end++) {
+            float wx0 = (end == 0) ? (culX0 - 0.55f) : (culX1 - 0.10f);
+            float wx1 = (end == 0) ? (culX0 + 0.10f) : (culX1 + 0.55f);
+            float faceX = (end == 0) ? (wx0 - 0.04f) : (wx1 + 0.04f);
+            Vec3 nFace  = (end == 0) ? Vec3(-1, 0, 0) : Vec3(1, 0, 0);
+            for (int wing = 0; wing < 2; wing++) {
+                float wz0 = (wing == 0) ? (zOutN - 4.4f) : (zOutS + 0.25f);
+                float wz1 = (wing == 0) ? (zOutN - 0.25f) : (zOutS + 4.4f);
+                conc.bevelBoxMinMax({wx0, 0.0f, wz0}, {wx1, rimY + 0.35f, wz1}, 0.04f, false, 0.74f);
+                ctx.addSolid({{wx0, 0.0f, wz0}, {wx1, rimY + 0.35f, wz1}, SURF_CONCRETE});
+                if (end == 0) {
+                    graf4.quadUV({faceX, 0.35f, wz1 - 0.25f}, {faceX, 0.35f, wz0 + 0.25f},
+                                 {faceX, rimY + 0.10f, wz0 + 0.25f}, {faceX, rimY + 0.10f, wz1 - 0.25f},
+                                 nFace, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+                } else {
+                    graf4.quadUV({faceX, 0.35f, wz0 + 0.25f}, {faceX, 0.35f, wz1 - 0.25f},
+                                 {faceX, rimY + 0.10f, wz1 - 0.25f}, {faceX, rimY + 0.10f, wz0 + 0.25f},
+                                 nFace, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+                }
+            }
+        }
 
         // 16 Chained Chrome Culvert Rim Coping Segments (8 North + 8 South!)
         chrom.setColor({0.94f, 0.95f, 0.98f}, 1.0f);
@@ -1649,8 +1866,6 @@ void buildIndustrialQuarry(WorldBuildContext& ctx) {
         // Flanking Quarry Concrete Launch & Landing Transfer Banks across the Culvert Pipe (X[154, 163])!
         // Lets skaters blast cleanly over the 9m-wide Culvert Pipe for QUARRY CULVERT PIPE GAP!
         const float tx0 = 154.0f, tx1 = 163.0f, txc = 0.5f * (tx0 + tx1), tw = tx1 - tx0;
-        const float zOutN = culZC - (innerR + wallThick) * kSin; // -68.54
-        const float zOutS = culZC + (innerR + wallThick) * kSin; // -59.46
         const float bankRun = 5.6f;
 
         bowl.bank({txc, 0.0f, zOutS + bankRun}, {0.0f, 0.0f, -1.0f}, tw, bankRun, rimY, true, true);
@@ -1667,7 +1882,8 @@ void buildIndustrialQuarry(WorldBuildContext& ctx) {
     }
 
     // ------------------------------------------------------------------------
-    // 4B-2. 8 COLORFUL 40ft SHIPPING CONTAINERS + BANK KICKERS + ROOF-TO-ROOF GAP!
+    // 4B-2. 9 COLORFUL 40ft SHIPPING CONTAINERS + BANK TRANSFERS + ROOF GAP
+    //       + WEST CULVERT FEEDER PYRAMID & SOUTH QUARRY LOADING DOCK TRANSFER!
     // ------------------------------------------------------------------------
     {
         const Vec3 COL_RED    = {0.76f, 0.20f, 0.18f};
@@ -1750,18 +1966,87 @@ void buildIndustrialQuarry(WorldBuildContext& ctx) {
             bankN.bank({126.2f, 0.0f, -86.0f}, {1.0f, 0.0f, 0.0f}, cWid, 5.8f, cH, true, false);
             ctx.addHF(126.2f, -87.25f, 132.0f, -84.75f, HF_LINEAR_X, 0.0f, cH, 0.0f, SURF_CONCRETE, true);
         }
+
+        // Container #9 (Safety Yellow, North Warehouse Yard Transfer at 143.5, -116) w/ Twin Opposing Banks!
+        // Breaks up the 25m x 50m central yard between Warehouse A & Warehouse B!
+        world_props::addShippingContainer(ctx.batcher, ctx.world, -1, {143.5f, 0.0f, -116.0f}, PI * 0.5f, COL_YELLOW, 10.0f, cWid, cH, true);
+        {
+            auto& bankNY = ctx.batcher.getAt(143.5f, -116.0f, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
+            bankNY.setColor({0.94f, 0.93f, 0.90f}, 1.0f);
+            bankNY.setUVScale(0.38f);
+            bankNY.bank({136.5f, 0.0f, -116.0f}, { 1.0f, 0.0f, 0.0f}, 8.8f, 5.75f, cH, true, false);
+            bankNY.bank({150.5f, 0.0f, -116.0f}, {-1.0f, 0.0f, 0.0f}, 8.8f, 5.75f, cH, true, false);
+            ctx.addHF(136.5f, -120.4f, 142.25f, -111.6f, HF_LINEAR_X, 0.0f, cH, 0.0f, SURF_CONCRETE, true);
+            ctx.addHF(144.75f, -120.4f, 150.5f, -111.6f, HF_LINEAR_X, cH, 0.0f, 0.0f, SURF_CONCRETE, true);
+            ctx.addGap({{141.5f, cH - 0.1f, -121.0f}, {145.5f, 11.0f, -111.0f}, "QUARRY YARD CONTAINER TRANSFER", 900});
+        }
+
+        // West Quarry Industrial Pyramid & Rail (X[112, 122], Z[-67, -59], feeding straight into the 34m Culvert!)
+        {
+            auto& pConc  = ctx.batcher.getAt(117.0f, -63.0f, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
+            auto& pChrom = ctx.batcher.getAt(117.0f, -63.0f, MAT_METAL_CHROME,   true, LOD_OBSTACLE);
+            pConc.setColor({0.93f, 0.92f, 0.89f}, 1.0f);
+            pConc.setUVScale(0.38f);
+            pConc.bevelBoxMinMax({115.2f, 0.0f, -65.4f}, {118.8f, 1.25f, -60.6f}, 0.03f, false, 0.72f);
+            ctx.addSolid({{115.2f, 0.0f, -65.4f}, {118.8f, 1.25f, -60.6f}, SURF_CONCRETE});
+            pConc.bank({111.4f, 0.0f, -63.0f}, { 1.0f, 0.0f, 0.0f}, 4.8f, 3.8f, 1.25f, true, false);
+            pConc.bank({122.6f, 0.0f, -63.0f}, {-1.0f, 0.0f, 0.0f}, 4.8f, 3.8f, 1.25f, true, false);
+            pConc.bank({117.0f, 0.0f, -68.4f}, { 0.0f, 0.0f, 1.0f}, 3.6f, 3.0f, 1.25f, true, false);
+            pConc.bank({117.0f, 0.0f, -57.6f}, { 0.0f, 0.0f,-1.0f}, 3.6f, 3.0f, 1.25f, true, false);
+            ctx.addHF(111.4f, -65.4f, 115.2f, -60.6f, HF_LINEAR_X, 0.0f, 1.25f, 0.0f, SURF_CONCRETE, false);
+            ctx.addHF(118.8f, -65.4f, 122.6f, -60.6f, HF_LINEAR_X, 1.25f, 0.0f, 0.0f, SURF_CONCRETE, false);
+            ctx.addHF(115.2f, -68.4f, 118.8f, -65.4f, HF_LINEAR_Z, 0.0f, 1.25f, 0.0f, SURF_CONCRETE, false);
+            ctx.addHF(115.2f, -60.6f, 118.8f, -57.6f, HF_LINEAR_Z, 1.25f, 0.0f, 0.0f, SURF_CONCRETE, false);
+
+            // Chained 3-segment pyramid rail leading into the echoing Culvert Pipe!
+            pChrom.setColor({0.95f, 0.96f, 0.99f}, 1.0f);
+            Vec3 r0(111.8f, 0.56f, -63.0f), r1(115.2f, 1.77f, -63.0f);
+            Vec3 r2(118.8f, 1.77f, -63.0f), r3(122.2f, 0.56f, -63.0f);
+            pChrom.tubeRail(r0, r1, 0.042f, 0.12f, 1.25f, 1, 10, true, false);
+            pChrom.tubeRail(r1, r2, 0.042f, 1.25f, 1.25f, 0, 10, true, true);
+            pChrom.tubeRail(r2, r3, 0.042f, 1.25f, 0.12f, 1, 10, false, true);
+            ctx.addEdgeChain({r0, r1, r2, r3}, {0, 1, 0}, EDGE_RAIL, false);
+        }
+
+        // South-Central Quarry Loading Dock & Bank-to-Bank Transfer (X[133, 152], Z[+14, +19])
+        // Links Container #7 (114, +14) straight into the SE Aggregate Bunker Quarterpipe (162, +17)!
+        {
+            auto& dConc  = ctx.batcher.getAt(142.5f, 16.5f, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
+            auto& dChrom = ctx.batcher.getAt(142.5f, 16.5f, MAT_METAL_CHROME,   true, LOD_OBSTACLE);
+            dConc.setColor({0.93f, 0.92f, 0.89f}, 1.0f);
+            dConc.setUVScale(0.38f);
+            dConc.bank({133.0f, 0.0f, 16.5f}, { 1.0f, 0.0f, 0.0f}, 5.0f, 4.0f, 1.15f, true, false);
+            ctx.addHF(133.0f, 14.0f, 137.0f, 19.0f, HF_LINEAR_X, 0.0f, 1.15f, 0.0f, SURF_CONCRETE, false);
+            ctx.addCopingLedge(137.0f, 14.0f, 147.0f, 19.0f, 0.0f, 1.15f, MAT_CURB_YELLOW, true, EDGE_LEDGE, LOD_OBSTACLE);
+            dConc.bank({151.0f, 0.0f, 16.5f}, {-1.0f, 0.0f, 0.0f}, 5.0f, 4.0f, 1.15f, true, false);
+            ctx.addHF(147.0f, 14.0f, 151.0f, 19.0f, HF_LINEAR_X, 1.15f, 0.0f, 0.0f, SURF_CONCRETE, false);
+            dChrom.setColor({0.95f, 0.96f, 0.99f}, 1.0f);
+            dChrom.tubeRail({138.0f, 1.68f, 16.5f}, {146.0f, 1.68f, 16.5f}, 0.044f, 1.15f, 1.15f, 1, 10, true, true);
+            ctx.addEdge({{138.0f, 1.69f, 16.5f}, {146.0f, 1.69f, 16.5f}, {0, 1, 0}, EDGE_RAIL, -1, -1});
+            ctx.addGap({{136.8f, 1.05f, 13.8f}, {147.2f, 6.2f, 19.2f}, "QUARRY DOCK TRANSFER", 850});
+        }
     }
 
     // ------------------------------------------------------------------------
     // 4B-3. CORRUGATED INDUSTRIAL WAREHOUSES WITH 1.25m LOADING DOCKS & RAILS
+    //       + BOLD V3 MAT_GRAFFITI_4 WAREHOUSE MURALS!
     // ------------------------------------------------------------------------
     // Warehouse A (NW Quarry: X[98, 130], Z[-142, -114], South 1.25m Loading Dock at Z[-114, -109.4])
     buildIndustrialWarehouse(ctx, 98.0f, -142.0f, 130.0f, -114.0f,
-                             10.8f, 2.8f, {0.62f, 0.66f, 0.72f}, true, MAT_GRAFFITI_3);
+                             10.8f, 2.8f, {0.62f, 0.66f, 0.72f}, true, MAT_GRAFFITI_4);
 
     // Warehouse B (East Quarry: X[162, 184], Z[-136, -92], West 1.25m Loading Dock at X[157.4, 162])
     buildIndustrialWarehouse(ctx, 162.0f, -136.0f, 184.0f, -92.0f,
                              10.2f, 2.6f, {0.72f, 0.67f, 0.60f}, false, MAT_GRAFFITI_1);
+
+    // Extra bold MAT_GRAFFITI_4 mural stamped on Warehouse B's South yard-facing wall (facing Culvert Pipe!)
+    {
+        auto& whGraf4 = ctx.batcher.getAt(173.0f, -91.8f, MAT_GRAFFITI_4, false, LOD_OBSTACLE);
+        whGraf4.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+        whGraf4.quadUV({165.0f, 1.55f, -91.84f}, {179.0f, 1.55f, -91.84f},
+                       {179.0f, 6.25f, -91.84f}, {165.0f, 6.25f, -91.84f},
+                       {0, 0, 1}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+    }
 
     // South-East Quarry Aggregate Bunker + 3.0m Industrial Return Quarterpipe (X[162, 182], Z[+8, +26])
     {
@@ -1861,11 +2146,47 @@ void buildIndustrialQuarry(WorldBuildContext& ctx) {
     }
 
     // ------------------------------------------------------------------------
-    // 4B-5. QUARRY STREET OBSTACLES, BARRIERS, DUMPSTERS & FLOODLIGHT #4
+    // 4B-5. QUARRY STREET OBSTACLES, STACKED PALLETS, WORK TRUCKS, POLE JAMS,
+    //       ELECTRICAL BOXES, BARRIERS, DUMPSTERS & FLOODLIGHT #4
     // ------------------------------------------------------------------------
     {
         // Exact D4 Floodlight #4: (148, 13, -54) lighting the Culvert Pipe & Container Yard!
         addExactFloodlight(ctx, {148.0f, 13.0f, -54.0f}, 0.0f, -1.55f);
+
+        // Stacked Industrial Wood Shipping Pallets (skateable tops & grindable edges!)
+        addStackedPallets(ctx, {104.5f, 0.0f, -104.0f},  0.12f, 4);
+        addStackedPallets(ctx, {106.4f, 0.0f, -103.6f}, -0.08f, 3);
+        addStackedPallets(ctx, {154.0f, 0.0f, -102.0f},  0.22f, 5);
+        addStackedPallets(ctx, {131.0f, 0.0f,  -75.5f},  0.00f, 4);
+        addStackedPallets(ctx, {171.0f, 0.0f,   -6.0f},  0.35f, 4);
+        addStackedPallets(ctx, {126.0f, 0.0f,   24.0f}, -0.15f, 3);
+
+        // Industrial Electrical Transformer Boxes (skateable tops!)
+        world_props::addElectricalBox(ctx, {132.5f, 0.0f, -135.0f}, 0.0f);
+        world_props::addElectricalBox(ctx, {155.5f, 0.0f, -124.0f}, PI * 0.5f);
+        world_props::addElectricalBox(ctx, {101.0f, 0.0f,  -72.0f}, PI * 0.5f);
+        world_props::addElectricalBox(ctx, {174.5f, 0.0f,  -56.0f}, 0.0f);
+        world_props::addElectricalBox(ctx, {160.5f, 0.0f,    6.5f}, 0.0f);
+        world_props::addElectricalBox(ctx, {105.0f, 0.0f,   28.5f}, 0.0f);
+
+        // Parked Quarry Utility & Work Vehicles (strictly inside Quarry loading bays, zero runway conflict!)
+        world_props::addParkedCar(ctx, {118.0f, 0.0f, -100.5f}, 0.0f,      {0.88f, 0.89f, 0.86f}); // utility white
+        world_props::addParkedCar(ctx, {151.5f, 0.0f, -129.0f}, PI * 0.5f, {0.92f, 0.72f, 0.14f}); // safety yellow
+        world_props::addParkedCar(ctx, {103.5f, 0.0f,  -32.0f}, PI * 0.5f, {0.82f, 0.36f, 0.16f}); // rusty orange
+        world_props::addParkedCar(ctx, {148.0f, 0.0f,   26.5f}, 0.0f,      {0.24f, 0.42f, 0.62f}); // slate work blue
+
+        // Angled Yellow Industrial Pole Jams (4 rugged Quarry street hits!)
+        world_props::addPoleJam(ctx, {126.5f, 0.0f, -58.0f},  0.00f, 1.10f);
+        world_props::addPoleJam(ctx, {140.0f, 0.0f, -46.0f},  0.35f, 1.08f);
+        world_props::addPoleJam(ctx, {125.0f, 0.0f,  -8.0f}, -0.25f, 1.08f);
+        world_props::addPoleJam(ctx, {156.5f, 0.0f,  17.0f},  0.00f, 1.12f);
+
+        // Industrial Trash Bins & Quarry Road Entry Crosswalk
+        world_props::addTrashBin(ctx, {131.5f, 0.0f, -110.0f}, 0.0f);
+        world_props::addTrashBin(ctx, {155.0f, 0.0f,  -88.0f}, 0.0f);
+        world_props::addTrashBin(ctx, {108.0f, 0.0f,    8.0f}, 0.0f);
+        world_props::addTrashBin(ctx, {176.0f, 0.0f,    2.0f}, 0.0f);
+        world_props::addCrosswalk(ctx, {95.5f, 0.0f,  -36.0f}, -PI * 0.5f, 9.0f, 2.6f);
 
         // Graffiti-tagged Quarry Jersey Barriers (using all 3 graffiti variants!)
         world_props::addJerseyBarrier(ctx.batcher, ctx.world, -1, {104.0f, 0.0f, -44.0f}, 0.10f, 3.6f, 0);

@@ -32,7 +32,8 @@ public:
                      float timeSec,
                      SpriteBatch& particles,
                      float flashAlpha,
-                     const GraphicsSettings& cfg);
+                     const GraphicsSettings& cfg,
+                     const std::vector<DecalQuad>* decals = nullptr);
 
     PerfStats stats() const { return m_stats; }
 
@@ -51,11 +52,21 @@ private:
         float cloudDensity;
         float exposure;
         float bloomAmt;
+        float sunShaftGain;
         float floodlightIntensity;
         float floodlightRadius;
         Vec3 floodlightColor;
         Vec3 gradeShadows;
         Vec3 gradeHighlights;
+    };
+
+    // Tightly-packed dynamic world decal vertex (skids, grind scrapes, wet puddles)
+    struct DecalVert {
+        float x, y, z;
+        float nx, ny, nz;
+        float u, v;
+        float r, g, b, a;
+        float kind, age;
     };
 
     // Pre-cached GLint uniform locations (zero unordered_map<string> lookups per frame!)
@@ -87,13 +98,26 @@ private:
     };
     struct ContactLocs { GLint mvp = -1, opacity = -1, softness = -1; };
     struct PointLocs   { GLint vp = -1, viewportH = -1, coreBoost = -1; };
+    struct DecalLocs {
+        GLint vp = -1, camPos = -1, sunDir = -1, sunColor = -1;
+        GLint skyZenith = -1, skyHorizon = -1, skySunGlow = -1;
+        GLint fogColor = -1, fogSunColor = -1, fogDensity = -1, time = -1;
+    };
+    struct SsaoLocs {
+        GLint depthTex = -1, projScale = -1, nearP = -1, farP = -1, strength = -1;
+    };
+    struct SsaoBlurLocs { GLint tex = -1, texelDir = -1; };
     struct BloomPreLocs  { GLint tex = -1, texelSize = -1, threshold = -1, knee = -1; };
     struct BloomDownLocs { GLint tex = -1, halfPixel = -1; };
     struct BloomUpLocs   { GLint tex = -1, halfPixel = -1, weight = -1; };
     struct PostLocs {
-        GLint scene = -1, bloom = -1, sceneInvSize = -1, fxaaEnabled = -1;
+        GLint scene = -1, bloom = -1, ssao = -1, sceneInvSize = -1;
+        GLint fxaaEnabled = -1, ssaoEnabled = -1;
         GLint bloomAmt = -1, distort = -1, chromatic = -1, vignette = -1;
-        GLint exposure = -1, flash = -1, gradeShadows = -1, gradeHighlights = -1;
+        GLint exposure = -1, flash = -1, motionBlur = -1;
+        GLint sunScreenPos = -1, sunShaftStrength = -1, sunShaftColor = -1;
+        GLint slowMo = -1, time = -1;
+        GLint gradeShadows = -1, gradeHighlights = -1;
     };
 
     // Lightweight per-frame GL & PBR material state cache (eliminates redundant GL calls)
@@ -189,6 +213,13 @@ private:
     void rebuildShadowFBOs();
     void buildCloudLutTexture();
     void buildDummyShadowTexture();
+    void ensureScenicPuddles(const World& world);
+    void appendDecalQuad(const DecalQuad& q, const Frustum& frustum,
+                         const Vec3& camPos, float maxDist2) const;
+    void drawDecalsPass(const World& world, const std::vector<DecalQuad>* decals,
+                        const Mat4& vp, const Frustum& frustum, const Vec3& camPos,
+                        float drawDist, const AtmospherePreset& atmo, float timeSec,
+                        StateCache& st, int& dc, int& tris);
     void drawFSQ(StateCache& st, int& dc, int& tris) const;
     void drawShadowPass(const FBO& shadowFbo, const Mat4& shadowVP, bool isFarCascade,
                         const World& world, const std::vector<DrawItem>& dynamicItems,
@@ -200,6 +231,8 @@ private:
     int m_sceneW = 1280;
     int m_sceneH = 720;
     bool m_initialized = false;
+    bool m_ssaoActive = false;
+    float m_slowMoBlend = 0.0f;
     GraphicsSettings m_cfg;
     PerfStats m_stats;
 
@@ -211,12 +244,15 @@ private:
     Shader m_water;       WaterLocs       m_waterLoc;
     Shader m_contact;     ContactLocs     m_contactLoc;
     Shader m_point;       PointLocs       m_pointLoc;
+    Shader m_decal;       DecalLocs       m_decalLoc;
+    Shader m_ssao;        SsaoLocs        m_ssaoLoc;
+    Shader m_ssaoBlur;    SsaoBlurLocs    m_ssaoBlurLoc;
     Shader m_bloomPre;    BloomPreLocs    m_bloomPreLoc;
     Shader m_bloomDown;   BloomDownLocs   m_bloomDownLoc;
     Shader m_bloomUp;     BloomUpLocs     m_bloomUpLoc;
     Shader m_postFused;   PostLocs        m_postLoc;
 
-    // Framebuffers (zero m_postFbo; bloom mips allocated with withDepth=false!)
+    // Framebuffers (zero m_postFbo; bloom & SSAO targets allocated with withDepth=false!)
     static constexpr int MAX_BLOOM_MIPS = 4;
     int m_shadowRes0 = 1024;
     int m_shadowRes1 = 0;
@@ -225,19 +261,29 @@ private:
     FBO m_shadow0;
     FBO m_shadow1;
     FBO m_sceneFbo;
+    FBO m_ssaoFbo;
+    FBO m_ssaoBlurFbo;
     FBO m_bloomMips[MAX_BLOOM_MIPS];
 
-    // Internal meshes & fallback/LUT textures
+    // Internal meshes, persistent decal VBO & fallback/LUT textures
     Mesh m_skyCube;
     Mesh m_contactQuad;
     GLuint m_fsqVao = 0;
     GLuint m_fsqVbo = 0;
+    GLuint m_decalVao = 0;
+    GLuint m_decalVbo = 0;
+    size_t m_decalVboCap = 0;
     GLuint m_whiteTex = 0;
     GLuint m_flatNormTex = 0;
     GLuint m_defaultOrmTex = 0;
     GLuint m_blackTex = 0;
     GLuint m_dummyShadowTex = 0;
     GLuint m_cloudLutTex = 0;
+
+    // Curated scenic coastal/fountain wet puddles cached per-world
+    const void* m_puddleWorldTag = nullptr;
+    size_t m_puddleBatchCount = 0;
+    std::vector<DecalQuad> m_staticPuddles;
 
     // Pre-reserved per-frame scratch buffers (ZERO per-frame heap allocations!)
     mutable std::vector<int> m_lightOrder;
@@ -248,4 +294,5 @@ private:
     mutable std::vector<const DrawBatch*> m_shadowStaticCut;
     mutable std::vector<const DrawItem*> m_shadowDynOp;
     mutable std::vector<const DrawItem*> m_shadowDynCut;
+    mutable std::vector<DecalVert> m_decalVerts;
 };

@@ -15,6 +15,7 @@ struct InputState {
     bool brakeHeld = false;
     bool pumpHeld = false;
     bool sprintHeld = false;
+    bool skitchHeld = false;        // Shift / E on ground (or LT/RT/RB) -> skitch behind moving car
 
     // Crouch / ollie / nollie
     bool crouchHeld = false;
@@ -62,6 +63,14 @@ struct InputState {
     int kbTrickY = 0;
     bool kbTrickDoubleTap = false;
 
+    // V3 Skate 3 cinematic Slow-Mo & Live Object Dropper one-shots
+    bool slowMoTogglePressed = false;  // C -> 0.35x cinematic slow-mo toggle
+    bool dropperTogglePressed = false; // J -> toggle Skate 3 Object Dropper
+    bool dropperPlacePressed = false;  // Enter -> place previewed prop
+    bool dropperClearPressed = false;  // X (in dropper) -> clear dropped props
+    bool lmbClickPressed = false;      // LMB press -> place prop when dropper active
+    int  dropperCycleDir = 0;          // [ (-1) / ] (+1) -> cycle dropper prop kind
+
     // System / meta one-shots
     bool setMarkerPressed = false;  // M / D-Pad Up
     bool goMarkerPressed = false;   // T / D-Pad Down
@@ -73,7 +82,8 @@ struct InputState {
     bool guideTogglePressed = false;// Tab / H
     bool menuTogglePressed = false; // Esc / P (when unlocked) / Gamepad Start
     bool muteTogglePressed = false; // U
-    int quickWarp = 0;              // 0=none, 1..6 = Port Carverton Districts 1..6
+    bool radioCyclePressed = false; // N -> cycle Skate 3 radio stations
+    int quickWarp = 0;              // 0=none, 1..10 = Port Carverton Districts 1..10 (keys 1-9, 0)
     bool quitPressed = false;
 };
 
@@ -92,6 +102,12 @@ public:
     void pollFrame(float dt, bool inOrbitCam);
     // Call right after the first physics substep to clear edge triggers.
     void consumeOneShots();
+
+    // Optional deterministic override for automated headless physics tests
+    void setSyntheticInput(const InputState& st, bool enabled) {
+        m_useSynthetic = enabled;
+        m_synthetic = st;
+    }
 
     const InputState& state() const { return m_st; }
     bool isPointerLocked() const { return m_pointerLocked; }
@@ -147,4 +163,8 @@ private:
 
     // Pending event-driven one-shots latched between pollFrame calls
     InputState m_latched;
+
+    // Optional deterministic override for automated physics verification
+    bool m_useSynthetic = false;
+    InputState m_synthetic;
 };

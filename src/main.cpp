@@ -44,6 +44,7 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #include "texgen.h"
 #include "world.h"
 #include "skater_model.h"
+#include "living_world.h"
 #include "renderer.h"
 #include "game.h"
 #include "font.h"
@@ -63,6 +64,7 @@ struct App {
     MaterialLibrary mats;
     World world;
     SkaterModel skaterModel;
+    LivingWorld living;
     Renderer renderer;
     Game game;
     Hud hud;
@@ -78,16 +80,17 @@ struct App {
     bool audioReady = false;
     bool audioUnlocked = false;
 
-    // Quick-key change tracking for persisting O/K/L/V/G/U cleanly
+    // Quick-key change tracking for persisting O/K/L/V/G/U/N cleanly
     int lastOutfit = -1;
     int lastDeck = -1;
     int lastTod = -1;
     int lastCam = -1;
     int lastStance = -1;
+    int lastRadio = -1;
     bool lastMuted = false;
 
     // Optional headless verification flags (native):
-    // --screenshot <file.ppm> --frames <N> --width <W> --height <H> --preset <0..3> --warp <1..6> --tod <0..2>
+    // --screenshot <file.ppm> --frames <N> --width <W> --height <H> --preset <0..3> --warp <1..10> --tod <0..2>
     std::string screenshotPath;
     int screenshotFrame = 0;
     int frameCount = 0;
@@ -162,6 +165,7 @@ void snapshotQuickState(App& app) {
     app.lastTod    = (int)ht.timeOfDay;
     app.lastCam    = (int)ht.camMode;
     app.lastStance = (int)ht.baseStance;
+    app.lastRadio  = app.game.audioState().radioStation;
     app.lastMuted  = ht.muted;
 }
 
@@ -183,6 +187,7 @@ void toggleMenuTab(App& app, int tab) {
         if (app.audioReady) app.audio.playUiSound(AudioEngine::UI_SOUND_BACK);
     } else {
         app.game.syncToSettings(app.settings);
+        app.settings.audio.radioStation = app.game.audioState().radioStation;
         app.menu.open(tab);
         app.game.setPaused(true);
         if (app.audioReady) app.audio.playUiSound(AudioEngine::UI_SOUND_CONFIRM);
@@ -257,6 +262,24 @@ void tickFrame(void* arg) {
                 if (uiSnd < 0 && app.audioReady) app.audio.playUiSound(AudioEngine::UI_SOUND_CONFIRM);
                 break;
 
+            case MENU_START_MODE: {
+                int modeIdx = app.menu.requestedMode();
+                app.menu.close();
+                app.game.setPaused(false);
+                if (modeIdx >= 0) {
+                    app.game.startMode(modeIdx, app.world);
+                }
+                if (uiSnd < 0 && app.audioReady) app.audio.playUiSound(AudioEngine::UI_SOUND_CONFIRM);
+                break;
+            }
+
+            case MENU_TOGGLE_DROPPER:
+                app.menu.close();
+                app.game.setPaused(false);
+                app.game.toggleObjectDropper();
+                if (uiSnd < 0 && app.audioReady) app.audio.playUiSound(AudioEngine::UI_SOUND_CONFIRM);
+                break;
+
             case MENU_GRAPHICS_CHANGED:
                 app.settings.clampValid();
                 applyPlatformGraphicsSettings(app);
@@ -325,38 +348,55 @@ void tickFrame(void* arg) {
     }
 #endif
 
-    app.game.update(frameDt, app.world);
+    // Sync discovered secret spots mask before minimap blip generation
+    app.living.setDiscoveredSecrets(app.game.discoveredSecretsMask());
 
-    // Persist in-game quick-key changes (O/K/L/V/G/U) without per-frame disk/storage churn
+    // Update living Port Carverton traffic, AI skaters & seagulls before gameplay skitch/collision
+    if (!app.menu.isOpen()) {
+        const float livingDt = app.game.renderState().slowMo ? (frameDt * 0.35f) : frameDt;
+        app.living.update(livingDt, app.world, app.game.renderState().pos,
+                          app.settings.gameplay.trafficEnabled,
+                          app.settings.gameplay.aiSkatersEnabled);
+    }
+    app.game.update(frameDt, app.world, &app.living, &app.mats);
+
+    // Re-sync mask immediately after update so newly discovered Golden Skate Decks vanish on the same frame
+    app.living.setDiscoveredSecrets(app.game.discoveredSecretsMask());
+
+    // Persist in-game quick-key changes (O/K/L/V/G/U/N) without per-frame disk/storage churn
     if (!app.menu.isOpen()) {
         const HudTelemetry& ht = app.game.hudTelemetry();
+        const int curRadio = app.game.audioState().radioStation;
         if (ht.outfitIdx != app.lastOutfit ||
             ht.deckIdx != app.lastDeck ||
             (int)ht.timeOfDay != app.lastTod ||
             (int)ht.camMode != app.lastCam ||
             (int)ht.baseStance != app.lastStance ||
+            curRadio != app.lastRadio ||
             ht.muted != app.lastMuted) {
             app.game.syncToSettings(app.settings);
+            app.settings.audio.radioStation = curRadio;
             snapshotQuickState(app);
             app.settings.save();
         }
     }
 
-    // Collect dynamic skater/skateboard/marker geometry
+    // Collect dynamic skater/skateboard/marker + living-city traffic/AI/gulls/gates/dropper/secrets geometry
     app.dynItems.clear();
     app.skaterModel.collectDrawItems(app.game.renderState(), app.mats, app.dynItems);
+    app.living.collectDrawItems(app.mats, app.skaterModel, app.game.timeOfDay(), app.totalTime, app.dynItems);
 
     // Collect particle sprites for this frame
     app.particles.clear();
     app.game.drainParticles(app.particles);
 
-    // Sync procedural DSP audio (live Master/SFX/Roll/Ambient mixing)
+    // Sync procedural DSP audio (live Master/SFX/Roll/Ambient/Music/Reverb mixing)
     if (app.audioReady) {
         app.audio.setMuted(app.game.hudTelemetry().muted || app.settings.audio.muted);
         app.audio.update(app.game.audioState());
     }
 
-    // 3D PBR scene + quality-tiered CSM shadows + Early-Z LUT sky + ocean + bloom + fused Post-FX
+    // 3D PBR scene + CSM shadows + Half-Res SSAO + decals/puddles + LUT sky + ocean + bloom + Post-FX
     app.renderer.renderFrame(
         app.world,
         app.dynItems,
@@ -366,7 +406,8 @@ void tickFrame(void* arg) {
         app.totalTime,
         app.particles,
         app.game.flashAlpha(),
-        app.settings.graphics
+        app.settings.graphics,
+        &app.game.decals()
     );
 
     const Renderer::PerfStats ps = app.renderer.stats();
@@ -586,6 +627,7 @@ int main(int argc, char** argv) {
     // Initialize subsystems
     app.mats.init(texDir.c_str());
     app.world.build(app.mats);
+    app.living.init(app.world, app.mats);
     app.skaterModel.init(app.mats);
     if (!app.renderer.init(app.winW, app.winH, app.settings.graphics)) {
         std::fprintf(stderr, "Renderer init failed\n");
@@ -599,7 +641,7 @@ int main(int argc, char** argv) {
     app.hud.init(fontFile.c_str());
     app.menu.init(app.hud.font());
     app.game.init(app.world, app.settings);
-    if (app.cliWarp >= 1 && app.cliWarp <= 6) {
+    if (app.cliWarp >= 1 && app.cliWarp <= 10) {
         app.game.warpToDistrict(app.cliWarp - 1, app.world);
     }
     if (sdlHasAudio) {
@@ -610,7 +652,7 @@ int main(int argc, char** argv) {
     }
 
     snapshotQuickState(app);
-    app.dynItems.reserve(96);
+    app.dynItems.reserve(320);
     app.lastCounter = SDL_GetPerformanceCounter();
     app.perfFreq = (double)SDL_GetPerformanceFrequency();
 
@@ -626,6 +668,7 @@ int main(int argc, char** argv) {
     app.particles.destroy();
     app.renderer.destroy();
     app.skaterModel.destroy();
+    app.living.destroy();
     app.world.destroy();
     app.mats.destroy();
     SDL_GL_DeleteContext(app.ctx);

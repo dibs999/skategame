@@ -20,6 +20,7 @@ void RagdollSim::reset() {
     m_active = false;
     m_elapsed = 0.0f;
     m_settledTime = 0.0f;
+    m_prevDt = 1.0f / 120.0f;
     m_pose = RagdollPose{};
     m_pose.active = false;
     m_reason.clear();
@@ -417,15 +418,17 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
     SupportInfo comSup = world.supportInfo(com.x, com.z, com.y + 0.6f);
     bool airborne = (com.y - comSup.y) > 0.42f;
 
-    // 1. XPBD Symplectic Predict Step (Gravity + Pose Muscles + Interactive Mid-Air Spin Torque)
+    // 1. XPBD Symplectic Predict Step (Time-Corrected Verlet for silky 0.35x Slow-Mo + Pose Muscles + Mid-Air Torque)
+    float prevDt = (m_prevDt > 1e-5f) ? m_prevDt : dt;
+    float dtRatio = clampf(dt / prevDt, 0.20f, 4.0f);
     float totalSpeed = 0.0f;
     Vec3 pelvis = m_nodes[RJ_PELVIS].pos;
     Vec3 chest  = m_nodes[RJ_CHEST].pos;
-    Vec3 comVel = (m_nodes[RJ_PELVIS].pos - m_nodes[RJ_PELVIS].prev) * (1.0f / dt);
+    Vec3 comVel = (m_nodes[RJ_PELVIS].pos - m_nodes[RJ_PELVIS].prev) * (1.0f / prevDt);
 
     for (int i = 0; i < RJ_COUNT; i++) {
         Node& n = m_nodes[i];
-        Vec3 vel = (n.pos - n.prev) * (1.0f / dt);
+        Vec3 vel = (n.pos - n.prev) * (1.0f / prevDt);
         totalSpeed += vel.len();
 
         Vec3 poseForce{0.0f, 0.0f, 0.0f};
@@ -465,7 +468,7 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
         acc += poseForce;
 
         float dampFactor = std::max(0.0f, 1.0f - airDrag * dt);
-        Vec3 next = n.pos + (n.pos - n.prev) * dampFactor + acc * (dt * dt);
+        Vec3 next = n.pos + (n.pos - n.prev) * (dtRatio * dampFactor) + acc * (dt * dt);
         n.prev = n.pos;
         n.pos = next;
     }
@@ -695,6 +698,7 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
     else m_settledTime = 0.0f;
 
     (void)chest;
+    m_prevDt = dt;
     syncPose();
     return out;
 }

@@ -1,7 +1,7 @@
 // Authentic EA Skate 3 Broadcast HUD renderer.
 // Design language: EA Black Box minimal skate-video broadcast — condensed italic TrueType
 // typography, warm Skate 3 gold (#F7B500), electric flow cyan (#38BDF8), soft smoky gradient
-// fades, zero clunky sci-fi wireframe boxes, zero per-frame heap allocations.
+// fades, rotating circular Port Carverton mini-map radar, career/mode strips, zero heap allocs.
 #include "hud.h"
 #include "menu.h"
 
@@ -22,16 +22,26 @@ static const Vec3 C_SUB        {0.690f, 0.735f, 0.795f};
 static const Vec3 C_DIM        {0.470f, 0.520f, 0.585f};
 static const Vec3 C_GOLD       {0.969f, 0.710f, 0.000f}; // #F7B500 Signature Skate 3 Gold
 static const Vec3 C_GOLD_HI    {1.000f, 0.835f, 0.280f};
-static const Vec3 C_AMBER      {0.984f, 0.573f, 0.235f}; // #FB923C Nollie / caution
+static const Vec3 C_AMBER      {0.984f, 0.573f, 0.235f}; // #FB923C Nollie / caution / traffic
+static const Vec3 C_ORANGE     {0.988f, 0.545f, 0.145f}; // #FC8B25 Traffic car blip / skitch
 static const Vec3 C_CYAN       {0.220f, 0.741f, 0.973f}; // #38BDF8 Flow / Flick-It / Switch
 static const Vec3 C_VIOLET     {0.655f, 0.545f, 0.980f}; // #A78BFA Fakie
-static const Vec3 C_GREEN      {0.133f, 0.773f, 0.369f}; // #22C55E Sweet-spot / Owned / Healthy
+static const Vec3 C_MAGENTA    {0.955f, 0.275f, 0.745f}; // #F446BE Deathrace gate beacon
+static const Vec3 C_GREEN      {0.133f, 0.773f, 0.369f}; // #22C55E Sweet-spot / Owned / AI skater
+static const Vec3 C_EMERALD    {0.165f, 0.855f, 0.485f}; // #2ADA7C AI skater radar blip
 static const Vec3 C_RED        {0.937f, 0.267f, 0.267f}; // #EF4444 Danger / Hall of Meat
 
 inline Vec4 rgba(const Vec3& c, float a) { return Vec4(c.x, c.y, c.z, a); }
 
 inline Vec3 lerp3(const Vec3& a, const Vec3& b, float t) {
     return a.lerp(b, clampf(t, 0.0f, 1.0f));
+}
+
+inline float fitTextPx(const FontAtlas& font, const char* txt, float basePx, float maxW) {
+    if (!txt || !txt[0] || maxW <= 4.0f) return basePx;
+    float w = font.measure(txt, basePx);
+    if (w <= maxW || w <= 1.0f) return basePx;
+    return std::max(8.5f, basePx * (maxW / w));
 }
 
 // Horizontal gradient quad (always calls ensureSolid first!)
@@ -76,7 +86,45 @@ inline void drawCapsule(QuadBatch& qb, const Vec2& a, const Vec2& b, float radiu
     qb.circle(b, radius, col, 14);
 }
 
-// Zero-allocation integer formatting with thousands commas ("12,450")
+inline void drawDiamond(QuadBatch& qb, const Vec2& c, float r, const Vec4& col) {
+    Vec2 t(c.x, c.y - r);
+    Vec2 ri(c.x + r, c.y);
+    Vec2 b(c.x, c.y + r);
+    Vec2 l(c.x - r, c.y);
+    qb.tri(t, ri, b, col);
+    qb.tri(t, b, l, col);
+}
+
+inline void drawStar4(QuadBatch& qb, const Vec2& c, float outerR, float innerR, const Vec4& col) {
+    Vec2 n(c.x, c.y - outerR), e(c.x + outerR, c.y), s(c.x, c.y + outerR), w(c.x - outerR, c.y);
+    Vec2 ne(c.x + innerR, c.y - innerR), se(c.x + innerR, c.y + innerR);
+    Vec2 sw(c.x - innerR, c.y + innerR), nw(c.x - innerR, c.y - innerR);
+    qb.tri(c, nw, n, col); qb.tri(c, n, ne, col);
+    qb.tri(c, ne, e, col); qb.tri(c, e, se, col);
+    qb.tri(c, se, s, col); qb.tri(c, s, sw, col);
+    qb.tri(c, sw, w, col); qb.tri(c, w, nw, col);
+}
+
+// Analytic line-segment clip to circle |p| <= r, drawn offset from `center`
+inline void drawClippedRadarLine(QuadBatch& qb, const Vec2& center, float r,
+                                 const Vec2& a, const Vec2& b,
+                                 float thickness, const Vec4& col) {
+    Vec2 d = b - a;
+    float A = d.dot(d);
+    if (A < 1e-5f) return;
+    float B = 2.0f * a.dot(d);
+    float C = a.dot(a) - r * r;
+    float disc = B * B - 4.0f * A * C;
+    if (disc <= 0.0f) return;
+    float sq = std::sqrt(disc);
+    float inv2A = 0.5f / A;
+    float t0 = std::max(0.0f, (-B - sq) * inv2A);
+    float t1 = std::min(1.0f, (-B + sq) * inv2A);
+    if (t1 <= t0 + 1e-4f) return;
+    qb.line(center + a + d * t0, center + a + d * t1, thickness, col);
+}
+
+// Zero-allocation integer formatting with thousands commas ("42,500")
 void formatScoreCommas(int value, char* out, size_t cap) {
     if (cap == 0) return;
     if (value < 0) value = 0;
@@ -91,6 +139,28 @@ void formatScoreCommas(int value, char* out, size_t cap) {
         out[pos++] = raw[i];
     }
     out[pos] = '\0';
+}
+
+// Zero-allocation broadcast stopwatch formatting ("00:24.8")
+void formatRaceTime(float sec, char* out, size_t cap) {
+    if (cap == 0) return;
+    if (sec < 0.0f) sec = 0.0f;
+    int totalTenths = (int)(sec * 10.0f + 0.5f);
+    int mins = totalTenths / 600;
+    int secs = (totalTenths / 10) % 60;
+    int tenths = totalTenths % 10;
+    std::snprintf(out, cap, "%02d:%02d.%d", mins, secs, tenths);
+}
+
+const char* fallbackDropperKindName(int kind) {
+    switch (kind) {
+        case 0:  return "KICKER";
+        case 1:  return "QUARTERPIPE";
+        case 2:  return "FLATBAR RAIL";
+        case 3:  return "WAXED LEDGE";
+        case 4:  return "A-FRAME FUNBOX";
+        default: return "KICKER";
+    }
 }
 
 // Zero-allocation stance prefix parser for trick feed rows
@@ -156,73 +226,414 @@ void copyStrBuf(char* dst, size_t cap, const char* src) {
     dst[n] = '\0';
 }
 
-// ---- 1. Top-Left: Compact District & Own-The-Spot Pill ----
-void drawTopLeftDistrict(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
-                         float margin, float u) {
+// ---- 1. Top-Left: District, Board Sales Career, Gaps, Secrets & Own-The-Spot Pill ----
+// Returns bottom Y so the Circular Mini-Map Radar stacks cleanly below with zero overlap.
+float drawTopLeftDistrict(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
+                          float margin, float u) {
     const char* distName = t.districtName[0] ? t.districtName : "DOWNTOWN CARVERTON";
     bool hasSpot = (t.spotName[0] != '\0' && t.spotOwnTarget > 0);
 
     float x = margin;
     float y = margin;
     float distSz = 17.5f * u;
-    float subSz  = 12.5f * u;
+    float subSz  = 12.2f * u;
+
+    char salesNum[24];
+    formatScoreCommas(t.boardSales, salesNum, sizeof(salesNum));
+    char salesBuf[40];
+    std::snprintf(salesBuf, sizeof(salesBuf), "BOARDS: %s", salesNum);
 
     char gapBuf[32];
-    std::snprintf(gapBuf, sizeof(gapBuf), "GAPS  %d/%d", std::max(0, t.gapsFound), std::max(1, t.gapsTotal));
+    std::snprintf(gapBuf, sizeof(gapBuf), "GAPS %d/%d", std::max(0, t.gapsFound), std::max(1, t.gapsTotal));
 
-    float distW = font.measure(distName, distSz);
-    float stripW = std::max(220.0f * u, distW + 58.0f * u);
-    float stripH = hasSpot ? 62.0f * u : 42.0f * u;
+    int secFound = std::max(0, t.secretsFound);
+    int secTotal = std::max(1, t.secretsTotal);
+    char secretBuf[32];
+    std::snprintf(secretBuf, sizeof(secretBuf), "SECRETS %d/%d", secFound, secTotal);
 
-    // Soft left-fading broadcast smoke strip (no wireframe box!)
-    rectGradH(qb, x, y, stripW, stripH, rgba(C_SMOKE_DARK, 0.72f), rgba(C_SMOKE_DARK, 0.0f));
-    qb.rect(x, y, 3.0f * u, stripH, rgba(C_GOLD, 0.95f));
+    float distW   = font.measure(distName, distSz);
+    float salesW  = font.measure(salesBuf, subSz);
+    float gapW    = font.measure(gapBuf, subSz);
+    float secretW = font.measure(secretBuf, subSz);
+    float row2W   = 22.0f * u + salesW + 14.0f * u + gapW + 14.0f * u + secretW + 26.0f * u;
 
-    // District title
-    font.draw(qb, x + 12.0f * u, y + 4.0f * u, distSz, rgba(C_WHITE, 0.98f), distName, true, 0.14f);
-
-    // Gap discovery pill + Spot status row
-    float row2Y = y + 23.0f * u;
-    qb.circle({x + 15.0f * u, row2Y + subSz * 0.52f}, 2.8f * u, rgba(C_GOLD, 0.95f), 10);
-    font.draw(qb, x + 22.0f * u, row2Y, subSz, rgba(C_GOLD_HI, 0.94f), gapBuf, true, 0.04f);
+    char spotBuf[72];
+    spotBuf[0] = '\0';
+    float row3W = 0.0f;
+    const char* badge = nullptr;
+    Vec3 badgeCol = C_CYAN;
+    float badgeW = 0.0f;
+    int target = 0;
+    float prog = 0.0f;
 
     if (hasSpot) {
-        float gapTxtW = font.measure(gapBuf, subSz);
-        float spotX = x + 32.0f * u + gapTxtW;
+        badge = t.spotKilled ? "KILLED" : (t.spotOwned ? "OWNED" : "SPOT");
+        badgeCol = t.spotKilled ? C_GOLD : (t.spotOwned ? C_GREEN : C_CYAN);
+        badgeW = font.measure(badge, 10.5f * u) + 12.0f * u;
 
-        const char* badge = t.spotKilled ? "KILLED" : (t.spotOwned ? "OWNED" : "SPOT");
-        Vec3 badgeCol = t.spotKilled ? C_GOLD : (t.spotOwned ? C_GREEN : C_CYAN);
-        float bSz = 11.0f * u;
-        float bw = font.measure(badge, bSz) + 12.0f * u;
-        drawSlantPill(qb, spotX, row2Y + 0.5f * u, bw, 14.0f * u, 3.0f * u, rgba(badgeCol, 0.90f));
-        font.drawAligned(qb, spotX + bw * 0.5f, row2Y + 1.5f * u, bSz,
-                         Vec4(0.04f, 0.05f, 0.07f, 1.0f), badge, 1, false, 0.08f);
-
-        // Spot target progress bar + concise label
-        float barY = y + 43.0f * u;
-        float barW = std::min(190.0f * u, stripW - 32.0f * u);
-        int target = t.spotOwned ? std::max(t.spotOwnTarget, t.spotKillTarget) : t.spotOwnTarget;
+        target = t.spotOwned ? std::max(t.spotOwnTarget, t.spotKillTarget) : t.spotOwnTarget;
         int curBest = std::max(t.spotBestScore, t.lineScore);
-        float prog = (target > 0) ? clampf((float)curBest / (float)target, 0.0f, 1.0f) : 0.0f;
+        prog = (target > 0) ? clampf((float)curBest / (float)target, 0.0f, 1.0f) : 0.0f;
         if (t.spotKilled) prog = 1.0f;
 
-        char spotBuf[72];
         char shortSpot[28];
         copyTruncated(shortSpot, sizeof(shortSpot), t.spotName, 24);
         if (t.spotKilled) {
             std::snprintf(spotBuf, sizeof(spotBuf), "%s  •  KILLED", shortSpot);
         } else {
-            std::snprintf(spotBuf, sizeof(spotBuf), "%s  •  %s %d",
-                          shortSpot, t.spotOwned ? "KILL" : "OWN", target);
+            char tgtStr[24];
+            formatScoreCommas(target, tgtStr, sizeof(tgtStr));
+            std::snprintf(spotBuf, sizeof(spotBuf), "%s  •  %s %s",
+                          shortSpot, t.spotOwned ? "KILL" : "OWN", tgtStr);
         }
-        font.draw(qb, x + 12.0f * u, barY - 2.0f * u, 11.5f * u, rgba(C_SUB, 0.92f), spotBuf, true, 0.0f);
+        row3W = 12.0f * u + badgeW + 8.0f * u + font.measure(spotBuf, 11.2f * u) + 28.0f * u;
+    }
 
-        float progY = barY + 13.0f * u;
+    float stripW = std::max({270.0f * u, distW + 58.0f * u, row2W, row3W});
+    float stripH = hasSpot ? 68.0f * u : 44.0f * u;
+
+    // Soft left-fading broadcast smoke strip
+    rectGradH(qb, x, y, stripW, stripH, rgba(C_SMOKE_DARK, 0.74f), rgba(C_SMOKE_DARK, 0.0f));
+    qb.rect(x, y, 3.0f * u, stripH, rgba(C_GOLD, 0.96f));
+
+    // Row 1: District Title
+    font.draw(qb, x + 12.0f * u, y + 4.0f * u, distSz, rgba(C_WHITE, 0.98f), distName, true, 0.14f);
+
+    // Row 2: Board Sales Career Counter + Gap Discovery Counter + Secret Spots Counter
+    float row2Y = y + 24.0f * u;
+    qb.circle({x + 15.0f * u, row2Y + subSz * 0.50f}, 2.7f * u, rgba(C_GOLD, 0.96f), 10);
+    font.draw(qb, x + 22.0f * u, row2Y, subSz, rgba(C_GOLD_HI, 0.98f), salesBuf, true, 0.08f);
+
+    float sepX = x + 22.0f * u + salesW + 7.0f * u;
+    qb.circle({sepX, row2Y + subSz * 0.50f}, 1.5f * u, rgba(C_SUB, 0.55f), 8);
+    font.draw(qb, sepX + 7.0f * u, row2Y, subSz, rgba(C_SUB, 0.94f), gapBuf, true, 0.04f);
+
+    float sep2X = sepX + 7.0f * u + gapW + 7.0f * u;
+    qb.circle({sep2X, row2Y + subSz * 0.50f}, 1.5f * u, rgba(C_GOLD, 0.65f), 8);
+    Vec3 secCol = (secFound >= secTotal) ? C_GREEN : C_GOLD_HI;
+    font.draw(qb, sep2X + 7.0f * u, row2Y, subSz, rgba(secCol, 0.96f), secretBuf, true, 0.06f);
+
+    // Row 3: Compact Own-The-Spot badge + progress bar
+    if (hasSpot && badge) {
+        float row3Y = y + 43.0f * u;
+        float bSz = 10.5f * u;
+        drawSlantPill(qb, x + 12.0f * u, row3Y, badgeW, 13.5f * u, 3.0f * u, rgba(badgeCol, 0.92f));
+        font.drawAligned(qb, x + 12.0f * u + badgeW * 0.5f, row3Y + 1.2f * u, bSz,
+                         Vec4(0.04f, 0.05f, 0.07f, 1.0f), badge, 1, false, 0.08f);
+
+        font.draw(qb, x + 12.0f * u + badgeW + 7.0f * u, row3Y + 0.5f * u, 11.2f * u,
+                  rgba(C_SUB, 0.92f), spotBuf, true, 0.0f);
+
+        float progY = y + 60.5f * u;
+        float barW = std::min(228.0f * u, stripW - 32.0f * u);
         qb.rect(x + 12.0f * u, progY, barW, 3.0f * u, Vec4(1.0f, 1.0f, 1.0f, 0.14f));
         if (prog > 0.005f) {
             qb.rect(x + 12.0f * u, progY, barW * prog, 3.0f * u, rgba(badgeCol, 0.95f));
         }
     }
+
+    return y + stripH;
+}
+
+// ---- 1B. Sleek Circular EA Skate 3 Mini-Map Radar (Mid-Left below District Pill) ----
+void drawMinimapRadar(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
+                      bool showMinimap, float topLeftBottomY, float margin, int h,
+                      float u, float animTime, float radarYaw) {
+    if (!showMinimap || t.hallOfMeatActive || t.showGuide) return;
+
+    const float R = 54.0f * u;
+    const float cx = margin + R + 4.0f * u;
+    const float cy = topLeftBottomY + 18.0f * u + R;
+
+    // Safety guard for ultra-short windows so radar never touches bottom-left score cluster
+    const float scoreTopApprox = (float)h - margin - 92.0f * u;
+    if (cy + R + 12.0f * u > scoreTopApprox) return;
+
+    const Vec2 center{cx, cy};
+    const float innerR = R - 2.5f * u;
+    const float radarRange = 92.0f; // meters from center to outer rim
+    const float invRange = 1.0f / radarRange;
+
+    // World basis for player heading (math3d.h: fwd=(cos yaw, sin yaw), right=(-sin yaw, cos yaw))
+    const float cosY = std::cos(radarYaw);
+    const float sinY = std::sin(radarYaw);
+
+    auto worldDeltaToRadar = [&](float dx, float dz) -> Vec2 {
+        float localFwd   =  dx * cosY + dz * sinY; // +fwd -> UP (-screenY)
+        float localRight = -dx * sinY + dz * cosY; // +right -> RIGHT (+screenX)
+        return Vec2{localRight * invRange * innerR, -localFwd * invRange * innerR};
+    };
+
+    // 1. Dark-translucent circular base + subtle outer halo
+    qb.circle(center, R + 3.5f * u, rgba(C_SMOKE_DARK, 0.34f), 40);
+    qb.circle(center, R, rgba(C_SMOKE_DARK, 0.74f), 40);
+
+    // 2. Subtle rotating & scrolling world road grid crosshairs (35m world spacing)
+    const float gridStep = 35.0f;
+    const float baseGx = std::floor(t.playerX / gridStep) * gridStep;
+    const float baseGz = std::floor(t.playerZ / gridStep) * gridStep;
+    const Vec4 gridCol(1.0f, 1.0f, 1.0f, 0.075f);
+    for (int g = -3; g <= 3; ++g) {
+        float wx = baseGx + (float)g * gridStep;
+        Vec2 a = worldDeltaToRadar(wx - t.playerX, -radarRange * 1.45f);
+        Vec2 b = worldDeltaToRadar(wx - t.playerX,  radarRange * 1.45f);
+        drawClippedRadarLine(qb, center, innerR - 1.0f * u, a, b, 1.0f, gridCol);
+
+        float wz = baseGz + (float)g * gridStep;
+        Vec2 c = worldDeltaToRadar(-radarRange * 1.45f, wz - t.playerZ);
+        Vec2 d = worldDeltaToRadar( radarRange * 1.45f, wz - t.playerZ);
+        drawClippedRadarLine(qb, center, innerR - 1.0f * u, c, d, 1.0f, gridCol);
+    }
+
+    // 3. Subtle concentric distance ring + crosshair ticks
+    qb.arc(center, innerR * 0.54f, 1.0f, 0.0f, TAU, Vec4(1.0f, 1.0f, 1.0f, 0.07f), 32);
+    qb.line({cx - 9.0f * u, cy}, {cx + 9.0f * u, cy}, 1.0f, Vec4(1.0f, 1.0f, 1.0f, 0.09f));
+    qb.line({cx, cy - 9.0f * u}, {cx, cy + 9.0f * u}, 1.0f, Vec4(1.0f, 1.0f, 1.0f, 0.09f));
+
+    // 4. Subtle forward field-of-view cone pointing UP
+    {
+        float coneR = innerR * 0.66f;
+        float coneHalf = 0.44f;
+        Vec2 tipL(cx - std::sin(coneHalf) * coneR, cy - std::cos(coneHalf) * coneR);
+        Vec2 tipR(cx + std::sin(coneHalf) * coneR, cy - std::cos(coneHalf) * coneR);
+        qb.ensureSolid();
+        QuadVert2D vc{cx, cy, C_GOLD.x, C_GOLD.y, C_GOLD.z, 0.14f, 0.0f, 0.0f};
+        QuadVert2D vl{tipL.x, tipL.y, C_GOLD.x, C_GOLD.y, C_GOLD.z, 0.0f, 0.0f, 0.0f};
+        QuadVert2D vr{tipR.x, tipR.y, C_GOLD.x, C_GOLD.y, C_GOLD.z, 0.0f, 0.0f, 0.0f};
+        qb.verts.push_back(vc); qb.verts.push_back(vl); qb.verts.push_back(vr);
+    }
+
+    // 5. Outer radar rim + Skate 3 gold top heading accent arc
+    qb.arc(center, R, std::max(1.2f, 1.6f * u), 0.0f, TAU, Vec4(1.0f, 1.0f, 1.0f, 0.22f), 40);
+    qb.arc(center, R, std::max(1.8f, 2.2f * u), -PI * 0.5f - 0.36f, -PI * 0.5f + 0.36f,
+           rgba(C_GOLD, 0.90f), 12);
+
+    // 6. Cardinal ticks (E/S/W) + Rotating North ('N') Compass Badge on Rim
+    // World North = (0, -1): localFwd = -sinY, localRight = -cosY
+    auto drawRimTick = [&](float dx, float dz, float len, const Vec4& col) {
+        float lf =  dx * cosY + dz * sinY;
+        float lr = -dx * sinY + dz * cosY;
+        Vec2 dir(lr, -lf);
+        qb.line(center + dir * (R - len), center + dir * (R + 1.0f * u), std::max(1.2f, 1.5f * u), col);
+    };
+    drawRimTick( 1.0f,  0.0f, 4.0f * u, Vec4(1.0f, 1.0f, 1.0f, 0.28f)); // E
+    drawRimTick( 0.0f,  1.0f, 4.0f * u, Vec4(1.0f, 1.0f, 1.0f, 0.28f)); // S
+    drawRimTick(-1.0f,  0.0f, 4.0f * u, Vec4(1.0f, 1.0f, 1.0f, 0.28f)); // W
+
+    // 7. Color-Coded World Blips (0=car, 1=aiSkater, 2=gap, 3=marker, 4=gate, 5=prop, 6=SecretSpot star)
+    int blipN = std::max(0, std::min(t.blipCount, (int)HudTelemetry::MAX_MINIMAP_BLIPS));
+    for (int i = 0; i < blipN; ++i) {
+        const MinimapBlip& b = t.blips[i];
+        Vec2 rel = worldDeltaToRadar(b.x - t.playerX, b.z - t.playerZ);
+        float dPx = rel.len();
+        bool isBeacon = (b.kind == 3 || b.kind == 4); // Session marker & Deathrace gate stay pinned on rim!
+        float maxR = innerR - 4.0f * u;
+
+        float edgeAlpha = 1.0f;
+        if (dPx > maxR) {
+            if (!isBeacon) {
+                if (dPx > innerR * 1.08f) continue;
+                edgeAlpha = clampf(1.0f - (dPx - maxR) / (innerR * 0.14f), 0.0f, 1.0f);
+                if (edgeAlpha <= 0.05f) continue;
+            }
+            rel = rel * (maxR / std::max(1e-4f, dPx));
+        }
+
+        Vec2 p = center + rel;
+        switch (b.kind) {
+            case 0: { // Orange moving car
+                float r = 3.2f * u;
+                qb.circle(p, r + 1.0f * u, rgba(C_SMOKE_DARK, 0.80f * edgeAlpha), 10);
+                qb.circle(p, r, rgba(C_ORANGE, 0.96f * edgeAlpha), 10);
+                break;
+            }
+            case 1: { // Emerald AI skater
+                float r = 2.9f * u;
+                qb.circle(p, r + 1.0f * u, rgba(C_SMOKE_DARK, 0.78f * edgeAlpha), 10);
+                qb.circle(p, r, rgba(C_EMERALD, 0.96f * edgeAlpha), 10);
+                break;
+            }
+            case 2: { // Cyan gap
+                float r = 3.2f * u;
+                drawDiamond(qb, p, r + 0.9f * u, rgba(C_SMOKE_DARK, 0.72f * edgeAlpha));
+                drawDiamond(qb, p, r, rgba(C_CYAN, 0.94f * edgeAlpha));
+                break;
+            }
+            case 3: { // Gold session marker
+                float pulse = 0.65f + 0.35f * std::sin(animTime * 5.0f);
+                qb.circle(p, 6.2f * u, rgba(C_GOLD, 0.25f * pulse), 12);
+                drawDiamond(qb, p, 4.2f * u, rgba(C_SMOKE_DARK, 0.85f));
+                drawDiamond(qb, p, 3.4f * u, rgba(C_GOLD, 1.0f));
+                break;
+            }
+            case 4: { // Magenta Deathrace checkpoint gate
+                float pulse = 0.55f + 0.45f * std::sin(animTime * 8.0f);
+                qb.circle(p, (6.5f + 2.0f * pulse) * u, rgba(C_MAGENTA, 0.32f * pulse), 14);
+                qb.circle(p, 4.2f * u, rgba(C_MAGENTA, 0.98f), 12);
+                qb.circle(p, 1.9f * u, rgba(C_WHITE, 1.0f), 10);
+                break;
+            }
+            case 5: { // White dropped prop
+                float s = 2.6f * u;
+                qb.rect(p.x - s - 0.8f * u, p.y - s - 0.8f * u, (s + 0.8f * u) * 2.0f, (s + 0.8f * u) * 2.0f,
+                        rgba(C_SMOKE_DARK, 0.78f * edgeAlpha));
+                qb.rect(p.x - s, p.y - s, s * 2.0f, s * 2.0f, rgba(C_WHITE, 0.94f * edgeAlpha));
+                break;
+            }
+            case 6: { // Glowing golden star for undiscovered Secret Spot!
+                float pulse = 0.65f + 0.35f * std::sin(animTime * 6.5f + (float)i * 0.9f);
+                qb.circle(p, (6.4f + 1.8f * pulse) * u, rgba(C_GOLD, 0.30f * pulse * edgeAlpha), 14);
+                drawStar4(qb, p, 6.4f * u, 2.3f * u, rgba(C_SMOKE_DARK, 0.86f * edgeAlpha));
+                drawStar4(qb, p, 5.4f * u, 1.8f * u, rgba(C_GOLD_HI, 0.98f * edgeAlpha));
+                qb.circle(p, 1.6f * u, rgba(C_WHITE, 0.96f * edgeAlpha), 8);
+                break;
+            }
+            default:
+                qb.circle(p, 2.5f * u, rgba(C_WHITE, 0.85f * edgeAlpha), 8);
+                break;
+        }
+    }
+
+    // 8. Center Player Directional Arrow (always points UP = forward travel direction)
+    {
+        float aw = 5.4f * u;
+        float ah = 7.2f * u;
+        Vec2 tip(cx, cy - ah);
+        Vec2 lft(cx - aw, cy + ah * 0.68f);
+        Vec2 rgt(cx + aw, cy + ah * 0.68f);
+        Vec2 notch(cx, cy + ah * 0.26f);
+
+        // Crisp dark outline backing
+        qb.tri(tip + Vec2(0.0f, -1.6f * u), lft + Vec2(-1.4f * u, 1.2f * u), notch + Vec2(0.0f, 1.2f * u),
+               rgba(C_SMOKE_DARK, 0.92f));
+        qb.tri(tip + Vec2(0.0f, -1.6f * u), notch + Vec2(0.0f, 1.2f * u), rgt + Vec2(1.4f * u, 1.2f * u),
+               rgba(C_SMOKE_DARK, 0.92f));
+        // Two-tone gold & bright white directional chevron
+        qb.tri(tip, lft, notch, rgba(C_GOLD, 1.0f));
+        qb.tri(tip, notch, rgt, rgba(C_WHITE, 0.98f));
+    }
+
+    // 9. North ('N') Compass Pill drawn last on rim so it stays ultra-legible over blips
+    {
+        Vec2 northDir(-cosY, sinY); // world (0, -1) in radar screen space
+        Vec2 nPos = center + northDir * R;
+        float nR = 8.2f * u;
+        qb.circle(nPos, nR, rgba(C_SMOKE_DARK, 0.95f), 14);
+        qb.arc(nPos, nR, 1.1f * u, 0.0f, TAU, rgba(C_GOLD, 0.90f), 14);
+        float nSz = 10.5f * u;
+        font.drawAligned(qb, nPos.x, nPos.y - nSz * 0.50f, nSz,
+                         rgba(C_GOLD_HI, 1.0f), "N", 1, false, 0.06f);
+    }
+}
+
+// ---- 1C. Top-Center Active Mode Live Timer + Gate Split Strip ----
+// Returns bottom Y (or 0 if inactive) so top-center banners stack cleanly underneath.
+float drawActiveModeStrip(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
+                          int w, float margin, float u, float animTime) {
+    if ((t.activeMode != 1 && t.activeMode != 2) || t.hallOfMeatActive) return 0.0f;
+
+    const float cx = (float)w * 0.5f;
+    const float y = margin;
+    const float bh = 38.0f * u;
+
+    char timeBuf[24];
+    formatRaceTime(t.modeTimer, timeBuf, sizeof(timeBuf));
+
+    if (t.activeMode == 1) {
+        // OWN THE SPOT 60S LIVE BROADCAST STRIP
+        bool lowTime = (t.modeTimer > 0.0f && t.modeTimer < 10.0f);
+        float pulse = lowTime ? (0.65f + 0.35f * std::sin(animTime * 14.0f)) : 1.0f;
+
+        int target = t.spotOwned ? std::max(t.spotOwnTarget, t.spotKillTarget) : t.spotOwnTarget;
+        int curBest = std::max(t.spotBestScore, t.lineScore);
+        char curStr[24], tgtStr[24], splitBuf[64];
+        formatScoreCommas(curBest, curStr, sizeof(curStr));
+        formatScoreCommas(target, tgtStr, sizeof(tgtStr));
+        if (target > 0) {
+            std::snprintf(splitBuf, sizeof(splitBuf), "%s %s / %s",
+                          t.spotOwned ? "KILL" : "OWN", curStr, tgtStr);
+        } else {
+            std::snprintf(splitBuf, sizeof(splitBuf), "SCORE %s", curStr);
+        }
+
+        const char* tag = "OWN THE SPOT";
+        float tagSz   = 12.0f * u;
+        float timerSz = 22.0f * u;
+        float splitSz = 13.5f * u;
+        float tagW    = font.measure(tag, tagSz) + 20.0f * u;
+        float timerW  = font.measure(timeBuf, timerSz);
+        float splitW  = font.measure(splitBuf, splitSz);
+        float innerW  = tagW + 16.0f * u + timerW + 18.0f * u + splitW;
+        float bw      = innerW + 74.0f * u;
+
+        rectSmokeCenter(qb, cx - bw * 0.5f, y, bw, bh, C_SMOKE_DARK, 0.80f);
+        qb.rect(cx - innerW * 0.5f, y, innerW, 2.4f * u, rgba(lowTime ? C_RED : C_GOLD, 0.96f));
+
+        float curX = cx - innerW * 0.5f;
+        drawSlantPill(qb, curX, y + 8.0f * u, tagW, 22.0f * u, 4.5f * u, rgba(C_GOLD, 0.94f));
+        font.drawAligned(qb, curX + tagW * 0.5f, y + 12.5f * u, tagSz,
+                         Vec4(0.04f, 0.05f, 0.07f, 1.0f), tag, 1, false, 0.10f);
+        curX += tagW + 16.0f * u;
+
+        font.draw(qb, curX, y + (bh - timerSz) * 0.5f, timerSz,
+                  rgba(lowTime ? C_RED : C_WHITE, pulse), timeBuf, true, 0.14f);
+        curX += timerW + 18.0f * u;
+
+        font.draw(qb, curX, y + (bh - splitSz) * 0.5f + 1.0f * u, splitSz,
+                  rgba(t.spotKilled ? C_GOLD : (t.spotOwned ? C_GREEN : C_GOLD_HI), 0.96f),
+                  splitBuf, true, 0.08f);
+        return y + bh;
+    }
+
+    // DEATHRACE LIVE TIMER + GATE SPLIT BROADCAST STRIP
+    int gTot = std::max(1, t.raceGateTotal);
+    int gCur = clampf((float)t.raceGate, 0.0f, (float)gTot);
+    char gateBuf[28];
+    std::snprintf(gateBuf, sizeof(gateBuf), "GATE %d/%d", gCur, gTot);
+
+    char bestBuf[32];
+    if (t.bestRaceTime > 0.01f) {
+        char bt[20];
+        formatRaceTime(t.bestRaceTime, bt, sizeof(bt));
+        std::snprintf(bestBuf, sizeof(bestBuf), "BEST %s", bt);
+    } else {
+        std::snprintf(bestBuf, sizeof(bestBuf), "BEST --:--.-");
+    }
+
+    const char* tag = "DEATHRACE";
+    float tagSz   = 12.0f * u;
+    float gateSz  = 14.5f * u;
+    float timerSz = 22.0f * u;
+    float bestSz  = 13.0f * u;
+
+    float tagW   = font.measure(tag, tagSz) + 20.0f * u;
+    float gateW  = font.measure(gateBuf, gateSz);
+    float timerW = font.measure(timeBuf, timerSz);
+    float bestW  = font.measure(bestBuf, bestSz);
+    float innerW = tagW + 14.0f * u + gateW + 16.0f * u + timerW + 16.0f * u + bestW;
+    float bw     = innerW + 76.0f * u;
+
+    rectSmokeCenter(qb, cx - bw * 0.5f, y, bw, bh, C_SMOKE_DARK, 0.82f);
+    qb.rect(cx - innerW * 0.5f, y, innerW, 2.4f * u, rgba(C_MAGENTA, 0.96f));
+
+    float curX = cx - innerW * 0.5f;
+    drawSlantPill(qb, curX, y + 8.0f * u, tagW, 22.0f * u, 4.5f * u, rgba(C_MAGENTA, 0.94f));
+    font.drawAligned(qb, curX + tagW * 0.5f, y + 12.5f * u, tagSz,
+                     rgba(C_WHITE, 1.0f), tag, 1, false, 0.10f);
+    curX += tagW + 14.0f * u;
+
+    font.draw(qb, curX, y + (bh - gateSz) * 0.5f + 0.5f * u, gateSz,
+              rgba(C_GOLD_HI, 0.98f), gateBuf, true, 0.12f);
+    curX += gateW + 16.0f * u;
+
+    font.draw(qb, curX, y + (bh - timerSz) * 0.5f, timerSz,
+              rgba(C_WHITE, 1.0f), timeBuf, true, 0.14f);
+    curX += timerW + 16.0f * u;
+
+    font.draw(qb, curX, y + (bh - bestSz) * 0.5f + 1.0f * u, bestSz,
+              rgba(C_CYAN, 0.94f), bestBuf, true, 0.08f);
+
+    return y + bh;
 }
 
 // ---- 2. Bottom-Left: Authentic EA Skate 3 Score, Multiplier & Stacked Trick Feed ----
@@ -285,7 +696,6 @@ void drawBottomLeftCluster(QuadBatch& qb, const FontAtlas& font, const HudTeleme
     rectGradH(qb, sx, scoreY, stripW, scoreH,
               rgba(C_SMOKE_DARK, 0.78f), rgba(C_SMOKE_DARK, 0.0f));
 
-    // Line score big condensed italic numerals
     font.draw(qb, sx + 12.0f * u, scoreY + 2.0f * u, scoreSz,
               rgba(activeLine ? C_WHITE : C_DIM, activeLine ? 1.0f : 0.75f),
               scoreBuf, true, 0.16f);
@@ -304,7 +714,6 @@ void drawBottomLeftCluster(QuadBatch& qb, const FontAtlas& font, const HudTeleme
         qb.rect(barX, timerY, barW * comboFrac, timerH, rgba(barCol, blink));
     }
 
-    // Flow progress bar directly beneath combo timer
     float flowY = scoreY + scoreH - 6.5f * u;
     float flowH = 3.0f * u;
     float flowProg = (shownMult >= 5) ? 1.0f : clampf(t.flowProgress, 0.0f, 1.0f);
@@ -314,7 +723,7 @@ void drawBottomLeftCluster(QuadBatch& qb, const FontAtlas& font, const HudTeleme
                   rgba(C_CYAN, 0.94f), rgba(C_GOLD, 0.98f));
     }
 
-    // C. Compact Total & Best Line sub-line (clean text, no heavy box)
+    // C. Compact Total & Best Line sub-line
     char totStr[24], bestStr[24], subBuf[72];
     formatScoreCommas(t.totalScore, totStr, sizeof(totStr));
     formatScoreCommas(t.bestLine, bestStr, sizeof(bestStr));
@@ -326,10 +735,9 @@ void drawBottomLeftCluster(QuadBatch& qb, const FontAtlas& font, const HudTeleme
     font.draw(qb, x + 8.0f * u, subY + (subRowH - subSz) * 0.5f, subSz,
               rgba(C_SUB, 0.92f), subBuf, true, 0.06f);
 
-    // D. Stacked Smooth Trick History Feed (rising directly above bottom-left score!)
+    // D. Stacked Smooth Trick History Feed
     if (!showFeed || t.feed.empty()) return;
 
-    // Zero-allocation top-6 newest selection (smallest age first)
     static constexpr int MAX_SHOW = 6;
     int bestIdx[MAX_SHOW];
     int bestCount = 0;
@@ -383,7 +791,6 @@ void drawBottomLeftCluster(QuadBatch& qb, const FontAtlas& font, const HudTeleme
                      : item.isStale ? C_DIM
                      : (tagTxt ? tagCol : C_GOLD);
 
-        // Soft left-fading smoky strip + razor-thin vertical accent
         rectGradH(qb, x, ry, rowW, rowH, rgba(C_SMOKE_DARK, 0.68f * alpha), rgba(C_SMOKE_DARK, 0.0f));
         qb.rect(x, ry, 2.8f * u, rowH, rgba(edgeCol, 0.94f * alpha));
 
@@ -426,7 +833,6 @@ void drawBottomRightTelemetry(QuadBatch& qb, const FontAtlas& font, const HudTel
     const float trackR = speedoR - 5.5f * u;
     const float trackT = 4.5f * u;
 
-    // Subtle faint gauge rail
     qb.arc({speedoCx, speedoCy}, trackR, trackT, aStart, aStart + aSweep,
            Vec4(1.0f, 1.0f, 1.0f, 0.11f), 28);
 
@@ -455,13 +861,12 @@ void drawBottomRightTelemetry(QuadBatch& qb, const FontAtlas& font, const HudTel
     font.drawAligned(qb, speedoCx, speedoCy + 14.0f * u, 11.5f * u,
                      rgba(C_SUB, 0.90f), unitLbl, 1, false, 0.06f);
 
-    // B. Minimalist Translucent Flick-It Trick Analyzer (respects settings toggle)
+    // B. Minimalist Translucent Flick-It Trick Analyzer
     float rightEdge = speedoCx + speedoR;
     if (showFlick) {
         float gateCx = speedoCx - speedoR - gateR - 14.0f * u;
         float gateCy = speedoCy + 3.0f * u;
 
-        // Clean circular smoky gate (NO heavy sci-fi octagon border!)
         qb.circle({gateCx, gateCy}, gateR, rgba(C_SMOKE_DARK, 0.58f), 28);
         qb.arc({gateCx, gateCy}, gateR, std::max(1.0f, 1.3f * u), 0.0f, TAU,
                rgba(t.flickActive ? C_GOLD : C_WHITE, t.flickActive ? 0.72f : 0.16f), 28);
@@ -511,12 +916,13 @@ void drawBottomRightTelemetry(QuadBatch& qb, const FontAtlas& font, const HudTel
                          rgba(t.flickActive ? C_GOLD_HI : C_SUB, 0.86f), "FLICK-IT", 1, true, 0.08f);
     }
 
-    // C. Compact Slanted Stance Pill above Speedometer
+    // C. Compact Slanted Stance Pill above Speedometer (+ Fakie Rollback Flash highlight)
+    const bool isOnFoot = (t.onFoot || t.offBoard || t.state == S_WALK);
     const char* stanceText = (t.baseStance == STANCE_GOOFY) ? "GOOFY" : "REGULAR";
     Vec3 stanceCol = C_GOLD;
-    if (t.offBoard || t.state == S_WALK) {
-        stanceText = "ON FOOT";
-        stanceCol = C_GREEN;
+    if (isOnFoot) {
+        stanceText = t.sprinting ? "SPRINTING" : "ON FOOT";
+        stanceCol = t.sprinting ? C_GOLD_HI : C_EMERALD;
     } else if (t.isFakie) {
         stanceText = "FAKIE";
         stanceCol = C_VIOLET;
@@ -531,12 +937,54 @@ void drawBottomRightTelemetry(QuadBatch& qb, const FontAtlas& font, const HudTel
     float stX  = rightEdge - stW;
     float stY  = speedoCy - speedoR - stH - 8.0f * u;
 
+    if (t.fakieRollbackFlash && !isOnFoot) {
+        float flashPulse = 0.65f + 0.35f * std::sin(animTime * 18.0f);
+        rectGradH(qb, stX - 8.0f * u, stY - 1.5f * u, stW + 8.0f * u, stH + 3.0f * u,
+                  rgba(stanceCol, 0.0f), rgba(stanceCol, 0.36f * flashPulse));
+    }
     rectGradH(qb, stX, stY, stW, stH, rgba(C_SMOKE_DARK, 0.0f), rgba(C_SMOKE_DARK, 0.74f));
     qb.rect(rightEdge - 3.0f * u, stY, 3.0f * u, stH, rgba(stanceCol, 0.96f));
     font.drawAligned(qb, rightEdge - 11.0f * u, stY + (stH - stSz) * 0.5f, stSz,
-                     rgba(C_WHITE, 0.96f), stanceText, 2, true, 0.12f);
+                     rgba(t.fakieRollbackFlash && !isOnFoot ? C_GOLD_HI : C_WHITE, 0.98f),
+                     stanceText, 2, true, 0.12f);
 
-    // D. Floating Air Time & Height Readout (when airborne)
+    // C2. Prominent On-Foot / Skate Switch Interactive Pill right above the Stance Badge
+    float modePillH = 22.0f * u;
+    float modePillY = stY - modePillH - 5.0f * u;
+    if (isOnFoot) {
+        const char* modeTxt = t.sprinting
+            ? "SPRINTING  •  [F] SKATE  •  [SPACE] JUMP"
+            : "ON FOOT  •  [F] SKATE  •  [SHIFT] SPRINT  •  [SPACE] JUMP";
+        float mSz = fitTextPx(font, modeTxt, 11.8f * u, std::max(200.0f * u, (float)w * 0.42f));
+        float mW  = font.measure(modeTxt, mSz) + 28.0f * u;
+        float mX  = rightEdge - mW;
+        float pulse = t.sprinting ? (0.76f + 0.24f * std::sin(animTime * 10.0f)) : 0.92f;
+        Vec3 accent = t.sprinting ? C_GOLD_HI : C_EMERALD;
+
+        rectGradH(qb, mX, modePillY, mW, modePillH,
+                  rgba(C_SMOKE_DARK, 0.68f), rgba(C_SMOKE_DARK, 0.88f));
+        rectGradH(qb, mX, modePillY, mW, modePillH,
+                  rgba(accent, 0.22f * pulse), rgba(accent, 0.08f * pulse));
+        qb.rect(mX, modePillY, 3.0f * u, modePillH, rgba(accent, 0.98f));
+        qb.rect(rightEdge - 3.0f * u, modePillY, 3.0f * u, modePillH, rgba(accent, 0.98f));
+        qb.rectOutline(mX, modePillY, mW, modePillH, 1.0f, rgba(accent, 0.48f * pulse));
+        font.drawAligned(qb, rightEdge - 11.0f * u, modePillY + (modePillH - mSz) * 0.5f, mSz,
+                         rgba(t.sprinting ? C_GOLD_HI : C_WHITE, 0.98f), modeTxt, 2, true, 0.08f);
+    } else {
+        const char* walkPrompt = "[F] WALK";
+        float mSz = 12.2f * u;
+        float mW  = std::max(84.0f * u, font.measure(walkPrompt, mSz) + 26.0f * u);
+        float mX  = rightEdge - mW;
+
+        rectGradH(qb, mX, modePillY, mW, modePillH,
+                  rgba(C_SMOKE_DARK, 0.14f), rgba(C_SMOKE_DARK, 0.72f));
+        qb.rect(rightEdge - 3.0f * u, modePillY, 3.0f * u, modePillH, rgba(C_EMERALD, 0.88f));
+        qb.rectOutline(mX, modePillY, mW, modePillH, 1.0f, Vec4(1.0f, 1.0f, 1.0f, 0.12f));
+        font.drawAligned(qb, rightEdge - 11.0f * u, modePillY + (modePillH - mSz) * 0.5f, mSz,
+                         rgba(C_SUB, 0.96f), walkPrompt, 2, true, 0.10f);
+    }
+
+    // D. Floating Air Time & Height Readout (when airborne; stacked cleanly above Walk pill)
     if (t.state == S_AIR && (t.airTime > 0.18f || t.airHeight > 0.35f)) {
         char airBuf[48];
         if (speedUnit == 1) {
@@ -550,7 +998,7 @@ void drawBottomRightTelemetry(QuadBatch& qb, const FontAtlas& font, const HudTel
         float aW  = font.measure(airBuf, aSz) + 30.0f * u;
         float aH  = 24.0f * u;
         float aX  = rightEdge - aW;
-        float aY  = stY - aH - 5.0f * u;
+        float aY  = modePillY - aH - 5.0f * u;
 
         rectGradH(qb, aX, aY, aW, aH, rgba(C_SMOKE_DARK, 0.0f), rgba(C_SMOKE_DARK, 0.78f));
         qb.rect(rightEdge - 3.0f * u, aY, 3.0f * u, aH, rgba(C_CYAN, 0.96f));
@@ -561,10 +1009,12 @@ void drawBottomRightTelemetry(QuadBatch& qb, const FontAtlas& font, const HudTel
 
 // ---- 4. Top-Center & Lower-Center Cinematic Broadcast Banners ----
 void drawBanners(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
-                 int w, int h, float u, float trickPop, float gapPop, float challengePop,
+                 int w, int h, float u, float animTime, float activeModeBottomY,
+                 float trickPop, float gapPop, float challengePop, float milestonePop,
                  bool& outGapVisible) {
     outGapVisible = false;
     const float cx = (float)w * 0.5f;
+    float topY = (activeModeBottomY > 1.0f) ? (activeModeBottomY + 10.0f * u) : (22.0f * u);
 
     // A. Top-Center District Arrival Banner
     if (t.districtBannerTimer > 0.01f && t.districtName[0] && !t.hallOfMeatActive) {
@@ -575,50 +1025,114 @@ void drawBanners(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
         float sw = t.districtSub[0] ? font.measure(t.districtSub, subSz) : 0.0f;
         float bw = std::max(280.0f * u, std::max(tw, sw) + 110.0f * u);
         float bh = t.districtSub[0] ? 52.0f * u : 38.0f * u;
-        float by = 22.0f * u;
 
-        rectSmokeCenter(qb, cx - bw * 0.5f, by, bw, bh, C_SMOKE_DARK, 0.68f * fade);
-        // Thin Skate 3 gold top hairline accent
+        rectSmokeCenter(qb, cx - bw * 0.5f, topY, bw, bh, C_SMOKE_DARK, 0.68f * fade);
         float ruleW = std::min(bw * 0.45f, 160.0f * u);
-        qb.rect(cx - ruleW * 0.5f, by, ruleW, 2.5f * u, rgba(C_GOLD, 0.95f * fade));
+        qb.rect(cx - ruleW * 0.5f, topY, ruleW, 2.5f * u, rgba(C_GOLD, 0.95f * fade));
 
-        font.drawAligned(qb, cx, by + 6.0f * u, titleSz,
+        font.drawAligned(qb, cx, topY + 6.0f * u, titleSz,
                          rgba(C_WHITE, fade), t.districtName, 1, true, 0.16f);
         if (t.districtSub[0]) {
-            font.drawAligned(qb, cx, by + 33.0f * u, subSz,
+            font.drawAligned(qb, cx, topY + 33.0f * u, subSz,
                              rgba(C_GOLD_HI, 0.92f * fade), t.districtSub, 1, true, 0.06f);
         }
+        topY += bh + 8.0f * u;
     }
 
-    // B. Top-Center Own-The-Spot Challenge Completion Banner (Golden Broadcast Ribbon)
+    // A2. Dazzling Golden Secret Spot Discovery Banner!
+    if (t.secretBannerTimer > 0.01f && !t.hallOfMeatActive) {
+        const char* secretTxt = t.secretBanner[0] ? t.secretBanner : "GOLDEN SKATE DECK FOUND!";
+        float fade = clampf(t.secretBannerTimer / 0.55f, 0.0f, 1.0f);
+        float shimmer = 0.72f + 0.28f * std::sin(animTime * 9.0f);
+        float sz = 23.0f * u;
+        float maxW = (float)w * 0.58f;
+        float tw = font.measure(secretTxt, sz);
+        if (tw > maxW && tw > 1.0f) { sz *= maxW / tw; tw = font.measure(secretTxt, sz); }
+
+        float bw = std::max(340.0f * u, tw + 136.0f * u);
+        float bh = sz + 30.0f * u;
+
+        rectSmokeCenter(qb, cx - bw * 0.5f, topY, bw, bh, Vec3{0.16f, 0.115f, 0.015f}, 0.90f * fade);
+        float barW = std::max(tw + 66.0f * u, 244.0f * u);
+        qb.rect(cx - barW * 0.5f, topY, barW, 2.8f * u, rgba(C_GOLD_HI, (0.85f + 0.15f * shimmer) * fade));
+        qb.rect(cx - barW * 0.5f, topY + bh - 2.8f * u, barW, 2.8f * u, rgba(C_GOLD, 0.98f * fade));
+
+        // Flanking glowing 4-point golden stars + slanted chevrons
+        float starCy = topY + bh * 0.5f;
+        float starOff = barW * 0.5f - 14.0f * u;
+        qb.circle({cx - starOff, starCy}, (10.0f + 2.5f * shimmer) * u, rgba(C_GOLD, 0.28f * shimmer * fade), 14);
+        qb.circle({cx + starOff, starCy}, (10.0f + 2.5f * shimmer) * u, rgba(C_GOLD, 0.28f * shimmer * fade), 14);
+        drawStar4(qb, {cx - starOff, starCy}, 9.5f * u, 3.2f * u, rgba(C_GOLD_HI, fade));
+        drawStar4(qb, {cx + starOff, starCy}, 9.5f * u, 3.2f * u, rgba(C_GOLD_HI, fade));
+        qb.circle({cx - starOff, starCy}, 2.4f * u, rgba(C_WHITE, fade), 8);
+        qb.circle({cx + starOff, starCy}, 2.4f * u, rgba(C_WHITE, fade), 8);
+
+        font.drawAligned(qb, cx, topY + 5.0f * u, 11.0f * u,
+                         rgba(C_WHITE, 0.96f * fade), "SECRET SPOT DISCOVERED!", 1, true, 0.14f);
+        font.drawAligned(qb, cx, topY + 19.0f * u, sz,
+                         rgba(lerp3(C_GOLD, C_GOLD_HI, shimmer), fade), secretTxt, 1, true, 0.16f);
+        topY += bh + 8.0f * u;
+    }
+
+    // B. Dramatic Golden Board Sales Career Milestone Banner
+    if (t.milestoneTimer > 0.01f && t.milestoneBanner[0] && !t.hallOfMeatActive) {
+        float fade = clampf(t.milestoneTimer / 0.50f, 0.0f, 1.0f);
+        float pop = 1.0f + 0.14f * milestonePop;
+        float sz = 25.0f * u * pop;
+        float maxW = (float)w * 0.58f;
+        float tw = font.measure(t.milestoneBanner, sz);
+        if (tw > maxW && tw > 1.0f) { sz *= maxW / tw; tw = font.measure(t.milestoneBanner, sz); }
+
+        float bw = std::max(320.0f * u, tw + 112.0f * u);
+        float bh = sz + 28.0f * u;
+
+        rectSmokeCenter(qb, cx - bw * 0.5f, topY, bw, bh, Vec3{0.14f, 0.10f, 0.015f}, 0.88f * fade);
+        float barW = std::max(tw + 44.0f * u, 220.0f * u);
+        qb.rect(cx - barW * 0.5f, topY, barW, 2.6f * u, rgba(C_GOLD, 0.98f * fade));
+        qb.rect(cx - barW * 0.5f, topY + bh - 2.6f * u, barW, 2.6f * u, rgba(C_GOLD, 0.98f * fade));
+
+        // Flanking double slanted Skate 3 gold chevrons
+        drawSlantPill(qb, cx - barW * 0.5f - 6.0f * u, topY + 8.0f * u, 9.0f * u, bh - 16.0f * u,
+                      4.5f * u, rgba(C_GOLD, fade));
+        drawSlantPill(qb, cx + barW * 0.5f - 3.0f * u, topY + 8.0f * u, 9.0f * u, bh - 16.0f * u,
+                      4.5f * u, rgba(C_GOLD, fade));
+
+        font.drawAligned(qb, cx, topY + 5.0f * u, 10.5f * u,
+                         rgba(C_WHITE, 0.90f * fade), "BOARD SALES MILESTONE", 1, true, 0.12f);
+        font.drawAligned(qb, cx, topY + 18.0f * u, sz,
+                         rgba(C_GOLD_HI, fade), t.milestoneBanner, 1, true, 0.16f);
+        topY += bh + 8.0f * u;
+    }
+
+    // C. Top-Center Own-The-Spot Challenge Completion Banner
     bool hasChallengeBanner = (t.challengeBannerTimer > 0.01f && t.challengeBanner[0] != '\0');
     if (hasChallengeBanner && !t.hallOfMeatActive) {
         float fade = clampf(t.challengeBannerTimer / 0.45f, 0.0f, 1.0f);
         float pop = 1.0f + 0.12f * challengePop;
-        float sz = 23.0f * u * pop;
+        float sz = 22.0f * u * pop;
         float maxW = (float)w * 0.56f;
         float tw = font.measure(t.challengeBanner, sz);
         if (tw > maxW && tw > 1.0f) { sz *= maxW / tw; tw = font.measure(t.challengeBanner, sz); }
 
         float bw = tw + 96.0f * u;
         float bh = sz + 16.0f * u;
-        float by = (t.districtBannerTimer > 0.01f) ? 84.0f * u : 34.0f * u;
 
-        rectSmokeCenter(qb, cx - bw * 0.5f, by, bw, bh, Vec3{0.12f, 0.09f, 0.02f}, 0.84f * fade);
-        qb.rect(cx - tw * 0.5f - 18.0f * u, by, tw + 36.0f * u, 2.2f * u, rgba(C_GOLD, 0.96f * fade));
-        qb.rect(cx - tw * 0.5f - 18.0f * u, by + bh - 2.2f * u, tw + 36.0f * u, 2.2f * u, rgba(C_GOLD, 0.96f * fade));
+        rectSmokeCenter(qb, cx - bw * 0.5f, topY, bw, bh, Vec3{0.12f, 0.09f, 0.02f}, 0.84f * fade);
+        qb.rect(cx - tw * 0.5f - 18.0f * u, topY, tw + 36.0f * u, 2.2f * u, rgba(C_GOLD, 0.96f * fade));
+        qb.rect(cx - tw * 0.5f - 18.0f * u, topY + bh - 2.2f * u, tw + 36.0f * u, 2.2f * u, rgba(C_GOLD, 0.96f * fade));
 
-        // Flanking slanted gold marks
-        drawSlantPill(qb, cx - tw * 0.5f - 22.0f * u, by + 7.0f * u, 8.0f * u, bh - 14.0f * u,
+        drawSlantPill(qb, cx - tw * 0.5f - 22.0f * u, topY + 7.0f * u, 8.0f * u, bh - 14.0f * u,
                       4.0f * u, rgba(C_GOLD, fade));
-        drawSlantPill(qb, cx + tw * 0.5f + 14.0f * u, by + 7.0f * u, 8.0f * u, bh - 14.0f * u,
+        drawSlantPill(qb, cx + tw * 0.5f + 14.0f * u, topY + 7.0f * u, 8.0f * u, bh - 14.0f * u,
                       4.0f * u, rgba(C_GOLD, fade));
 
-        font.drawAligned(qb, cx, by + (bh - sz) * 0.5f, sz,
+        font.drawAligned(qb, cx, topY + (bh - sz) * 0.5f, sz,
                          rgba(C_GOLD_HI, fade), t.challengeBanner, 1, true, 0.16f);
     }
 
-    // C. Golden Gap Discovery Banner (top-center or above active trick)
+    float dropperLift = t.dropperActive ? (26.0f * u) : 0.0f;
+
+    // D. Golden Gap Discovery Banner
     if (!t.gapBanner.empty() && t.gapBannerTimer > 0.01f && !t.hallOfMeatActive) {
         outGapVisible = true;
         float fade = clampf(t.gapBannerTimer / 0.40f, 0.0f, 1.0f);
@@ -630,7 +1144,7 @@ void drawBanners(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
 
         float bw = tw + 84.0f * u;
         float bh = sz + 14.0f * u;
-        float by = (float)h - 140.0f * u - bh * 0.5f;
+        float by = (float)h - 140.0f * u - dropperLift - bh * 0.5f;
 
         rectSmokeCenter(qb, cx - bw * 0.5f, by, bw, bh, Vec3{0.11f, 0.08f, 0.02f}, 0.80f * fade);
         qb.rect(cx - tw * 0.5f - 10.0f * u, by + bh - 2.5f * u, tw + 20.0f * u, 2.5f * u,
@@ -639,7 +1153,7 @@ void drawBanners(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
                          rgba(C_GOLD, fade), t.gapBanner.c_str(), 1, true, 0.16f);
     }
 
-    // D. Active Trick Banner (clean lower-center broadcast headline)
+    // E. Active Trick Banner (clean lower-center broadcast headline)
     bool showTrick = !t.currentTrick.empty() &&
                      (t.currentTrickTimer > 0.01f ||
                       t.state == S_AIR || t.state == S_GRIND ||
@@ -655,7 +1169,7 @@ void drawBanners(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
 
         float bw = tw + 76.0f * u;
         float bh = sz + 14.0f * u;
-        float by = (float)h - 86.0f * u - bh * 0.5f;
+        float by = (float)h - 86.0f * u - dropperLift - bh * 0.5f;
 
         Vec3 accent = (t.state == S_GRIND) ? C_GOLD
                     : (t.state == S_MANUAL || t.state == S_LIP) ? C_CYAN
@@ -668,9 +1182,85 @@ void drawBanners(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
     }
 }
 
-// ---- 5. Top-Right: Ultra-Clean Minimal Status Strip + Clickable [ESC] MENU Pill ----
+// ---- 4B. Contextual Gameplay Prompts (Skitch Prompt/Active & Object Dropper Toolbar) ----
+void drawContextualPrompts(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
+                           int w, int h, float u, float animTime, bool gapVisible) {
+    if (t.hallOfMeatActive || t.showGuide) return;
+    const float cx = (float)w * 0.5f;
+
+    // A. Skitch Prompt & Active Skitching Broadcast Badge
+    if (t.skitching) {
+        float pulse = 0.78f + 0.22f * std::sin(animTime * 11.0f);
+        const char* mainTxt = "SKITCHING!";
+        const char* subTxt  = "RELEASE [SHIFT] FOR SLINGSHOT BOOST";
+        float mainSz = 20.0f * u;
+        float subSz  = 11.0f * u;
+        float mw = font.measure(mainTxt, mainSz);
+        float sw = font.measure(subTxt, subSz);
+        float bw = std::max(mw + 44.0f * u, sw + 44.0f * u);
+        float bh = 42.0f * u;
+        float by = (float)h - (gapVisible ? 204.0f : 178.0f) * u - bh * 0.5f;
+
+        drawSlantPill(qb, cx - bw * 0.5f, by, bw, bh, 7.0f * u, rgba(C_SMOKE_DARK, 0.84f));
+        drawSlantPill(qb, cx - bw * 0.5f, by, 7.0f * u, bh, 2.5f * u, rgba(C_ORANGE, pulse));
+        qb.rect(cx - bw * 0.44f, by + bh - 2.5f * u, bw * 0.88f, 2.5f * u, rgba(C_GOLD, pulse));
+
+        font.drawAligned(qb, cx, by + 4.0f * u, mainSz,
+                         rgba(C_GOLD_HI, 1.0f), mainTxt, 1, true, 0.16f);
+        font.drawAligned(qb, cx, by + 25.0f * u, subSz,
+                         rgba(C_WHITE, 0.90f), subTxt, 1, false, 0.06f);
+    } else if (t.skitchPrompt && !t.dropperActive) {
+        float pulse = 0.72f + 0.28f * std::sin(animTime * 8.5f);
+        const char* prompt = "[HOLD SHIFT] SKITCH";
+        float sz = 16.0f * u;
+        float tw = font.measure(prompt, sz);
+        float bw = tw + 38.0f * u;
+        float bh = 28.0f * u;
+        float by = (float)h - (gapVisible ? 196.0f : 172.0f) * u - bh * 0.5f;
+
+        drawSlantPill(qb, cx - bw * 0.5f, by, bw, bh, 6.0f * u, rgba(C_SMOKE_DARK, 0.84f));
+        drawSlantPill(qb, cx - bw * 0.5f, by, 6.0f * u, bh, 2.0f * u, rgba(C_ORANGE, 0.96f));
+        qb.rect(cx - bw * 0.42f, by + bh - 2.2f * u, bw * 0.84f, 2.2f * u, rgba(C_ORANGE, pulse));
+
+        font.drawAligned(qb, cx + 2.0f * u, by + (bh - sz) * 0.5f, sz,
+                         rgba(lerp3(C_WHITE, C_GOLD_HI, 0.45f * pulse), 0.98f), prompt, 1, true, 0.12f);
+    }
+
+    // B. Bottom Skate 3 Object Dropper Toolbar
+    if (t.dropperActive) {
+        const char* propName = t.dropperKindName[0] ? t.dropperKindName : fallbackDropperKindName(t.dropperKind);
+        char line1[80];
+        if (t.droppedPropCount > 0) {
+            std::snprintf(line1, sizeof(line1), "OBJECT DROPPER: %s   (%d PLACED)", propName, t.droppedPropCount);
+        } else {
+            std::snprintf(line1, sizeof(line1), "OBJECT DROPPER: %s", propName);
+        }
+        const char* line2 = "[WHEEL/[]] CHANGE  •  [Q/E] ROTATE  •  [CLICK/ENTER] DROP  •  [X] CLEAR  •  [J] EXIT";
+
+        // Fit cleanly between bottom-left score & bottom-right speedo
+        float maxBarW = std::max(340.0f * u, (float)w - 500.0f * u);
+        float sz1 = fitTextPx(font, line1, 14.5f * u, maxBarW - 36.0f * u);
+        float sz2 = fitTextPx(font, line2, 11.5f * u, maxBarW - 32.0f * u);
+        float w1 = font.measure(line1, sz1);
+        float w2 = font.measure(line2, sz2);
+        float bw = std::min(maxBarW, std::max(w1, w2) + 40.0f * u);
+        float bh = 44.0f * u;
+        float bx = cx - bw * 0.5f;
+        float by = (float)h - bh - 12.0f * u;
+
+        qb.rect(bx + 2.0f * u, by + 3.0f * u, bw, bh, Vec4(0.0f, 0.0f, 0.0f, 0.45f));
+        qb.rectGrad(bx, by, bw, bh, rgba(C_SMOKE_MID, 0.90f), rgba(C_SMOKE_DARK, 0.94f));
+        qb.rectOutline(bx, by, bw, bh, 1.0f, rgba(C_CYAN, 0.28f));
+        qb.rect(bx, by, bw, 2.8f * u, rgba(C_CYAN, 0.96f));
+
+        font.drawAligned(qb, cx, by + 6.0f * u, sz1, rgba(C_GOLD_HI, 0.98f), line1, 1, true, 0.12f);
+        font.drawAligned(qb, cx, by + 24.5f * u, sz2, rgba(C_WHITE, 0.92f), line2, 1, false, 0.04f);
+    }
+}
+
+// ---- 5. Top-Right: Status Strip, [ESC] MENU Pill, Slow-Mo Camcorder Badge & Radio Toast ----
 void drawTopRightStatus(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
-                        bool showFps, int w, int h, float u) {
+                        bool showFps, int w, int h, float u, float animTime) {
     float bx, by, bw, bh;
     PauseMenu::menuTriggerRect(w, h, bx, by, bw, bh);
 
@@ -723,21 +1313,97 @@ void drawTopRightStatus(QuadBatch& qb, const FontAtlas& font, const HudTelemetry
     float stripX = bx - 8.0f * u - stripW;
 
     rectGradH(qb, stripX, by, stripW, bh, rgba(C_SMOKE_DARK, 0.0f), rgba(C_SMOKE_DARK, 0.66f));
-    // Subtle sun/time dot right before text
     float textStartX = bx - 8.0f * u - padR - infoW;
     qb.circle({textStartX - 9.0f * u, by + bh * 0.5f}, 3.0f * u, rgba(todCol, 0.92f), 10);
     font.draw(qb, textStartX, by + (bh - infoSz) * 0.5f, infoSz,
               rgba(C_SUB, 0.94f), infoBuf, true, 0.04f);
 
-    // Compact MUTE indicator ONLY if audio is muted
+    // Stacked right-edge badges (zero vertical overlap!)
+    float rightEdge = bx + bw;
+    float stackY = by + bh + 6.0f * u;
+
+    // 1. Compact MUTE indicator ONLY if audio is muted
     if (t.muted) {
         const char* mTxt = "MUTED";
         float mW = font.measure(mTxt, 11.5f * u) + 16.0f * u;
-        float mX = bx + bw - mW;
-        float mY = by + bh + 5.0f * u;
-        drawSlantPill(qb, mX, mY, mW, 18.0f * u, 3.5f * u, rgba(C_RED, 0.88f));
-        font.drawAligned(qb, mX + mW * 0.5f, mY + 3.0f * u, 11.5f * u,
+        float mX = rightEdge - mW;
+        drawSlantPill(qb, mX, stackY, mW, 18.0f * u, 3.5f * u, rgba(C_RED, 0.88f));
+        font.drawAligned(qb, mX + mW * 0.5f, stackY + 3.0f * u, 11.5f * u,
                          rgba(C_WHITE, 0.98f), mTxt, 1, false, 0.08f);
+        stackY += 23.0f * u;
+    }
+
+    // 2. Sleek VX1000 Camcorder SLOW-MO 0.35X Badge + Subtle Viewfinder Corner Brackets
+    if (t.slowMoActive) {
+        float blink = (std::sin(animTime * 8.0f) > -0.15f) ? 1.0f : 0.25f;
+        const char* smTxt = "SLOW-MO 0.35X";
+        float smSz = 13.0f * u;
+        float smTextW = font.measure(smTxt, smSz);
+        float smW = smTextW + 34.0f * u;
+        float smH = 24.0f * u;
+        float smX = rightEdge - smW;
+
+        qb.rect(smX, stackY, smW, smH, rgba(C_SMOKE_DARK, 0.84f));
+        qb.rect(rightEdge - 3.0f * u, stackY, 3.0f * u, smH, rgba(C_CYAN, 0.96f));
+        qb.rectOutline(smX, stackY, smW, smH, 1.0f, rgba(C_CYAN, 0.32f));
+
+        // Blinking VX1000 camcorder REC dot
+        qb.circle({smX + 12.0f * u, stackY + smH * 0.5f}, 4.5f * u, rgba(C_RED, 0.26f * blink), 12);
+        qb.circle({smX + 12.0f * u, stackY + smH * 0.5f}, 3.0f * u, rgba(C_RED, 0.98f * blink), 10);
+
+        font.draw(qb, smX + 21.0f * u, stackY + (smH - smSz) * 0.5f, smSz,
+                  rgba(C_WHITE, 0.98f), smTxt, true, 0.12f);
+        stackY += smH + 6.0f * u;
+
+        // Subtle VX1000 camcorder corner viewfinder brackets
+        float pad = 11.0f * u;
+        float arm = 22.0f * u;
+        float th  = std::max(1.2f, 1.8f * u);
+        Vec4 vfCol = rgba(C_WHITE, 0.24f);
+        // Top-left
+        qb.rect(pad, pad, arm, th, vfCol);
+        qb.rect(pad, pad, th, arm, vfCol);
+        // Top-right
+        qb.rect((float)w - pad - arm, pad, arm, th, vfCol);
+        qb.rect((float)w - pad - th, pad, th, arm, vfCol);
+        // Bottom-left
+        qb.rect(pad, (float)h - pad - th, arm, th, vfCol);
+        qb.rect(pad, (float)h - pad - arm, th, arm, vfCol);
+        // Bottom-right
+        qb.rect((float)w - pad - arm, (float)h - pad - th, arm, th, vfCol);
+        qb.rect((float)w - pad - th, (float)h - pad - arm, th, arm, vfCol);
+    }
+
+    // 3. Subtle Fading Skate 3 Radio Track Toast (with animated vector EQ bars)
+    if (t.radioBannerTimer > 0.01f && t.radioTrackName[0]) {
+        float fade = clampf(t.radioBannerTimer / 0.55f, 0.0f, 1.0f);
+        float slideX = (1.0f - fade) * 18.0f * u;
+
+        float trSz = 13.0f * u;
+        float lblSz = 9.8f * u;
+        float trW = font.measure(t.radioTrackName, trSz);
+        float rW = std::max(150.0f * u, trW + 56.0f * u);
+        float rH = 34.0f * u;
+        float rX = rightEdge - rW + slideX;
+
+        rectGradH(qb, rX, stackY, rW, rH, rgba(C_SMOKE_DARK, 0.0f), rgba(C_SMOKE_DARK, 0.78f * fade));
+        qb.rect(rightEdge - 3.0f * u + slideX, stackY, 3.0f * u, rH, rgba(C_GOLD, 0.96f * fade));
+
+        // 3 crisp animated vector equalizer bars on right inside edge
+        float eqBaseX = rightEdge - 24.0f * u + slideX;
+        float eqBotY  = stackY + rH - 8.0f * u;
+        for (int b = 0; b < 3; ++b) {
+            float barFrac = 0.28f + 0.72f * (0.5f + 0.5f * std::sin(animTime * (8.5f + b * 2.7f) + b * 1.4f));
+            float barH = 14.0f * u * barFrac;
+            qb.rect(eqBaseX + b * 4.5f * u, eqBotY - barH, 3.0f * u, barH,
+                    rgba(b == 1 ? C_CYAN : C_GOLD, 0.94f * fade));
+        }
+
+        float txtRight = eqBaseX - 8.0f * u;
+        font.drawAligned(qb, txtRight, stackY + 4.0f * u, lblSz,
+                         rgba(C_GOLD_HI, 0.88f * fade), "NOW PLAYING", 2, false, 0.08f);
+        font.drawAligned(qb, txtRight, stackY + 15.5f * u, trSz,
+                         rgba(C_WHITE, 0.98f * fade), t.radioTrackName, 2, true, 0.10f);
     }
 }
 
@@ -768,11 +1434,9 @@ void drawBalanceArcs(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t
         qb.arc(center, arcR, trackThick, aOf(+0.32f), aOf(+0.68f), rgba(C_GOLD,  0.88f), 8);
         qb.arc(center, arcR, trackThick, aOf(+0.68f), aOf(+1.00f), rgba(C_RED,   0.86f), 8);
 
-        // Center notch
         qb.line({center.x, apexY - trackThick * 0.75f}, {center.x, apexY + trackThick * 0.75f},
                 std::max(1.5f, 2.0f * u), rgba(C_WHITE, 0.86f));
 
-        // Pointer wedge + crisp indicator tick
         float curAng = aOf(bal);
         Vec2 radial(std::cos(curAng), std::sin(curAng));
         Vec2 tangent(-radial.y, radial.x);
@@ -841,7 +1505,6 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
                     int speedUnit, int w, int h, float u, float animTime) {
     if (!t.hallOfMeatActive) return;
 
-    // Subtle crimson crash edge vignette
     float vig = 0.15f + 0.05f * std::sin(animTime * 5.0f);
     qb.rectGrad(0.0f, 0.0f, (float)w, (float)h * 0.15f, rgba(C_RED, vig), rgba(C_RED, 0.0f));
     qb.rectGrad(0.0f, (float)h * 0.85f, (float)w, (float)h * 0.15f, rgba(C_RED, 0.0f), rgba(C_RED, vig * 0.85f));
@@ -852,7 +1515,6 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
     float x = cx - cardW * 0.5f;
     float y = std::max(64.0f * u, (float)h * 0.11f);
 
-    // Clean dark-smoke architectural broadcast panel
     qb.rect(x + 4.0f * u, y + 6.0f * u, cardW, cardH, Vec4(0.0f, 0.0f, 0.0f, 0.55f));
     qb.rectGrad(x, y, cardW, cardH,
                 Vec4(0.085f, 0.042f, 0.048f, 0.90f),
@@ -860,7 +1522,6 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
     qb.rectOutline(x, y, cardW, cardH, 1.2f, Vec4(1.0f, 1.0f, 1.0f, 0.10f));
     qb.rect(x, y, cardW, 3.5f * u, rgba(C_RED, 0.98f));
 
-    // Top Header Band
     float headH = 50.0f * u;
     rectGradH(qb, x, y + 3.5f * u, cardW, headH - 3.5f * u,
               rgba(C_RED, 0.28f), rgba(C_RED, 0.04f));
@@ -875,7 +1536,6 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
                   rgba(C_GOLD_HI, 0.96f), t.bailReason.c_str(), true, 0.06f);
     }
 
-    // Live Mid-Air Bail Pose Pill in Header-Right
     const char* poseTxt = t.homPoseName[0] ? t.homPoseName : "RAGDOLL";
     float poseSz = 12.5f * u;
     float poseW = std::max(98.0f * u, font.measure(poseTxt, poseSz) + 24.0f * u);
@@ -889,7 +1549,6 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
     font.drawAligned(qb, poseX + poseW * 0.5f, poseY + 23.0f * u, 10.5f * u,
                      rgba(C_SUB, 0.85f), "[1-4] BAIL POSE", 1, false, 0.0f);
 
-    // ---- Left Column: 6-Zone X-Ray Skater Body Diagram ----
     float boxX = x + 18.0f * u;
     float boxY = y + headH + 12.0f * u;
     float boxW = 152.0f * u;
@@ -922,7 +1581,6 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
         qb.line({p.x + k, p.y - k}, {p.x - k, p.y + k}, std::max(1.4f, 1.8f * s), rgba(C_WHITE, pulse));
     };
 
-    // Legs (4 = Left, 5 = Right)
     Vec2 hipL{bx - 10.5f * s, by + 64.0f * s};
     Vec2 kneeL{bx - 15.0f * s, by + 93.0f * s};
     Vec2 footL{bx - 18.0f * s, by + 120.0f * s};
@@ -937,7 +1595,6 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
     drawCapsule(qb, kneeR, footR, 5.0f * s, rgba(cLegR, 0.92f));
     drawCapsule(qb, footR, footR + Vec2{7.0f * s, 2.0f * s}, 3.8f * s, rgba(cLegR, 0.92f));
 
-    // Arms (2 = Left, 3 = Right)
     Vec2 shL{bx - 19.0f * s, by + 31.0f * s};
     Vec2 elL{bx - 33.0f * s, by + 51.0f * s};
     Vec2 haL{bx - 38.0f * s, by + 74.0f * s};
@@ -950,7 +1607,6 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
     drawCapsule(qb, shR, elR, 4.8f * s, rgba(cArmR, 0.92f));
     drawCapsule(qb, elR, haR, 4.1f * s, rgba(cArmR, 0.92f));
 
-    // Torso (1 = Torso) + X-ray spine/ribs
     Vec2 tTL{bx - 18.0f * s, by + 27.0f * s};
     Vec2 tTR{bx + 18.0f * s, by + 27.0f * s};
     Vec2 tBR{bx + 13.5f * s, by + 66.0f * s};
@@ -965,12 +1621,10 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
         qb.line({bx - rw, ry}, {bx + rw, ry}, std::max(1.0f, 1.3f * s), Vec4(0.03f, 0.05f, 0.08f, 0.48f));
     }
 
-    // Neck + Head (0 = Head)
     qb.rect(bx - 4.0f * s, by + 18.0f * s, 8.0f * s, 10.0f * s, rgba(cHead, 0.85f));
     Vec2 headPos{bx, by + 10.0f * s};
     qb.circle(headPos, 11.0f * s, rgba(cHead, 0.96f), 18);
 
-    // Fracture sparks
     drawFracture(headPos, t.boneDamage[0]);
     drawFracture({bx, by + 45.0f * s}, t.boneDamage[1]);
     drawFracture(elL, t.boneDamage[2]);
@@ -981,7 +1635,6 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
     font.draw(qb, boxX + 8.0f * u, boxY + boxH - 16.0f * u, 11.0f * u,
               rgba(C_CYAN, 0.78f), "X-RAY SCAN", false, 0.06f);
 
-    // ---- Right Column: Crash Telemetry ----
     float rx = boxX + boxW + 18.0f * u;
     float rw = x + cardW - rx - 18.0f * u;
     float ry = boxY + 2.0f * u;
@@ -1011,7 +1664,6 @@ void drawHallOfMeat(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
     std::snprintf(buf, sizeof(buf), "%d", std::max(0, t.brokenBones));
     drawStat(ry + 126.0f * u, "BROKEN BONES", buf, t.brokenBones > 0 ? C_RED : C_GREEN);
 
-    // ---- Bottom Stand-Up Prompt ----
     float footY = y + cardH - 36.0f * u;
     float pGlow = 0.74f + 0.26f * std::sin(animTime * 6.5f);
     const char* prompt = t.hasMarker ? "[SPACE] STAND UP    •    [T] TELEPORT MARKER" : "[SPACE] STAND UP";
@@ -1030,9 +1682,9 @@ void drawQuickControlsGuide(QuadBatch& qb, const FontAtlas& font, const HudTelem
 
     qb.rect(0.0f, 0.0f, (float)w, (float)h, Vec4(0.02f, 0.03f, 0.045f, 0.68f));
 
-    float gu = std::min(u, std::min((float)w / 920.0f, (float)h / 580.0f));
-    float mw = 840.0f * gu;
-    float mh = 492.0f * gu;
+    float gu = std::min(u, std::min((float)w / 920.0f, (float)h / 600.0f));
+    float mw = 860.0f * gu;
+    float mh = 528.0f * gu;
     float mx = ((float)w - mw) * 0.5f;
     float my = ((float)h - mh) * 0.5f;
 
@@ -1041,14 +1693,14 @@ void drawQuickControlsGuide(QuadBatch& qb, const FontAtlas& font, const HudTelem
     qb.rectOutline(mx, my, mw, mh, 1.0f, Vec4(1.0f, 1.0f, 1.0f, 0.10f));
     qb.rect(mx, my, mw, 3.5f * gu, rgba(C_GOLD, 0.98f));
 
-    float hdrH = 48.0f * gu;
+    float hdrH = 46.0f * gu;
     rectGradH(qb, mx, my + 3.5f * gu, mw, hdrH - 3.5f * gu,
               rgba(C_GOLD, 0.12f), rgba(C_GOLD, 0.0f));
     qb.rect(mx, my + hdrH, mw, 1.0f, Vec4(1.0f, 1.0f, 1.0f, 0.10f));
 
-    font.draw(qb, mx + 20.0f * gu, my + 12.0f * gu, 22.0f * gu,
+    font.draw(qb, mx + 20.0f * gu, my + 11.0f * gu, 21.0f * gu,
               rgba(C_WHITE, 1.0f), "SKATEPEDIA  //  CONTROLS & TRICK GUIDE", true, 0.14f);
-    font.drawAligned(qb, mx + mw - 20.0f * gu, my + 17.0f * gu, 13.5f * gu,
+    font.drawAligned(qb, mx + mw - 20.0f * gu, my + 16.0f * gu, 13.0f * gu,
                      rgba(C_GOLD_HI, 0.96f), "[TAB / H] CLOSE   •   [ESC] SETTINGS", 2, true, 0.08f);
 
     float colGap = 24.0f * gu;
@@ -1057,70 +1709,83 @@ void drawQuickControlsGuide(QuadBatch& qb, const FontAtlas& font, const HudTelem
     float colR = colL + colW + colGap;
 
     auto drawSec = [&](float sx, float sy, const char* title, const Vec3& col) {
-        qb.rect(sx, sy + 2.0f * gu, 3.0f * gu, 13.0f * gu, rgba(col, 0.96f));
-        font.draw(qb, sx + 9.0f * gu, sy, 14.5f * gu, rgba(col, 0.98f), title, true, 0.10f);
-        qb.rect(sx, sy + 19.0f * gu, colW, 1.0f, Vec4(1.0f, 1.0f, 1.0f, 0.10f));
+        qb.rect(sx, sy + 2.0f * gu, 3.0f * gu, 12.5f * gu, rgba(col, 0.96f));
+        font.draw(qb, sx + 9.0f * gu, sy, 14.0f * gu, rgba(col, 0.98f), title, true, 0.10f);
+        qb.rect(sx, sy + 18.0f * gu, colW, 1.0f, Vec4(1.0f, 1.0f, 1.0f, 0.10f));
     };
 
     auto drawRow = [&](float sx, float sy, const char* key, const char* desc, const Vec3& col) {
-        float kw = 108.0f * gu;
-        float kh = 21.0f * gu;
+        float kw = 104.0f * gu;
+        float kh = 19.5f * gu;
         qb.rect(sx, sy, kw, kh, Vec4(0.11f, 0.13f, 0.17f, 0.90f));
         qb.rect(sx, sy, 2.5f * gu, kh, rgba(col, 0.92f));
-        font.drawAligned(qb, sx + kw * 0.5f + 1.0f * gu, sy + 4.5f * gu, 12.0f * gu,
+        float kSz = fitTextPx(font, key, 11.5f * gu, kw - 10.0f * gu);
+        font.drawAligned(qb, sx + kw * 0.5f + 1.0f * gu, sy + (kh - kSz) * 0.5f, kSz,
                          rgba(col, 0.98f), key, 1, false, 0.04f);
-        font.draw(qb, sx + kw + 10.0f * gu, sy + 4.0f * gu, 13.0f * gu,
+        float dSz = fitTextPx(font, desc, 12.5f * gu, colW - kw - 12.0f * gu);
+        font.draw(qb, sx + kw + 10.0f * gu, sy + (kh - dSz) * 0.5f, dSz,
                   rgba(C_WHITE, 0.92f), desc, false, 0.0f);
     };
 
-    float ly = my + hdrH + 14.0f * gu;
-    float step = 27.0f * gu;
-    drawSec(colL, ly, "KEYBOARD RIDING & FLIPS", C_GOLD); ly += 26.0f * gu;
-    drawRow(colL, ly, "W / S",        "Push / Brake",                      C_GOLD); ly += step;
-    drawRow(colL, ly, "A / D",        "Carve / Mid-Air Spin",              C_GOLD); ly += step;
-    drawRow(colL, ly, "SPACE / CTRL", "Crouch Charge & Ollie Pop",         C_GOLD); ly += step;
-    drawRow(colL, ly, "ALT / N",      "Nollie Stance Pop",                 C_GOLD); ly += step;
-    drawRow(colL, ly, "ARROWS / IJKL","8-Way Flips (2x=Dbl, Air=Late)",    C_GOLD); ly += step;
-    drawRow(colL, ly, "Q / E",        "Grabs (+ Dir Tweak / Fingerflip)",  C_GOLD); ly += step;
-    drawRow(colL, ly, "Z / X",        "Manual / Nose Manual / Grind",      C_GOLD); ly += step;
-    drawRow(colL, ly, "R",            "Powerslide / Revert / Varial",      C_GOLD); ly += step;
-    drawRow(colL, ly, "SHIFT",        "Pump Transition & Downhill Tuck",   C_GOLD); ly += step;
-    drawRow(colL, ly, "B  |  F  |  G","Darkslide | Walk/Caveman | Stance", C_GOLD);
+    float ly = my + hdrH + 12.0f * gu;
+    float step = 24.0f * gu;
+    drawSec(colL, ly, "KEYBOARD RIDING, ON-FOOT & SKITCH", C_GOLD); ly += 23.0f * gu;
+    drawRow(colL, ly, "W / S",        "Push / Brake (Walk / Back On Foot)",     C_GOLD); ly += step;
+    drawRow(colL, ly, "A / D",        "Carve / Mid-Air Spin / Strafe",          C_GOLD); ly += step;
+    drawRow(colL, ly, "SPACE / CTRL", "Ollie Pop  |  Jump On Foot",             C_GOLD); ly += step;
+    drawRow(colL, ly, "F / PAD Y",    "Walk (Board in Hand) / Caveman Throw",   C_EMERALD); ly += step;
+    drawRow(colL, ly, "SHIFT",        "Sprint On Foot / Pump / Tuck / Skitch",  C_GOLD); ly += step;
+    drawRow(colL, ly, "ALT / N",      "Nollie Stance Pop",                      C_GOLD); ly += step;
+    drawRow(colL, ly, "ARROWS / IJKL","8-Way Flips (2x=Dbl, Air=Late)",         C_GOLD); ly += step;
+    drawRow(colL, ly, "Q / E",        "Grabs (+ Dir Tweak / Fingerflip)",       C_GOLD); ly += step;
+    drawRow(colL, ly, "Z / X",        "Manual / Nose Manual / Grind",           C_GOLD); ly += step;
+    drawRow(colL, ly, "R  |  B  |  G","Powerslide/Revert | Darkslide | Stance", C_GOLD); ly += step;
+    drawRow(colL, ly, "AIR + WALL",   "Wallride Walls (SPACE = Wallie!)",       C_GOLD); ly += step + 8.0f * gu;
 
-    float ry = my + hdrH + 14.0f * gu;
-    drawSec(colR, ry, "MOUSE FLICK-IT & GAMEPAD", C_CYAN); ry += 26.0f * gu;
-    drawRow(colR, ry, "LMB DRAG",     "Flick-It Stick (Ollie/Flip/Scoop)", C_CYAN); ry += step;
-    drawRow(colR, ry, "RMB / P",      "Toggle Flick-It Pointer Lock",      C_CYAN); ry += step;
-    drawRow(colR, ry, "L / R STICK",  "Dual-Stick Carve & Flick-It",       C_CYAN); ry += step + 8.0f * gu;
+    drawSec(colL, ly, "SKATE 3 RADIO & AUDIO", C_GREEN); ly += 23.0f * gu;
+    drawRow(colL, ly, "AUDIO MENU",   "3 Radio Stations (Punk / Lo-Fi / Surf)", C_GREEN); ly += step;
+    drawRow(colL, ly, "U",            "Quick Mute / Unmute Audio",              C_GREEN);
 
-    drawSec(colR, ry, "HALL OF MEAT (RAGDOLL BAIL)", C_RED); ry += 26.0f * gu;
-    drawRow(colR, ry, "CTRL + B",     "Manual Hall of Meat Bail Dive",     C_RED); ry += step;
-    drawRow(colR, ry, "1 / 2 / 3 / 4","Torpedo / Cannonball / Eagle / Judo",C_RED); ry += step;
-    drawRow(colR, ry, "WASD  |  SPC", "Mid-Air Spin  |  Stand Up",         C_RED); ry += step + 8.0f * gu;
+    float ry = my + hdrH + 12.0f * gu;
+    drawSec(colR, ry, "MOUSE FLICK-IT & GAMEPAD", C_CYAN); ry += 23.0f * gu;
+    drawRow(colR, ry, "LMB DRAG",     "Flick-It Stick (Ollie/Flip/Scoop)",      C_CYAN); ry += step;
+    drawRow(colR, ry, "RMB / P",      "Toggle Flick-It Pointer Lock",           C_CYAN); ry += step;
+    drawRow(colR, ry, "L / R STICK",  "Dual-Stick Carve & Flick-It",            C_CYAN); ry += step + 8.0f * gu;
 
-    drawSec(colR, ry, "WORLD WARPS & SETTINGS", C_GOLD_HI); ry += 26.0f * gu;
-    drawRow(colR, ry, "1 - 6",        "Fast Travel 6 Port Carverton Spots",C_GOLD_HI); ry += step;
-    drawRow(colR, ry, "M / T",        "Set / Teleport Session Marker",     C_GOLD_HI); ry += step;
-    drawRow(colR, ry, "O / K / L / V","Outfit / Deck / Time / Camera",     C_GOLD_HI);
+    drawSec(colR, ry, "OBJECT DROPPER, SLOW-MO & BAILS", C_RED); ry += 23.0f * gu;
+    drawRow(colR, ry, "J",            "Object Dropper (Wheel/[] Q/E Click X)",  C_GREEN); ry += step;
+    drawRow(colR, ry, "C",            "Toggle Slow-Mo Filmer Cam (0.35X)",      C_CYAN);  ry += step;
+    drawRow(colR, ry, "CTRL + B",     "Manual Hall of Meat Bail Dive",          C_RED);   ry += step;
+    drawRow(colR, ry, "1 / 2 / 3 / 4","Torpedo / Cannonball / Eagle / Judo",    C_RED);   ry += step;
+    drawRow(colR, ry, "WASD  |  SPC", "Mid-Air Spin  |  Stand Up",              C_RED);   ry += step + 8.0f * gu;
 
-    font.drawAligned(qb, mx + mw * 0.5f, my + mh - 26.0f * gu, 12.5f * gu,
-                     rgba(C_SUB, 0.88f),
-                     "TIP: Hold [SHIFT] to pump bowls & tuck downhill on Observatory Hill • Press [ESC] for Graphics, Audio & Fast Travel!",
-                     1, false, 0.0f);
+    drawSec(colR, ry, "10-DISTRICT WARPS & SECRETS", C_GOLD_HI); ry += 23.0f * gu;
+    drawRow(colR, ry, "1 - 9, 0",     "Fast Travel All 10 Districts (800x640m)",C_GOLD_HI); ry += step;
+    drawRow(colR, ry, "M / T",        "Set / Teleport Session Marker",          C_GOLD_HI); ry += step;
+    drawRow(colR, ry, "O / K / L / V","Outfit / Deck / Time / Camera",          C_GOLD_HI);
+
+    const char* tip = "TIP: Press [F] to walk carrying your board & sprint [SHIFT] + [F] for Running Caveman • Find all 12 Golden Secret Decks!";
+    float tipSz = fitTextPx(font, tip, 12.0f * gu, mw - 40.0f * gu);
+    font.drawAligned(qb, mx + mw * 0.5f, my + mh - 24.0f * gu, tipSz,
+                     rgba(C_SUB, 0.90f), tip, 1, false, 0.0f);
 }
 
 // ---- 9. Ultra-Clean Subtle Bottom-Center Whisper Hint ----
 void drawWhisperHint(QuadBatch& qb, const FontAtlas& font, const HudTelemetry& t,
                      bool showHints, int w, int h, float u) {
-    if (!showHints || t.showGuide || t.hallOfMeatActive) return;
+    if (!showHints || t.showGuide || t.hallOfMeatActive || t.dropperActive) return;
     if (!t.currentTrick.empty() && t.currentTrickTimer > 0.01f) return;
 
-    const char* hint = "WASD Ride  •  Space Ollie  •  Arrows / Mouse Flick-It  •  1-6 Districts  •  ESC Menu";
-    float sz = 12.5f * u;
+    const char* hint = "WASD Ride  •  Space Ollie  •  F Walk/Skate  •  1-0 Districts  •  J Dropper  •  ESC Menu";
+    float sz = 12.2f * u;
     float tw = font.measure(hint, sz);
     float maxW = (float)w - 520.0f * u;
     if (tw > maxW) {
-        hint = "WASD Ride  •  Space Ollie  •  1-6 Warps  •  ESC Menu";
+        hint = "WASD Ride  •  Space Ollie  •  F Walk/Skate  •  1-0 Districts  •  ESC Menu";
+        tw = font.measure(hint, sz);
+    }
+    if (tw > maxW) {
+        hint = "WASD Ride  •  F Walk/Skate  •  1-0 Districts  •  ESC Menu";
         tw = font.measure(hint, sz);
     }
     float bw = tw + 60.0f * u;
@@ -1143,6 +1808,8 @@ void Hud::init(const char* fontPath) {
     animTime_ = 0.0f;
     displayedScore_ = 0.0f;
     smoothSpeed_ = 0.0f;
+    smoothRadarYaw_ = 0.0f;
+    hasRadarYaw_ = false;
     multPulse_ = 0.0f;
     lastMult_ = 1;
     trickPop_ = 0.0f;
@@ -1151,6 +1818,8 @@ void Hud::init(const char* fontPath) {
     lastGap_[0] = '\0';
     challengePop_ = 0.0f;
     lastChallenge_[0] = '\0';
+    milestonePop_ = 0.0f;
+    lastMilestone_[0] = '\0';
     hasTimeSample_ = false;
     lastSteadyUs_ = 0;
 }
@@ -1169,6 +1838,7 @@ void Hud::draw(const HudTelemetry& t, int w, int h) {
     fallback.gameplay.showFlickAnalyzer = t.showFlickAnalyzer;
     fallback.gameplay.showTrickFeed = t.showTrickFeed;
     fallback.gameplay.showWhisperHints = t.showWhisperHints;
+    fallback.gameplay.showMinimap = t.showMinimap;
     fallback.gameplay.speedUnit = t.speedUnit;
     draw(t, fallback, nullptr, w, h);
 }
@@ -1200,6 +1870,13 @@ void Hud::draw(const HudTelemetry& t, const GameSettings& settings, PauseMenu* m
 
     smoothSpeed_ = damp(smoothSpeed_, std::max(0.0f, t.speedKmh), 16.0f, dt);
 
+    if (!hasRadarYaw_) {
+        smoothRadarYaw_ = t.playerYaw;
+        hasRadarYaw_ = true;
+    } else {
+        smoothRadarYaw_ = dampAngle(smoothRadarYaw_, t.playerYaw, 14.0f, dt);
+    }
+
     if (t.mult > lastMult_) multPulse_ = 1.0f;
     lastMult_ = std::max(1, t.mult);
     multPulse_ = std::max(0.0f, multPulse_ - dt * 2.4f);
@@ -1228,37 +1905,56 @@ void Hud::draw(const HudTelemetry& t, const GameSettings& settings, PauseMenu* m
     }
     challengePop_ = std::max(0.0f, challengePop_ - dt * 3.5f);
 
+    if (t.milestoneBanner[0] && std::strcmp(t.milestoneBanner, lastMilestone_) != 0) {
+        milestonePop_ = 1.0f;
+        copyStrBuf(lastMilestone_, sizeof(lastMilestone_), t.milestoneBanner);
+    } else if (!t.milestoneBanner[0]) {
+        lastMilestone_[0] = '\0';
+    }
+    milestonePop_ = std::max(0.0f, milestonePop_ - dt * 3.2f);
+
     const float u = clampf(std::min((float)w / 1280.0f, (float)h / 720.0f), 0.72f, 1.45f);
     const float margin = 20.0f * u;
     const bool menuOpen = (menu != nullptr && menu->isOpen());
 
-    const bool showFps   = settings.graphics.showFps;
-    const bool showFlick = settings.gameplay.showFlickAnalyzer;
-    const bool showFeed  = settings.gameplay.showTrickFeed;
-    const bool showHints = settings.gameplay.showWhisperHints;
-    const int  speedUnit = settings.gameplay.speedUnit;
+    const bool showFps     = settings.graphics.showFps;
+    const bool showFlick   = settings.gameplay.showFlickAnalyzer;
+    const bool showFeed    = settings.gameplay.showTrickFeed;
+    const bool showHints   = settings.gameplay.showWhisperHints;
+    const bool showMinimap = settings.gameplay.showMinimap && t.showMinimap;
+    const int  speedUnit   = settings.gameplay.speedUnit;
 
     qb_.begin(w, h);
 
     if (!menuOpen) {
-        // 1. Top-Left District & Own-The-Spot Challenge Pill
-        drawTopLeftDistrict(qb_, font_, t, margin, u);
+        // 1. Top-Left District, Board Sales Career, Gaps, Secrets & Own-The-Spot Pill
+        float topLeftBottomY = drawTopLeftDistrict(qb_, font_, t, margin, u);
+
+        // 1B. Mid-Left Circular Rotating Mini-Map Radar
+        drawMinimapRadar(qb_, font_, t, showMinimap, topLeftBottomY, margin, h, u, animTime_, smoothRadarYaw_);
+
+        // 1C. Top-Center Active Mode Timer & Deathrace Gate Split Strip
+        float activeModeBottomY = drawActiveModeStrip(qb_, font_, t, w, margin, u, animTime_);
 
         // 2. Bottom-Left Skate 3 Score, Multiplier & Stacked Trick Feed
         drawBottomLeftCluster(qb_, font_, t, showFeed, margin, h, u, animTime_, displayedScore_, multPulse_);
 
-        // 3. Bottom-Right Minimalist Flick-It Analyzer, Speedometer, Stance & Air
+        // 3. Bottom-Right Minimalist Flick-It Analyzer, Speedometer, Stance, On-Foot Pill & Air
         drawBottomRightTelemetry(qb_, font_, t, showFlick, speedUnit, w, h, margin, u, animTime_, smoothSpeed_);
 
-        // 4. Cinematic Top-Center & Lower-Center Banners
+        // 4. Cinematic Top-Center & Lower-Center Banners (District, Secret Spot, Milestone, Challenge, Gap, Trick)
         bool gapVisible = false;
-        drawBanners(qb_, font_, t, w, h, u, trickPop_, gapPop_, challengePop_, gapVisible);
+        drawBanners(qb_, font_, t, w, h, u, animTime_, activeModeBottomY,
+                    trickPop_, gapPop_, challengePop_, milestonePop_, gapVisible);
+
+        // 4B. Contextual Skitch Prompts & Object Dropper Toolbar
+        drawContextualPrompts(qb_, font_, t, w, h, u, animTime_, gapVisible);
 
         // 5. Sleek Minimal Balance Arcs (Grind / Manual / Lip)
         drawBalanceArcs(qb_, font_, t, w, h, u, animTime_, gapVisible);
 
-        // 6. Top-Right Minimal Status Strip & [ESC] MENU Pill
-        drawTopRightStatus(qb_, font_, t, showFps, w, h, u);
+        // 6. Top-Right Status Strip, [ESC] MENU Pill, Slow-Mo Camcorder Badge & Radio Toast
+        drawTopRightStatus(qb_, font_, t, showFps, w, h, u, animTime_);
 
         // 7. Quiet Bottom-Center Whisper Hint
         drawWhisperHint(qb_, font_, t, showHints, w, h, u);

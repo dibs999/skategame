@@ -176,7 +176,7 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
         // corridor (X[-118, -86], Z[74, 94]) completely open for 100 km/h runouts!
         unsigned palmSeed = 5001;
         const float southPalmXs[] = {
-            -182.0f, -173.0f,                   // West coastal corner
+            -173.0f,                            // West coastal corner (open X<-174 for D10 Coastal Arch Bridge!)
             -63.0f, -52.0f, -40.0f, -31.0f,     // Mid-West promenade (between Lot & Pier)
             16.0f, 25.0f,                       // East Pier Plaza framing
             76.0f, 92.0f, 108.0f, 126.0f, 144.0f, 162.0f, 178.0f // Beachfront Palm Avenue
@@ -191,10 +191,30 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
         // Coastal gooseneck streetlights along Oceanview Blvd south promenade
         // (addSeawallPromenade already places coastal lamps along Z=112.65; registerLight=false here
         // so District 5 registers only its exact 4 canonical floodlights!)
-        const float lampXs[] = { -175.0f, -148.0f, -124.0f, -74.0f, -46.0f, 20.0f, 84.0f, 118.0f, 154.0f };
+        const float lampXs[] = { -170.0f, -148.0f, -124.0f, -74.0f, -46.0f, 20.0f, 84.0f, 118.0f, 154.0f };
         for (float lx : lampXs) {
             world_props::addStreetlight(B, W, spatialCell(lx, 92.3f), {lx, 0.0f, 92.3f}, -PI * 0.5f, 6.8f, false);
         }
+
+        // V4 Outer-District Gateway Truss Arches straddling Oceanview Blvd (Z[78, 92]):
+        //   1) West Gateway at X=-178 -> welcomes skaters onto D10 Coastal Arch Bridge (-188, 0, +96)!
+        //   2) East Gateway at X=+184 -> welcomes skaters onto D8 Industrial Harbor Wharf (X=+190)!
+        auto addBoulevardGatewayArch = [&](float gx, MatId bannerMat) {
+            int cG = spatialCell(gx, 85.0f);
+            auto& steel = B.get(cG, MAT_METAL_STEEL, true, LOD_OBSTACLE);
+            steel.setColor({0.30f, 0.35f, 0.42f}, 1.0f);
+            steel.setUVScale(0.45f);
+            const float zN = 76.6f, zS = 93.4f, archH = 7.4f;
+            steel.trussColumn({gx, 0.0f, zN}, archH, 0.90f, 0.90f, 4, 0.08f, 0.04f);
+            steel.trussColumn({gx, 0.0f, zS}, archH, 0.90f, 0.90f, 4, 0.08f, 0.04f);
+            steel.trussSpan({gx, archH - 0.45f, zN}, {gx, archH - 0.45f, zS}, 0.90f, 0.90f, 10, 0.08f, 0.04f);
+            addOverheadBanner(B, {gx, 0.0f, zN + 0.9f}, {gx, 0.0f, zS - 0.9f},
+                              5.1f, 6.95f, {1.0f, 0.0f, 0.0f}, bannerMat, LOD_OBSTACLE);
+            world_props::addPoleFlag(B, cG, {gx, 0.0f, zN - 0.55f}, 0.0f, 8.2f, bannerMat);
+            world_props::addPoleFlag(B, cG, {gx, 0.0f, zS + 0.55f}, 0.0f, 8.2f, bannerMat);
+        };
+        addBoulevardGatewayArch(-178.0f, MAT_BANNER_1);
+        addBoulevardGatewayArch( 184.0f, MAT_BANNER_2);
 
         // Waxed red & yellow street curbs along Oceanview Blvd south promenade (grindable!)
         // West-Mid red curb (between Street Lot & Pier Plaza)
@@ -253,6 +273,31 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
         // Pier entrance sponsor banners & waving flags flanking the Pier sightline
         world_props::addPoleFlag(B, spatialCell(-26.0f, 108.5f), {-26.0f, 0.0f, 108.5f}, 0.15f, 6.2f, MAT_BANNER_1);
         world_props::addPoleFlag(B, spatialCell( 10.0f, 108.5f), { 10.0f, 0.0f, 108.5f}, 0.15f, 6.2f, MAT_BANNER_2);
+
+        // V3 Waterfront Promenade Street-Density Props (all clear of Warp #5 (-8,0,104), Pier ramp & AI Path 5!)
+        // Crisp painted coastal crosswalks across Oceanview Blvd connecting Downtown/Memorial/Beach/Pier!
+        world_props::addCrosswalk(ctx, {-126.0f, 0.0f, 85.0f}, PI * 0.5f, 13.0f, 3.0f);
+        world_props::addCrosswalk(ctx, {  -8.0f, 0.0f, 85.0f}, PI * 0.5f, 13.0f, 3.0f);
+        world_props::addCrosswalk(ctx, {  50.0f, 0.0f, 85.0f}, PI * 0.5f, 13.0f, 3.0f);
+        world_props::addCrosswalk(ctx, { 115.0f, 0.0f, 85.0f}, PI * 0.5f, 13.0f, 3.0f);
+
+        // Grindable chrome bike racks flanking Pier Approach Plaza
+        world_props::addBikeRack(ctx, {-28.5f, 0.0f, 96.4f}, 0.0f);
+        world_props::addBikeRack(ctx, { 13.8f, 0.0f, 96.4f}, 0.0f);
+
+        // Colorful coastal café umbrellas along West Pier Promenade terrace
+        world_props::addCafeUmbrella(ctx, {-49.5f, 0.0f, 97.2f},  0.35f, {0.16f, 0.64f, 0.78f});
+        world_props::addCafeUmbrella(ctx, {-33.5f, 0.0f, 97.2f}, -0.40f, {0.94f, 0.42f, 0.24f});
+
+        // Street trash bins & skateable utility electrical box along promenade edge
+        world_props::addTrashBin(ctx, {-42.5f, 0.0f, 95.6f}, 0.0f);
+        world_props::addTrashBin(ctx, {-25.8f, 0.0f, 95.6f}, 0.0f);
+        world_props::addTrashBin(ctx, { 11.8f, 0.0f, 95.6f}, 0.0f);
+        world_props::addTrashBin(ctx, { 22.2f, 0.0f, 96.2f}, 0.0f);
+        world_props::addElectricalBox(ctx, {-61.8f, 0.0f, 95.4f}, 0.0f);
+
+        // Classic Skate 3 angled yellow street pole jam launching East along West Promenade!
+        world_props::addPoleJam(ctx, {-60.0f, 0.0f, 104.2f}, 0.08f, 1.05f);
     }
 
     // ------------------------------------------------------------------------
@@ -409,6 +454,19 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
         world_props::addSponsorBanner(B, spatialCell(-167.8f, 101.0f),
                                       {-167.8f, 0.0f, 101.0f}, PI * 0.5f, 6.4f, 1.9f, 3.2f, MAT_BANNER_1);
 
+        // V3 Waterfront Street Lot Parked Coastal Cars, Pole Jam & Street Props
+        // Cars sit cleanly inside outer north (Z=94.6) & south (Z=107.6) parking bays, keeping
+        // the entire Z[97, 105] barrier-gap/rail/manny-pad corridor 100% open to shred!
+        world_props::addParkedCar(ctx, {-154.0f, lotY,  94.6f}, 0.0f, {0.92f, 0.34f, 0.22f}); // sunset coral
+        world_props::addParkedCar(ctx, {-133.0f, lotY,  94.6f}, PI,   {0.14f, 0.62f, 0.70f}); // surf teal
+        world_props::addParkedCar(ctx, {-148.0f, lotY, 107.6f}, 0.0f, {0.94f, 0.74f, 0.20f}); // California gold
+        world_props::addParkedCar(ctx, { -96.0f, lotY, 107.6f}, PI,   {0.94f, 0.94f, 0.91f}); // pearl white
+
+        // Street-lot launch pole jam aimed into Manny Pad & Barrier Gap + utility box & trash bin
+        world_props::addPoleJam(ctx, {-138.0f, lotY, 104.2f}, 0.12f, 1.02f);
+        world_props::addTrashBin(ctx, {-166.2f, lotY, 100.8f}, 0.0f);
+        world_props::addElectricalBox(ctx, {-69.8f, lotY, 96.8f}, PI * 0.5f);
+
         // District 5 Floodlight #1: (-120, 9, 100) — tower anchored on North fence line aiming South
         world_props::addFloodlightTower(B, W, spatialCell(-120.0f, 92.8f),
                                         {-120.0f, 0.0f, 92.8f}, PI * 0.5f, 9.8f, false);
@@ -423,17 +481,20 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
         const float pz0 = PIER_Z0, pz1 = PIER_Z1; // 112..148 (36m out over Pacific!)
         const float py  = PIER_Y;                 // +0.55m
 
-        // 1) Main Timber-Planked Pier Deck (split at X = 0 across Cell 13 & Cell 14!)
+        // 1) Main Timber-Planked Pier Deck (Nano Banana MAT_PIER_WOOD, split at X = 0 across Cell 13 & Cell 14!)
+        //    U runs along X (plank length), V runs along Z (pier walk direction -> authentic cross-planks!)
         auto emitPierDeck = [&](float x0, float x1) {
             int cell = spatialCell(0.5f * (x0 + x1), 130.0f);
-            auto& wood = B.get(cell, MAT_WOOD_SLAT, true, LOD_MACRO);
-            wood.setColor({0.95f, 0.90f, 0.82f}, 1.0f);
-            wood.setUVScale(0.32f);
-            wood.bevelBoxMinMax({x0, py - 0.28f, pz0}, {x1, py, pz1}, 0.03f, true, 0.78f);
+            auto& pier = B.get(cell, MAT_PIER_WOOD, true, LOD_MACRO);
+            pier.setColor({1.0f, 0.99f, 0.96f}, 1.0f);
+            pier.setUVScale(0.38f);
+            pier.bevelBoxMinMax({x0, py - 0.28f, pz0}, {x1, py, pz1}, 0.03f, true, 0.78f);
 
             // Perimeter heavy timber deck fascia beam
-            wood.setColor({0.78f, 0.70f, 0.60f}, 1.0f);
-            wood.boxMinMax({x0, py - 0.52f, pz1 - 0.35f}, {x1, py - 0.26f, pz1 + 0.04f}, true, 0.70f);
+            auto& beam = B.get(cell, MAT_WOOD_SLAT, true, LOD_MACRO);
+            beam.setColor({0.78f, 0.70f, 0.60f}, 1.0f);
+            beam.setUVScale(0.35f);
+            beam.boxMinMax({x0, py - 0.52f, pz1 - 0.35f}, {x1, py - 0.26f, pz1 + 0.04f}, true, 0.70f);
         };
         emitPierDeck(px0, 0.0f);
         emitPierDeck(0.0f, px1);
@@ -482,10 +543,10 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
             // Split entry ramp cleanly at X = 0 across Cell 13 & Cell 14
             auto emitEntryRamp = [&](float x0, float x1) {
                 float rcx = 0.5f * (x0 + x1);
-                auto& wood = B.get(spatialCell(rcx, 110.0f), MAT_WOOD_SLAT, true, LOD_OBSTACLE);
-                wood.setColor({0.95f, 0.90f, 0.82f}, 1.0f);
-                wood.setUVScale(0.35f);
-                wood.bank({rcx, 0.0f, rampZ0}, {0.0f, 0.0f, 1.0f}, x1 - x0, rampZ1 - rampZ0, py, true, false);
+                auto& pier = B.get(spatialCell(rcx, 110.0f), MAT_PIER_WOOD, true, LOD_OBSTACLE);
+                pier.setColor({1.0f, 0.98f, 0.95f}, 1.0f);
+                pier.setUVScale(0.38f);
+                pier.bank({rcx, 0.0f, rampZ0}, {0.0f, 0.0f, 1.0f}, x1 - x0, rampZ1 - rampZ0, py, true, false);
             };
             emitEntryRamp(rampX0, 0.0f);
             emitEntryRamp(0.0f, rampX1);
@@ -495,13 +556,13 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
             auto addPierEntrySteps = [&](float sx0, float sx1, float railX) {
                 float scx = 0.5f * (sx0 + sx1);
                 int cell = spatialCell(scx, 110.6f);
-                auto& wood = B.get(cell, MAT_WOOD_SLAT, true, LOD_OBSTACLE);
-                wood.setColor({0.90f, 0.84f, 0.74f}, 1.0f);
-                wood.setUVScale(0.45f);
+                auto& pier = B.get(cell, MAT_PIER_WOOD, true, LOD_OBSTACLE);
+                pier.setColor({0.98f, 0.96f, 0.92f}, 1.0f);
+                pier.setUVScale(0.42f);
                 const int steps = 3;
                 const float sRise = py / (float)steps;
                 const float sRun  = 0.75f;
-                wood.staircase({scx, py, pz0}, {0.0f, 0.0f, -1.0f}, sx1 - sx0, steps, sRise, sRun, true, 0.0f);
+                pier.staircase({scx, py, pz0}, {0.0f, 0.0f, -1.0f}, sx1 - sx0, steps, sRise, sRun, true, 0.0f);
                 for (int i = 0; i < steps; i++) {
                     float zHi = pz0 - i * sRun;
                     float zLo = zHi - sRun;
@@ -606,17 +667,19 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
             const float porchY = py + 0.42f; // 0.97m
             const float roofY  = 3.95f;
             int cell = spatialCell(-21.5f, 128.0f);
+            auto& pier  = B.get(cell, MAT_PIER_WOOD, true, LOD_OBSTACLE);
             auto& wood  = B.get(cell, MAT_WOOD_SLAT, true, LOD_OBSTACLE);
+            auto& store = B.get(cell, MAT_STOREFRONT_1, true, LOD_OBSTACLE);
+            auto& awn   = B.get(cell, MAT_AWNING, true, LOD_OBSTACLE);
             auto& metal = B.get(cell, MAT_CORRUGATED_METAL, true, LOD_OBSTACLE);
-            auto& glass = B.get(cell, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
             auto& chrom = B.get(cell, MAT_METAL_CHROME, true, LOD_OBSTACLE);
             auto& ban   = B.get(cell, MAT_BANNER_1, false, LOD_OBSTACLE);
             auto& skW   = B.get(cell, MAT_SKATELITE, true, LOD_OBSTACLE);
 
-            // Wrap-around grindable timber porch platform (y = 0.55..0.97m)
-            wood.setColor({0.88f, 0.82f, 0.72f}, 1.0f);
-            wood.setUVScale(0.45f);
-            wood.bevelBoxMinMax({-26.2f, py, 121.5f}, {-16.2f, porchY, 134.5f}, 0.025f, false, 0.78f);
+            // Wrap-around grindable timber porch platform (y = 0.55..0.97m, Nano Banana MAT_PIER_WOOD!)
+            pier.setColor({0.95f, 0.92f, 0.86f}, 1.0f);
+            pier.setUVScale(0.45f);
+            pier.bevelBoxMinMax({-26.2f, py, 121.5f}, {-16.2f, porchY, 134.5f}, 0.025f, false, 0.78f);
             ctx.addSolid({{-26.2f, py, 121.5f}, {-16.2f, porchY, 134.5f}, SURF_WOOD});
 
             // Chrome angle-iron coping + chained grind edges on East & South porch perimeter!
@@ -633,12 +696,30 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
             wood.bevelBoxMinMax({-25.6f, porchY, 123.0f}, {-18.2f, roofY - 0.25f, 132.5f}, 0.04f, false, 0.76f);
             ctx.addSolid({{-25.6f, porchY, 123.0f}, {-18.2f, roofY, 132.5f}, SURF_WOOD});
 
-            // Warm coastal shop window & door glazing facing East onto the pier boardwalk
-            glass.setColor({0.95f, 0.86f, 0.68f}, 1.0f);
-            glass.setUVScale(0.35f);
-            glass.quadUV({-18.16f, porchY + 0.85f, 124.2f}, {-18.16f, porchY + 0.85f, 128.4f},
-                         {-18.16f, porchY + 2.30f, 128.4f}, {-18.16f, porchY + 2.30f, 124.2f},
-                         {1, 0, 0}, {0, 0}, {1.6f, 0}, {1.6f, 0.8f}, {0, 0.8f});
+            // California boardwalk retail storefront elevation facing East onto the pier boardwalk
+            store.setColor({1.0f, 0.98f, 0.94f}, 1.0f);
+            store.quadUV({-18.14f, porchY + 0.04f, 132.2f}, {-18.14f, porchY + 0.04f, 123.3f},
+                         {-18.14f, roofY - 0.28f,  123.3f}, {-18.14f, roofY - 0.28f,  132.2f},
+                         {1, 0, 0}, {0.0f, 0.0f}, {2.0f, 0.0f}, {2.0f, 1.0f}, {0.0f, 1.0f},
+                         0.85f, 0.85f, 1.0f, 1.0f);
+
+            // Colorful striped coastal boardwalk shop awning overhanging the East pier porch!
+            awn.setColor({1.0f, 0.98f, 0.94f}, 1.0f);
+            Vec3 awnN = Vec3(0.45f, 1.35f, 0.0f).normalized();
+            awn.quadUV({-14.65f, 3.16f, 133.2f}, {-14.65f, 3.16f, 122.3f},
+                       {-16.12f, 3.68f, 122.3f}, {-16.12f, 3.68f, 133.2f},
+                       awnN, {0.0f, 0.0f}, {3.2f, 0.0f}, {3.2f, 0.75f}, {0.0f, 0.75f},
+                       0.88f, 0.88f, 1.0f, 1.0f);
+            awn.quadUV({-14.65f, 3.14f, 122.3f}, {-14.65f, 3.14f, 133.2f},
+                       {-16.12f, 3.66f, 133.2f}, {-16.12f, 3.66f, 122.3f},
+                       -awnN, {3.2f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.75f}, {3.2f, 0.75f},
+                       0.68f, 0.68f, 0.76f, 0.76f);
+            // Striped front valance flap along x = -14.65
+            awn.quadUV({-14.65f, 2.90f, 133.2f}, {-14.65f, 2.90f, 122.3f},
+                       {-14.65f, 3.16f, 122.3f}, {-14.65f, 3.16f, 133.2f},
+                       {1, 0, 0}, {0.0f, 0.0f}, {3.2f, 0.0f}, {3.2f, 0.20f}, {0.0f, 0.20f},
+                       0.85f, 0.85f, 0.96f, 0.96f);
+
             // Porch roof support posts (4 timber columns along x = -16.55)
             wood.setColor({0.92f, 0.88f, 0.80f}, 1.0f);
             for (float cz : { 122.0f, 126.0f, 130.0f, 134.0f }) {
@@ -681,7 +762,7 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
         // 7) East Pier Box Ledge, Curved Marina Rail & Coastal Benches (X[+2, +10])
         {
             ctx.addCopingLedge(2.8f, 122.0f, 6.2f, 131.0f, py, py + 0.50f,
-                               MAT_WOOD_SLAT, true, EDGE_LEDGE, LOD_OBSTACLE);
+                               MAT_PIER_WOOD, true, EDGE_LEDGE, LOD_OBSTACLE);
 
             // Curved 3-segment Marina Rail (chained!)
             int cell = spatialCell(8.6f, 128.0f);
@@ -696,9 +777,13 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
             chrom.tubeRail(m2, m3, 0.042f, py, py, 0, 10, true, true);
             ctx.addEdgeChain({m0, m1, m2, m3}, {0, 1, 0}, EDGE_RAIL, false);
 
-            // Coastal pier benches near arrival deck
+            // Coastal pier benches, oceanfront café umbrellas & boardwalk trash bins (clear of pier skate runway!)
             world_props::addSkateBench(B, W, spatialCell(-22.0f, 114.4f), {-22.0f, py, 114.4f}, 0.0f, 2.6f, true);
             world_props::addSkateBench(B, W, spatialCell(  6.0f, 114.8f), {  6.0f, py, 114.8f}, 0.0f, 2.6f, true);
+            world_props::addTrashBin(ctx, {-24.8f, py, 114.2f}, 0.0f);
+            world_props::addTrashBin(ctx, {  8.8f, py, 114.6f}, 0.0f);
+            world_props::addCafeUmbrella(ctx, {8.6f, py, 117.8f},  0.30f, {0.14f, 0.62f, 0.78f});
+            world_props::addCafeUmbrella(ctx, {8.8f, py, 138.0f}, -0.45f, {0.95f, 0.50f, 0.22f});
         }
 
         // 8) Dramatic 2.4m Ocean-End Quarterpipe (X[-24.0, +8.0], Z[141.5, 147.8], lip y = 2.95m!)
@@ -903,19 +988,19 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
         addBeachCurb(76.0f, 88.0f);
         addBeachCurb(104.0f, 154.0f);
 
-        // Weathered wooden beach duckboard walkway (X[94.2, 99.6], clear of seawall palm at x=90 & Lifeguard ramp at x=92)
+        // Weathered wooden beach duckboard walkway (Nano Banana MAT_PIER_WOOD, X[94.2, 99.6])
         // Bridges smoothly over seawall promenade deck (y=0.08 -> 0.11m) onto golden dry sand!
         {
             int cell = spatialCell(96.9f, 111.0f);
-            auto& wood  = B.get(cell, MAT_WOOD_SLAT, true, LOD_OBSTACLE);
+            auto& pier  = B.get(cell, MAT_PIER_WOOD, true, LOD_OBSTACLE);
             auto& chrom = B.get(cell, MAT_METAL_CHROME, true, LOD_OBSTACLE);
-            wood.setColor({0.90f, 0.84f, 0.74f}, 1.0f);
-            wood.setUVScale(0.45f);
-            wood.bevelBoxMinMax({94.2f, 0.0f, 104.5f}, {99.6f, 0.11f, 116.8f}, 0.015f, false, 0.86f);
+            pier.setColor({0.98f, 0.96f, 0.92f}, 1.0f);
+            pier.setUVScale(0.45f);
+            pier.bevelBoxMinMax({94.2f, 0.0f, 104.5f}, {99.6f, 0.11f, 116.8f}, 0.015f, false, 0.86f);
             ctx.addSolid({{94.2f, 0.0f, 104.5f}, {99.6f, 0.11f, 116.8f}, SURF_WOOD});
             // Smooth roll-on/off aprons at both ends of duckboard
-            wood.bank({96.9f, 0.0f, 103.6f}, {0.0f, 0.0f,  1.0f}, 5.4f, 0.9f, 0.11f, true, false);
-            wood.bank({96.9f, 0.04f, 117.7f}, {0.0f, 0.0f, -1.0f}, 5.4f, 0.9f, 0.07f, true, false);
+            pier.bank({96.9f, 0.0f, 103.6f}, {0.0f, 0.0f,  1.0f}, 5.4f, 0.9f, 0.11f, true, false);
+            pier.bank({96.9f, 0.04f, 117.7f}, {0.0f, 0.0f, -1.0f}, 5.4f, 0.9f, 0.07f, true, false);
             ctx.addHF(94.2f, 103.6f, 99.6f, 104.5f, HF_LINEAR_Z, 0.0f,  0.11f, 0.0f, SURF_WOOD, false);
             ctx.addHF(94.2f, 116.8f, 99.6f, 117.7f, HF_LINEAR_Z, 0.11f, 0.04f, 0.0f, SURF_WOOD, false);
 
@@ -958,6 +1043,30 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
             // Beach promenade skate benches
             world_props::addSkateBench(B, W, spatialCell(108.0f, 101.2f), {108.0f, 0.0f, 101.2f}, 0.0f, 2.6f, true);
             world_props::addSkateBench(B, W, spatialCell(148.0f, 101.2f), {148.0f, 0.0f, 101.2f}, 0.0f, 2.6f, true);
+
+            // V3 Beach Amphitheater & East Beach Boardwalk Props (all clear of AI Path 6 Z[108.5,111.0]!)
+            // Colorful Café Patio Umbrellas flanking the Beach Amphitheater terraces
+            world_props::addCafeUmbrella(ctx, {24.8f, 0.0f,  98.8f},  0.25f, {0.95f, 0.36f, 0.24f});
+            world_props::addCafeUmbrella(ctx, {25.2f, 0.0f, 105.0f}, -0.35f, {0.16f, 0.66f, 0.80f});
+            world_props::addCafeUmbrella(ctx, {74.4f, 0.0f,  97.2f},  0.40f, {0.96f, 0.72f, 0.20f});
+            world_props::addCafeUmbrella(ctx, {74.4f, 0.0f, 101.6f}, -0.20f, {0.20f, 0.72f, 0.60f});
+
+            // Grindable chrome bike racks, street bins, utility box & beach promenade pole jam!
+            world_props::addBikeRack(ctx, { 42.0f, 0.0f, 94.6f}, 0.0f);
+            world_props::addBikeRack(ctx, { 58.0f, 0.0f, 94.6f}, 0.0f);
+            world_props::addBikeRack(ctx, {103.5f, 0.0f, 97.6f}, 0.0f);
+            world_props::addTrashBin(ctx, { 34.5f, 0.0f, 95.4f}, 0.0f);
+            world_props::addTrashBin(ctx, { 65.5f, 0.0f, 95.4f}, 0.0f);
+            world_props::addTrashBin(ctx, {101.5f, 0.0f, 102.5f}, 0.0f);
+            world_props::addElectricalBox(ctx, {116.5f, 0.0f, 95.6f}, 0.0f);
+            world_props::addPoleJam(ctx, {86.5f, 0.0f, 98.2f}, 0.05f, 1.04f);
+
+            // Parked coastal surf cruisers along East Beach promenade bays (south of Oceanview Blvd!)
+            world_props::addParkedCar(ctx, {154.0f, 0.0f, 95.6f}, 0.0f, {0.18f, 0.48f, 0.84f}); // Pacific blue
+            world_props::addParkedCar(ctx, {161.5f, 0.0f, 95.6f}, PI,   {0.94f, 0.44f, 0.16f}); // sunset orange
+
+            // East Beach Boardwalk Surf & Coffee Storefront Pavilion w/ Striped Awning (faces West onto Beach Plaza!)
+            world_props::addStorefrontBlock(ctx, {179.0f, 0.0f, 100.0f}, PI * 0.5f, 10.4f, 5.6f, 5.4f);
         }
 
         // California Beach Atmosphere: Umbrellas & Volleyball Net cleanly on dry golden sand (Z = 118..121)!
@@ -1010,7 +1119,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
     {
         auto& marble = B.get(sumCell, MAT_MARBLE_PLAZA, true, LOD_MACRO);
         auto& wall   = B.get(sumCell, MAT_ARCH_CONCRETE, true, LOD_MACRO);
-        auto& grass  = B.get(sumCell, MAT_GRASS, false, LOD_MACRO);
+        auto& cliff  = B.get(sumCell, MAT_CLIFF_ROCK, false, LOD_MACRO);
 
         // Scenic paved travertine hilltop plaza deck (32m x 32m at y = +24.0m)
         // Warp #6 lands at (-162, 24.0, -118), yaw = +0.78 facing SE toward roll-in arch!
@@ -1026,24 +1135,24 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
         wall.bevelBoxMinMax({sumX0 - 2.2f,  8.0f, sumZ0 - 2.2f}, {sumX1 + 2.2f, 16.05f,       sumZ1 + 2.2f}, 0.18f, false, 0.74f);
         wall.bevelBoxMinMax({sumX0 - 4.2f,  0.0f, sumZ0 - 4.2f}, {sumX1 + 4.2f,  8.05f,       sumZ1 + 4.2f}, 0.22f, false, 0.70f);
 
-        // Dramatic green coastal bluff apron sloping smoothly from summit terrace down to y = 0
-        // (leaving SE highway roll-in quadrant completely clear!)
-        grass.setColor({0.58f, 0.72f, 0.46f}, 1.0f);
-        grass.setUVScale(0.05f);
+        // Dramatic stratified California sandstone cliff bluffs sloping from summit terrace down to y = 0
+        // (horizontal sandstone strata along U, stacked vertically along V; SE roll-in quadrant 100% clear!)
+        cliff.setColor({0.98f, 0.94f, 0.88f}, 1.0f);
+        cliff.setUVScale(0.065f);
         // West cliff bluff slope (X[-186, -178])
-        grass.quad({-186.0f, 0.0f, -144.0f}, {-186.0f, 0.0f, -96.0f},
+        cliff.quad({-186.0f, 0.0f, -144.0f}, {-186.0f, 0.0f, -96.0f},
                    {sumX0, sumY - 1.2f, sumZ1}, {sumX0, sumY - 1.2f, sumZ0},
                    {-0.85f, 0.52f, 0.0f}, 48.0f, 26.0f, 0.72f, 0.72f, 0.96f, 0.96f);
         // North cliff bluff slope (Z[-146, -136])
-        grass.quad({-186.0f, 0.0f, -146.0f}, {-138.0f, 0.0f, -146.0f},
+        cliff.quad({-186.0f, 0.0f, -146.0f}, {-138.0f, 0.0f, -146.0f},
                    {sumX1, sumY - 1.2f, sumZ0}, {sumX0, sumY - 1.2f, sumZ0},
                    {0.0f, 0.45f, -0.89f}, 48.0f, 26.0f, 0.72f, 0.72f, 0.96f, 0.96f);
-        // East overlook bluff slope (north of highway chute, Z[-136, -114])
-        grass.quad({-136.0f, 0.0f, -144.0f}, {-136.0f, 0.0f, -116.0f},
+        // East overlook cliff bluff slope (north of highway chute, Z[-136, -114])
+        cliff.quad({-136.0f, 0.0f, -144.0f}, {-136.0f, 0.0f, -116.0f},
                    {sumX1, sumY - 1.2f, -116.0f}, {sumX1, sumY - 1.2f, sumZ0},
                    {0.85f, 0.52f, 0.0f}, 28.0f, 26.0f, 0.72f, 0.72f, 0.96f, 0.96f);
-        // South bluff slope (west of highway chute, X[-178, -158])
-        grass.quad({-184.0f, 0.0f, -94.0f}, {-160.0f, 0.0f, -94.0f},
+        // South cliff bluff slope (west of highway chute, X[-178, -158])
+        cliff.quad({-184.0f, 0.0f, -94.0f}, {-160.0f, 0.0f, -94.0f},
                    {-158.0f, sumY - 1.2f, sumZ1}, {sumX0, sumY - 1.2f, sumZ1},
                    {0.0f, 0.45f, 0.89f}, 24.0f, 26.0f, 0.72f, 0.72f, 0.96f, 0.96f);
 
@@ -1123,19 +1232,21 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
         ctx.addSolid({{obsC.x - 7.6f, sumY, obsC.z - 7.4f}, {obsC.x + 6.0f, sumY + 12.0f, obsC.z + 6.0f}, SURF_CONCRETE});
 
         // ---- Summit Plaza Panoramic Vista Railings (grindable!) & Overlook Ledge ----
-        // North rim (Z = -135.5), West rim (X = -177.5), East rim north of roll-in, South rim west of roll-in
-        ctx.addDeckRail({sumX0 + 0.4f, sumY, sumZ0 + 0.4f}, {sumX1 - 0.4f, sumY, sumZ0 + 0.4f}, 1.02f, true, LOD_OBSTACLE);
+        // North rim (Z = -135.5) leaves an 8m scenic trailhead opening X[-159.0, -151.0] down toward Carverton Dam!
+        ctx.addDeckRail({sumX0 + 0.4f, sumY, sumZ0 + 0.4f}, {-159.0f,      sumY, sumZ0 + 0.4f}, 1.02f, true, LOD_OBSTACLE);
+        ctx.addDeckRail({-151.0f,      sumY, sumZ0 + 0.4f}, {sumX1 - 0.4f, sumY, sumZ0 + 0.4f}, 1.02f, true, LOD_OBSTACLE);
         ctx.addDeckRail({sumX0 + 0.4f, sumY, sumZ0 + 0.4f}, {sumX0 + 0.4f, sumY, sumZ1 - 0.4f}, 1.02f, true, LOD_OBSTACLE);
         ctx.addDeckRail({sumX1 - 0.4f, sumY, sumZ0 + 0.4f}, {sumX1 - 0.4f, sumY, -114.5f},      1.02f, true, LOD_OBSTACLE);
         ctx.addDeckRail({sumX0 + 0.4f, sumY, sumZ1 - 0.4f}, {-156.5f,      sumY, sumZ1 - 0.4f}, 1.02f, true, LOD_OBSTACLE);
-        // Low safety curb solids along summit overlook edges (stops falling off cliff while letting you grind!)
-        ctx.addSolid({{sumX0, sumY, sumZ0}, {sumX1, sumY + 0.55f, sumZ0 + 0.5f}, SURF_CONCRETE});
+        // Low safety curb solids along summit overlook edges (open across X[-159.0, -151.0] for North Dam Trail!)
+        ctx.addSolid({{sumX0, sumY, sumZ0}, {-159.0f, sumY + 0.55f, sumZ0 + 0.5f}, SURF_CONCRETE});
+        ctx.addSolid({{-151.0f, sumY, sumZ0}, {sumX1, sumY + 0.55f, sumZ0 + 0.5f}, SURF_CONCRETE});
         ctx.addSolid({{sumX0, sumY, sumZ0}, {sumX0 + 0.5f, sumY + 0.55f, sumZ1}, SURF_CONCRETE});
         ctx.addSolid({{sumX1 - 0.5f, sumY, sumZ0}, {sumX1, sumY + 0.55f, -114.5f}, SURF_CONCRETE});
         ctx.addSolid({{sumX0, sumY, sumZ1 - 0.5f}, {-156.5f, sumY + 0.55f, sumZ1}, SURF_CONCRETE});
 
-        // Summit Plaza Waxed Marble Overlook Ledge (4 grind edges!) & Panoramic Benches
-        ctx.addCopingLedge(-156.5f, -132.5f, -148.5f, -130.6f, sumY, sumY + 0.48f,
+        // Summit Plaza Waxed Marble Overlook Ledge (4 grind edges!) & Panoramic Benches (clear of North Trailhead!)
+        ctx.addCopingLedge(-154.0f, -117.8f, -147.8f, -116.0f, sumY, sumY + 0.48f,
                            MAT_MARBLE_PLAZA, true, EDGE_LEDGE, LOD_OBSTACLE);
         world_props::addSkateBench(B, W, sumCell, {-150.5f, sumY, -124.0f}, PI * 0.5f, 2.8f, true);
         world_props::addSkateBench(B, W, sumCell, {-172.0f, sumY, -108.5f}, 0.0f,      2.8f, true);
@@ -1144,6 +1255,13 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
         world_props::addDeciduousTree(B, sumCell, {-175.0f, sumY, -133.5f}, 1.15f, 601);
         world_props::addDeciduousTree(B, sumCell, {-175.0f, sumY, -115.0f}, 1.05f, 602);
         world_props::addPalmTree(B, sumCell, {-149.0f, sumY, -134.0f}, 9.5f, 0.6f, 1.0f, 603);
+
+        // V3 Observatory Summit Overlook Amenities (100% clear of Warp #6 (-162,24,-118) & SE roll-in chute!)
+        world_props::addCafeUmbrella(ctx, {-173.5f, sumY, -111.5f},  0.40f, {0.18f, 0.60f, 0.78f}, sumCell);
+        world_props::addCafeUmbrella(ctx, {-166.5f, sumY, -107.2f}, -0.35f, {0.94f, 0.48f, 0.22f}, sumCell);
+        world_props::addBikeRack(ctx, {-148.2f, sumY, -120.0f}, PI * 0.5f, sumCell);
+        world_props::addTrashBin(ctx, {-148.5f, sumY, -127.5f}, 0.0f, sumCell);
+        world_props::addTrashBin(ctx, {-174.5f, sumY, -107.5f}, 0.0f, sumCell);
 
         // District 6 Floodlight #1: (-160, 31.5, -120) — Summit Plaza Observatory light tower
         world_props::addFloodlightTower(B, W, sumCell, {-157.5f, sumY, -126.5f}, 0.78f, 8.2f, false);
@@ -1300,6 +1418,26 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
         highway.alwaysOnRamp = true;
         highway.isDitch = false;
         ctx.addRibbon(std::move(highway));
+
+        // Register 10 Observatory Hill Deathrace RaceGates evenly spaced by arc-length along
+        // the 246m S-curve highway from Summit Roll-In Arch (+24m) down to Finish (-102, 0.014, +68)!
+        {
+            constexpr int kGateCount = 10;
+            for (int g = 0; g < kGateCount; g++) {
+                float u = g / (float)(kGateCount - 1);
+                float targetS = lerpf(sDropStart + 1.5f, sDropEnd, u);
+                int seg = idxArch;
+                while (seg + 1 < N - 1 && cumS[seg + 1] < targetS) seg++;
+                float ds = std::max(1e-4f, cumS[seg + 1] - cumS[seg]);
+                float t  = clampf((targetS - cumS[seg]) / ds, 0.0f, 1.0f);
+                Vec3 gPos = roadNodes[seg].pos.lerp(roadNodes[seg + 1].pos, t);
+                Vec3 gFwd = tangH[seg].lerp(tangH[seg + 1], t);
+                gFwd.y = 0.0f;
+                if (gFwd.len2() > 1e-6f) gFwd = gFwd.normalized();
+                else gFwd = {0.0f, 0.0f, 1.0f};
+                ctx.addDeathraceGate(gPos, gFwd, 6.2f);
+            }
+        }
 
         // Build seamless visual highway mesh & concrete retaining viaduct wall via splineRibbonMesh(),
         // then distribute cleanly across spatial cells 0, 4, 8 with 0.000m seam error!
@@ -1605,60 +1743,154 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
             return std::sqrt(bestD2);
         };
 
-        // Sculpt rolling California grassy hillside bluffs framing the S-curve switchbacks!
-        // Every vertex is strictly clamped inside District 6 (X <= -101, Z <= 64) and >= 0.85m
-        // below any nearby highway asphalt surface so ZERO grass ever pokes onto the road!
-        auto addSafeHillBluff = [&](const Vec3& center, float rx, float ry, float rz, const Vec3& tint) {
+        // Sculpt dramatic stratified California sandstone cliff bluffs (MAT_CLIFF_ROCK) crowned with
+        // lush coastal chaparral grass (MAT_GRASS) framing the S-curve switchbacks!
+        // Every vertex is strictly clamped inside District 6 (X <= -101.2, Z <= 63.5) and >= 0.90m
+        // below any nearby highway asphalt surface so ZERO rock/grass ever pokes onto the racing lane!
+        auto addSafeCliffBluff = [&](const Vec3& center, float rx, float ry, float rz,
+                                     const Vec3& rockTint, const Vec3& grassTint) {
             int cell = spatialCell(center.x, center.z);
-            auto& hills = B.get(cell, MAT_GRASS, false, LOD_MACRO);
-            hills.setColor(tint, 1.0f);
-            const int segA = 16, segR = 5;
-            unsigned base0 = (unsigned)hills.v.size();
-            for (int j = 0; j <= segR; j++) {
-                float u = j / (float)segR;
-                float h = std::cos(u * PI * 0.5f);
-                h = h * h * (1.5f - 0.5f * h);
-                float rad = std::sin(u * PI * 0.5f);
-                float ao = lerpf(1.0f, 0.74f, u);
+            auto& cliff = B.get(cell, MAT_CLIFF_ROCK, true, LOD_MACRO);
+            auto& cap   = B.get(cell, MAT_GRASS, false, LOD_MACRO);
+
+            const int segA = 18;
+            // 5 vertical strata profile steps: rocky cliff walls (0..3) -> grass rim (4)
+            const float profR[5]  = { 1.00f, 0.86f, 0.78f, 0.62f, 0.50f };
+            const float profH[5]  = { 0.00f, 0.30f, 0.48f, 0.84f, 0.94f };
+            const float profAO[5] = { 0.70f, 0.82f, 0.78f, 0.92f, 0.96f };
+
+            Vec3 rings[5][19];
+            float arcU[5][19];
+            for (int j = 0; j < 5; j++) {
                 for (int i = 0; i <= segA; i++) {
                     float a = (i / (float)segA) * TAU;
-                    float ridge = 1.0f + 0.12f * std::sin(2.0f * a + center.x * 0.07f);
-                    float px = clampf(center.x + std::cos(a) * rx * rad * ridge, -187.5f, -101.2f);
-                    float pz = clampf(center.z + std::sin(a) * rz * rad * ridge, -147.0f,   63.5f);
-                    float py = center.y + h * ry;
+                    float ridge = 1.0f
+                                + 0.14f * std::sin(2.0f * a + center.x * 0.07f)
+                                + 0.09f * std::cos(3.0f * a + center.z * 0.05f + j * 0.4f);
+                    float px = clampf(center.x + std::cos(a) * rx * profR[j] * ridge, -187.5f, -101.2f);
+                    float pz = clampf(center.z + std::sin(a) * rz * profR[j] * ridge, -147.0f,   63.5f);
+                    float py = center.y + profH[j] * ry;
 
                     // Clamp cleanly beneath highway corridor if close to roadbed
                     float nearRoadY = 0.0f;
                     float dist = roadClearance(px, pz, nearRoadY);
                     if (dist < 8.8f) {
                         float tBlend = smoothstep(6.2f, 8.8f, dist);
-                        float maxAllowedY = std::max(0.0f, nearRoadY - 0.90f);
+                        float maxAllowedY = std::max(0.0f, nearRoadY - 0.95f);
                         py = std::min(py, lerpf(maxAllowedY, py, tBlend));
                     }
-                    Vec3 n = Vec3(std::cos(a) * rad / std::max(rx, 1.0f),
-                                  1.35f / std::max(ry, 1.0f),
-                                  std::sin(a) * rad / std::max(rz, 1.0f)).normalized();
-                    hills.vert({px, py, pz}, n, px * 0.05f, -pz * 0.05f, ao);
+                    rings[j][i] = {px, py, pz};
+                    if (i == 0) arcU[j][i] = 0.0f;
+                    else arcU[j][i] = arcU[j][i - 1] + std::hypot(px - rings[j][i - 1].x, pz - rings[j][i - 1].z);
                 }
             }
-            for (int j = 0; j < segR; j++) {
+
+            // Faceted stratified sandstone cliff wall strips (U = perimeter strata, V = elevation!)
+            cliff.setColor(rockTint, 1.0f);
+            const float uScale = 0.075f;
+            const float vScale = 0.095f;
+            for (int j = 0; j < 4; j++) {
                 for (int i = 0; i < segA; i++) {
-                    unsigned a0 = base0 + j * (segA + 1) + i;
-                    unsigned a1 = a0 + 1;
-                    unsigned b0 = a0 + (segA + 1);
-                    unsigned b1 = b0 + 1;
-                    hills.triFacing(a0, a1, b1, {0, 1, 0});
-                    hills.triFacing(a0, b1, b0, {0, 1, 0});
+                    const Vec3& p00 = rings[j][i];
+                    const Vec3& p10 = rings[j][i + 1];
+                    const Vec3& p11 = rings[j + 1][i + 1];
+                    const Vec3& p01 = rings[j + 1][i];
+                    Vec3 midXZ = ((p00 + p10 + p11 + p01) * 0.25f) - center;
+                    Vec3 outRef = Vec3(midXZ.x, 0.25f, midXZ.z).normalized();
+                    Vec3 fn = (p10 - p00).cross(p01 - p00);
+                    fn = (fn.len2() > 1e-6f) ? fn.normalized() : outRef;
+                    if (fn.dot(outRef) < 0.0f) fn = -fn;
+                    cliff.quadUV(p00, p10, p11, p01, fn,
+                                 {arcU[j][i] * uScale,         (p00.y - center.y) * vScale},
+                                 {arcU[j][i + 1] * uScale,     (p10.y - center.y) * vScale},
+                                 {arcU[j + 1][i + 1] * uScale, (p11.y - center.y) * vScale},
+                                 {arcU[j + 1][i] * uScale,     (p01.y - center.y) * vScale},
+                                 profAO[j], profAO[j], profAO[j + 1], profAO[j + 1]);
                 }
+            }
+
+            // Lush coastal chaparral grass top cap sealing the mesa crest
+            cap.setColor(grassTint, 1.0f);
+            float peakY = center.y + ry;
+            {
+                float nearRoadY = 0.0f;
+                float dC = roadClearance(center.x, center.z, nearRoadY);
+                if (dC < 8.8f) {
+                    float tBlend = smoothstep(6.2f, 8.8f, dC);
+                    peakY = std::min(peakY, lerpf(std::max(0.0f, nearRoadY - 0.95f), peakY, tBlend));
+                }
+            }
+            Vec3 peak(clampf(center.x, -187.0f, -101.5f), peakY, clampf(center.z, -146.5f, 63.0f));
+            unsigned iPeak = cap.vert(peak, {0, 1, 0}, peak.x * 0.055f, -peak.z * 0.055f, 1.0f);
+            unsigned iRing = (unsigned)cap.v.size();
+            for (int i = 0; i <= segA; i++) {
+                const Vec3& rp = rings[4][i];
+                Vec3 rn = Vec3(rp.x - center.x, ry * 1.1f, rp.z - center.z).normalized();
+                cap.vert(rp, rn, rp.x * 0.055f, -rp.z * 0.055f, 0.90f);
+            }
+            for (int i = 0; i < segA; i++) {
+                cap.triFacing(iPeak, iRing + i, iRing + i + 1, {0, 1, 0});
             }
         };
 
-        // Hillside bluffs nestled under Hairpin 1, inside the West Canyon switchback, and along West Ridge
-        addSafeHillBluff({-176.0f, -0.2f,  -72.0f}, 22.0f, 18.5f, 28.0f, {0.56f, 0.70f, 0.45f});
-        addSafeHillBluff({-144.0f, -0.2f,  -62.0f}, 20.0f, 14.5f, 20.0f, {0.60f, 0.73f, 0.48f});
-        addSafeHillBluff({-116.0f, -0.2f,  -12.0f}, 16.0f,  9.5f, 22.0f, {0.62f, 0.74f, 0.48f});
-        addSafeHillBluff({-144.0f, -0.2f,    8.0f}, 18.0f,  7.2f, 18.0f, {0.58f, 0.71f, 0.46f});
-        addSafeHillBluff({-178.0f, -0.2f,   46.0f}, 16.0f,  6.8f, 22.0f, {0.64f, 0.74f, 0.50f});
+        // Sculpted rocky MAT_CLIFF_ROCK canyon boulder outcrop (strictly outside highway clearance >= 9.2m!)
+        auto addSafeRockOutcrop = [&](const Vec3& basePos, float radX, float hY, float radZ, unsigned seed) {
+            float nearY = 0.0f;
+            if (roadClearance(basePos.x, basePos.z, nearY) < 9.2f) return;
+            int cell = spatialCell(basePos.x, basePos.z);
+            auto& rock = B.get(cell, MAT_CLIFF_ROCK, true, LOD_OBSTACLE);
+            rock.setColor({0.98f, 0.93f, 0.85f}, 1.0f);
+            const int seg = 8;
+            Vec3 bot[9], mid[9], top[9];
+            float uAcc[9] = {0};
+            for (int i = 0; i <= seg; i++) {
+                float a = (i / (float)seg) * TAU;
+                float j0 = 0.82f + 0.34f * std::sin(2.0f * a + (float)seed * 0.37f);
+                float j1 = 0.72f + 0.28f * std::cos(3.0f * a + (float)seed * 0.51f);
+                float ca = std::cos(a), sa = std::sin(a);
+                bot[i] = {basePos.x + ca * radX * j0,        basePos.y - 0.15f,        basePos.z + sa * radZ * j0};
+                mid[i] = {basePos.x + ca * radX * 0.78f * j1, basePos.y + hY * 0.58f,   basePos.z + sa * radZ * 0.78f * j1};
+                top[i] = {basePos.x + ca * radX * 0.42f * j0, basePos.y + hY * 0.94f,   basePos.z + sa * radZ * 0.42f * j0};
+                if (i > 0) uAcc[i] = uAcc[i - 1] + (bot[i] - bot[i - 1]).len();
+            }
+            for (int i = 0; i < seg; i++) {
+                Vec3 outD = ((bot[i] + bot[i + 1]) * 0.5f) - basePos;
+                Vec3 outN = Vec3(outD.x, 0.35f, outD.z).normalized();
+                rock.quadUV(bot[i], bot[i + 1], mid[i + 1], mid[i], outN,
+                            {uAcc[i] * 0.16f, 0.0f}, {uAcc[i + 1] * 0.16f, 0.0f},
+                            {uAcc[i + 1] * 0.16f, hY * 0.12f}, {uAcc[i] * 0.16f, hY * 0.12f},
+                            0.72f, 0.72f, 0.90f, 0.90f);
+                rock.quadUV(mid[i], mid[i + 1], top[i + 1], top[i], (outN + Vec3(0, 0.45f, 0)).normalized(),
+                            {uAcc[i] * 0.16f, hY * 0.12f}, {uAcc[i + 1] * 0.16f, hY * 0.12f},
+                            {uAcc[i + 1] * 0.16f, hY * 0.22f}, {uAcc[i] * 0.16f, hY * 0.22f},
+                            0.88f, 0.88f, 0.98f, 0.98f);
+            }
+            Vec3 apex = basePos + Vec3(0.0f, hY, 0.0f);
+            unsigned iA = rock.vert(apex, {0, 1, 0}, 0.5f, 0.5f, 1.0f);
+            unsigned iT = (unsigned)rock.v.size();
+            for (int i = 0; i <= seg; i++) {
+                rock.vert(top[i], {0, 1, 0}, top[i].x * 0.15f, -top[i].z * 0.15f, 0.96f);
+            }
+            for (int i = 0; i < seg; i++) rock.triFacing(iA, iT + i, iT + i + 1, {0, 1, 0});
+        };
+
+        // Stratified sandstone cliff bluffs nestled under Hairpin 1, inside West Canyon switchback, & along West Ridge
+        addSafeCliffBluff({-176.0f, -0.2f,  -72.0f}, 22.0f, 18.5f, 28.0f, {0.98f, 0.93f, 0.85f}, {0.56f, 0.70f, 0.44f});
+        addSafeCliffBluff({-144.0f, -0.2f,  -62.0f}, 20.0f, 14.5f, 20.0f, {0.96f, 0.90f, 0.82f}, {0.60f, 0.72f, 0.46f});
+        addSafeCliffBluff({-116.0f, -0.2f,  -12.0f}, 16.0f,  9.5f, 22.0f, {1.00f, 0.94f, 0.86f}, {0.62f, 0.73f, 0.46f});
+        addSafeCliffBluff({-144.0f, -0.2f,    8.0f}, 18.0f,  7.2f, 18.0f, {0.95f, 0.90f, 0.82f}, {0.58f, 0.70f, 0.44f});
+        addSafeCliffBluff({-178.0f, -0.2f,   46.0f}, 16.0f,  6.8f, 22.0f, {0.98f, 0.92f, 0.84f}, {0.64f, 0.74f, 0.48f});
+
+        // Dramatic roadside MAT_CLIFF_ROCK canyon outcrops flanking the banked S-curve highway!
+        addSafeRockOutcrop({-128.0f, 0.0f, -104.0f}, 5.5f, 11.5f, 4.8f, 11);
+        addSafeRockOutcrop({-104.0f, 0.0f,  -84.0f}, 4.8f,  9.2f, 5.2f, 17);
+        addSafeRockOutcrop({-134.0f, 0.0f,  -56.0f}, 6.2f, 12.8f, 5.5f, 23);
+        addSafeRockOutcrop({-156.0f, 0.0f,  -42.0f}, 5.4f,  9.6f, 4.6f, 31);
+        addSafeRockOutcrop({-182.0f, 0.0f,  -16.0f}, 5.2f,  8.8f, 6.0f, 43);
+        addSafeRockOutcrop({-152.0f, 0.0f,    4.0f}, 5.8f,  7.6f, 5.0f, 53);
+        addSafeRockOutcrop({-126.0f, 0.0f,   16.0f}, 5.0f,  6.4f, 5.2f, 61);
+        addSafeRockOutcrop({-176.0f, 0.0f,   32.0f}, 4.8f,  6.0f, 4.4f, 71);
+        addSafeRockOutcrop({-132.0f, 0.0f,   56.0f}, 4.6f,  4.4f, 4.2f, 83);
 
         // Highway cobra-head coastal streetlights & yellow chevron warning signs along Hairpins 1 & 2
         for (int i = idxArch + 6; i < N - 10; i += 9) {
@@ -1729,6 +1961,132 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
             world_props::addFloodlightTower(B, W, spatialCell(-115.5f, 59.5f),
                                             {-115.5f, 0.0f, 59.5f}, 0.25f, 9.2f, false);
             ctx.addFloodlight({-116.0f, 8.5f, 58.0f});
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // 6F. V4 SCENIC NORTHERN OBSERVATORY-TO-CARVERTON-DAM CONNECTION TRAIL
+    //     Leaves Observatory Summit North Gateway (-155, 24.0, -136), crosses
+    //     dramatically overhead above Foothill Blvd (Z[-164,-152]) as an arched
+    //     mountain concrete viaduct, and sweeps down onto Foothill Blvd right at
+    //     the D7 Carverton Dam East Gateway (-184.5, 0.012, -162)!
+    // ------------------------------------------------------------------------
+    {
+        const Vec3 ctrlPts[] = {
+            { -155.0f, 24.01f, -133.5f }, // 0: Flush inside Observatory Summit Plaza
+            { -155.0f, 24.01f, -137.0f }, // 1: Summit North Trailhead Gate
+            { -147.0f, 20.60f, -158.0f }, // 2: High viaduct span cleanly 20m OVER Foothill Blvd!
+            { -146.5f, 16.50f, -181.0f }, // 3: North canyon scenic overlook
+            { -156.0f, 12.20f, -199.5f }, // 4: Ridge hairpin bend heading West
+            { -173.5f,  8.00f, -201.5f }, // 5: West vista facing the 38m Carverton Dam!
+            { -184.0f,  3.80f, -184.0f }, // 6: Lower switchback descent chute
+            { -184.5f,  0.02f, -162.5f }, // 7: Flush merge onto Foothill Blvd at D7 East Gate!
+            { -184.5f,  0.01f, -158.0f }  // 8: Short flat runout apron onto Foothill Blvd
+        };
+        const int nCtrl = (int)(sizeof(ctrlPts) / sizeof(ctrlPts[0]));
+        std::vector<SplineRibbonNode> ctrl;
+        ctrl.reserve((size_t)nCtrl);
+        for (int i = 0; i < nCtrl; i++) {
+            SplineRibbonNode nd;
+            nd.pos = ctrlPts[i];
+            nd.halfWidth = 3.8f; // 7.6m wide scenic paved mountain trail
+            nd.deckWidth = 0.45f;
+            ctrl.push_back(nd);
+        }
+        std::vector<SplineRibbonNode> trailNodes = sampleSplineRibbon(ctrl, 6);
+        const int TN = (int)trailNodes.size();
+        for (auto& nd : trailNodes) {
+            nd.pos.y = std::max(0.01f, nd.pos.y);
+        }
+
+        // Smooth continuous physics SplineRibbon (rideable BOTH downhill to Dam AND uphill/on-foot!)
+        SplineRibbon trailRib;
+        trailRib.nodes = trailNodes;
+        trailRib.surf = SURF_ASPHALT;
+        trailRib.alwaysOnRamp = true;
+        trailRib.isDitch = false;
+        ctx.addRibbon(std::move(trailRib));
+
+        // Visual paved viaduct deck (addSkirt=false so Foothill Blvd underneath stays 100% open!)
+        MeshBuilder tmpDeck;
+        tmpDeck.setColor({0.95f, 0.94f, 0.91f}, 1.0f);
+        tmpDeck.setUVScale(0.14f);
+        tmpDeck.splineRibbonMesh(trailNodes, 3, false, 0.0f, 0.0f, nullptr, false);
+        distributeMeshByCell(tmpDeck, B, MAT_ASPHALT, true, LOD_MACRO);
+
+        // Compute frames for viaduct girder underside, piers & twin grindable chrome guardrails!
+        std::vector<Vec3> tFwd(TN), tRgt(TN);
+        for (int i = 0; i < TN; i++) {
+            int i0 = std::max(0, i - 1), i1 = std::min(TN - 1, i + 1);
+            Vec3 dp = trailNodes[i1].pos - trailNodes[i0].pos;
+            float hl = std::max(1e-4f, std::hypot(dp.x, dp.z));
+            tFwd[i] = {dp.x / hl, 0.0f, dp.z / hl};
+            tRgt[i] = {-tFwd[i].z, 0.0f, tFwd[i].x};
+        }
+
+        std::vector<Vec3> railL, railR;
+        for (int i = 4; i < TN - 5; i++) {
+            const Vec3& p0 = trailNodes[i].pos;
+            const Vec3& p1 = trailNodes[i + 1].pos;
+            Vec3 mid = (p0 + p1) * 0.5f;
+            int cell = spatialCell(mid.x, mid.z);
+
+            // Slim 0.72m concrete viaduct deck soffit/edge beam underneath the asphalt deck
+            Vec3 segD = p1 - p0;
+            float segL = segD.len();
+            if (segL > 1e-4f && mid.y > 0.45f) {
+                Vec3 fS = segD / segL;
+                Vec3 rS = Vec3(-fS.z, 0.0f, fS.x).normalized();
+                Vec3 uS = rS.cross(fS).normalized();
+                if (uS.y < 0.0f) uS = -uS;
+                auto& conc = B.get(cell, MAT_ARCH_CONCRETE, true, LOD_MACRO);
+                conc.setColor({0.86f, 0.85f, 0.81f}, 1.0f);
+                conc.setUVScale(0.24f);
+                conc.orientedBox(mid - Vec3(0.0f, 0.40f, 0.0f), fS, uS, rS,
+                                 {segL * 0.52f, 0.38f, 4.15f}, true, 0.76f);
+            }
+
+            // Twin grindable chrome trail guardrails
+            auto& chrom = B.get(cell, MAT_METAL_CHROME, true, LOD_OBSTACLE);
+            auto& steel = B.get(cell, MAT_METAL_STEEL, true, LOD_OBSTACLE);
+            chrom.setColor({0.92f, 0.94f, 0.97f}, 1.0f);
+            steel.setColor({0.30f, 0.34f, 0.39f}, 1.0f);
+            for (int side : {-1, 1}) {
+                Vec3 a = p0 + tRgt[i]     * (side * 4.05f) + Vec3(0.0f, 0.86f, 0.0f);
+                Vec3 b = p1 + tRgt[i + 1] * (side * 4.05f) + Vec3(0.0f, 0.86f, 0.0f);
+                chrom.cylinder(a, b, 0.038f, 7, false);
+                if (i % 2 == 0) {
+                    steel.cylinder(a - Vec3(0, 0.86f, 0), a, 0.036f, 6, true);
+                }
+            }
+            if ((i - 4) % 3 == 0) {
+                railL.push_back(p0 - tRgt[i] * 4.05f + Vec3(0.0f, 0.88f, 0.0f));
+                railR.push_back(p0 + tRgt[i] * 4.05f + Vec3(0.0f, 0.88f, 0.0f));
+            }
+
+            // Tall architectural concrete viaduct support columns (strictly skipping Foothill Blvd Z[-166,-150]!)
+            if (i % 7 == 0 && p0.y > 2.2f && (p0.z > -150.0f || p0.z < -166.0f)) {
+                auto& pier = B.get(cell, MAT_ARCH_CONCRETE, true, LOD_MACRO);
+                pier.setColor({0.84f, 0.83f, 0.79f}, 1.0f);
+                pier.setUVScale(0.22f);
+                pier.cylinderTaper({p0.x, 0.0f, p0.z}, {p0.x, p0.y - 0.65f, p0.z}, 1.25f, 0.95f, 10, false, true);
+                ctx.addSolid({{p0.x - 1.15f, 0.0f, p0.z - 1.15f}, {p0.x + 1.15f, p0.y - 0.65f, p0.z + 1.15f}, SURF_CONCRETE});
+            }
+        }
+        ctx.addEdgeChain(railL, {0, 1, 0}, EDGE_RAIL, false);
+        ctx.addEdgeChain(railR, {0, 1, 0}, EDGE_RAIL, false);
+
+        // North Trailhead Wooden/Steel Welcome Portal & GapZone at (-155, 24.0, -137)
+        {
+            int cTr = spatialCell(-155.0f, -137.0f);
+            auto& steel = B.get(cTr, MAT_METAL_STEEL, true, LOD_OBSTACLE);
+            steel.setColor({0.32f, 0.36f, 0.42f}, 1.0f);
+            steel.trussColumn({-159.2f, sumY, -136.5f}, 5.4f, 0.65f, 0.65f, 4, 0.06f, 0.03f);
+            steel.trussColumn({-150.8f, sumY, -136.5f}, 5.4f, 0.65f, 0.65f, 4, 0.06f, 0.03f);
+            steel.trussSpan({-159.2f, sumY + 5.0f, -136.5f}, {-150.8f, sumY + 5.0f, -136.5f}, 0.65f, 0.65f, 6, 0.06f, 0.03f);
+            addOverheadBanner(B, {-158.4f, sumY, -136.5f}, {-151.6f, sumY, -136.5f},
+                              sumY + 3.4f, sumY + 4.7f, {0, 0, 1}, MAT_BANNER_2, LOD_OBSTACLE);
+            ctx.addGap({{-159.0f, 20.0f, -154.0f}, {-145.0f, 30.0f, -136.0f}, "OBSERVATORY DAM TRAIL DROP", 900});
         }
     }
 }

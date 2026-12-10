@@ -239,6 +239,18 @@ struct SkaterRenderState {
     int deckIdx = 0;                // 0..3 deck graphic presets
     bool hasBackpack = true;
     bool wearBeanie = false;
+
+    // V3 AAA gameplay & animation extensions
+    bool skitching = false;
+    bool wallriding = false;
+    float wallrideSide = 0.0f;      // -1 = wall on left, +1 = wall on right
+    bool slowMo = false;
+    float boardFlex = 0.0f;         // -1..+1 dynamic maple deck flex on pop/landing
+
+    // V4 On-Foot carry, sprint & running Caveman throw-down
+    bool holdingBoardInHand = false; // true while carrying skateboard in hand on foot
+    bool sprintingOnFoot = false;    // true while sprinting off-board
+    float throwDownBlend = 0.0f;     // 0..1 running Caveman board throw-down blend
 };
 
 // ---- Camera Render State ----
@@ -278,8 +290,14 @@ struct DistrictStatus {
     int gapsTotal = 0;
 };
 
+struct MinimapBlip {
+    float x = 0.0f, z = 0.0f;
+    uint8_t kind = 0;               // 0=car, 1=aiSkater, 2=gap, 3=marker, 4=gate, 5=prop, 6=undiscovered SecretSpot (golden star)
+};
+
 struct HudTelemetry {
     using DistrictStatus = ::DistrictStatus;
+    using MinimapBlip = ::MinimapBlip;
 
     SkaterState state = S_GROUND;
     Stance baseStance = STANCE_REGULAR;
@@ -333,7 +351,8 @@ struct HudTelemetry {
     int activeDistrictIdx = 0;
     float compassYaw = 0.0f;
 
-    // Gap & Own-The-Spot challenge progress
+    // Gap & Own-The-Spot challenge progress (10 districts)
+    static constexpr int MAX_DISTRICTS = 10;
     int gapsFound = 0;
     int gapsTotal = 28;
     char spotName[64] = {};
@@ -344,7 +363,19 @@ struct HudTelemetry {
     bool spotKilled = false;
     char challengeBanner[80] = {};
     float challengeBannerTimer = 0.0f;
-    DistrictStatus districts[6] = {};
+    DistrictStatus districts[10] = {};
+    int districtCount = 10;
+
+    // V4 Discoverable Secret Spots (12 Golden Skate Decks)
+    int secretsFound = 0;
+    int secretsTotal = 12;
+    char secretBanner[72] = "";
+    float secretBannerTimer = 0.0f;
+
+    // V4 On-Foot / Sprint / Ramp Fakie Rollback HUD state
+    bool onFoot = false;
+    bool sprinting = false;
+    bool fakieRollbackFlash = false;
 
     // System / toggle states
     CameraMode camMode = CAM_LOW;
@@ -368,6 +399,39 @@ struct HudTelemetry {
     float frameMs = 16.6f;
     int drawCalls = 0;
     int activeTris = 0;
+
+    // Career & Modes
+    int boardSales = 0;
+    char milestoneBanner[64] = "";
+    float milestoneTimer = 0.0f;
+
+    // Active Challenge / Deathrace
+    int activeMode = 0;             // 0=FreeSkate, 1=OwnTheSpot, 2=Deathrace, 3=HallOfMeat
+    float modeTimer = 0.0f;
+    int raceGate = 0;
+    int raceGateTotal = 0;
+    float bestRaceTime = 0.0f;
+    float lastRaceTime = 0.0f;
+
+    // Prompts & Object Dropper
+    bool skitchPrompt = false;
+    bool skitching = false;
+    bool slowMoActive = false;
+    bool dropperActive = false;
+    int dropperKind = 0;
+    char dropperKindName[32] = "";
+    int droppedPropCount = 0;
+    bool showMinimap = true;
+    float playerX = 0.0f, playerZ = 0.0f, playerYaw = 0.0f;
+
+    // Minimap blips (0=car, 1=aiSkater, 2=gap, 3=marker, 4=gate, 5=prop, 6=undiscovered SecretSpot golden star)
+    static constexpr int MAX_MINIMAP_BLIPS = 64;
+    MinimapBlip blips[64] = {};
+    int blipCount = 0;
+
+    // Radio & Audio
+    char radioTrackName[40] = "";
+    float radioBannerTimer = 0.0f;
 };
 
 // ---- Procedural Audio Contract ----
@@ -387,7 +451,13 @@ enum AudioEventType {
     AUD_TRICK_CHIME,
     AUD_MULT_UP,
     AUD_MARKER_SET,
-    AUD_MARKER_TELEPORT
+    AUD_MARKER_TELEPORT,
+    AUD_CAR_HONK,
+    AUD_CROWD_CHEER,
+    AUD_GATE_PASS,
+    AUD_PROP_DROP,
+    AUD_MILESTONE,
+    AUD_WALLRIDE
 };
 
 struct AudioEvent {
@@ -413,6 +483,13 @@ struct AudioFrameState {
     float sfxVolume = 0.90f;
     float rollVolume = 0.85f;
     float ambientVolume = 0.60f;
+    float musicVolume = 0.55f;
+    int radioStation = 1;
+    float reverbAmount = 0.0f;      // 0..1 inside culvert/ditch/underpass
+    float nearbyCarSpeed = 0.0f;
+    float nearbyCarDist = 999.0f;
+    bool crowdCheerTrigger = false;
+    bool slowMoActive = false;
 
     static constexpr int MAX_EVENTS = 16;
     AudioEvent events[MAX_EVENTS];

@@ -19,6 +19,9 @@ set(SKATEGAME_SOURCES
     src/world_downtown_uni.cpp
     src/world_park_mega.cpp
     src/world_waterfront_hill.cpp
+    src/world_dam_suburbs.cpp
+    src/world_harbor_island.cpp
+    src/living_world.cpp
     src/input.cpp
     src/flickit.cpp
     src/tricks.cpp

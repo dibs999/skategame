@@ -57,15 +57,26 @@ enum MatId {
     MAT_GRASS,                  // manicured park grass & planter mulch
     MAT_OCEAN_WATER,            // ocean wave normal + deep coastal tint (isWater=true)
 
-    // 6-District Port Carverton open-world extensions (46 materials total)
+    // 6-District Port Carverton open-world extensions
     MAT_GRAFFITI_3,             // vibrant street-art mural #3 (Memorial Park / Quarry)
     MAT_SIGN_SKATESHOP,         // Carverton Skate Shop storefront signage
-    MAT_MARBLE_PLAZA,           // warm travertine/granite civic plaza stone
+    MAT_MARBLE_PLAZA,           // warm travertine/granite civic plaza stone (marble_civic.png)
     MAT_CORRUGATED_METAL,       // ribbed industrial steel (Quarry shipping containers/warehouses)
     MAT_SAND_BEACH,             // California coastal beach sand (Waterfront Marina)
 
+    // V3 AAA Remaster materials (54 materials total)
+    MAT_STOREFRONT_1,           // California coastal retail storefront facade (storefront_california.png)
+    MAT_AWNING,                 // woven sun-faded coastal striped fabric awning (awning_stripes.png)
+    MAT_CLIFF_ROCK,             // stratified California coastal sandstone cliff rock (cliff_rock.png)
+    MAT_PIER_WOOD,              // weathered sun-bleached boardwalk timber planks (pier_wood.png)
+    MAT_GRAFFITI_4,             // vibrant skatepark spray-paint mural #4 (graffiti_4.png)
+    MAT_SKATER_FACE,            // sculpted skater head UV face texture (skater_face.png)
+    MAT_ROAD_MARKED,            // California boulevard asphalt w/ double-yellow & shoulder lines (road_asphalt_markings.png)
+    MAT_CAR_PAINT,              // glossy metallic car paint clearcoat ORM (vertex-tinted per vehicle)
+
     MAT_COUNT
 };
+static_assert(MAT_COUNT == 54, "MaterialLibrary expects 54 MatId entries");
 
 struct MaterialLibrary {
     Material mats[MAT_COUNT];

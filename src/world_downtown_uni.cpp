@@ -70,32 +70,135 @@ void addBankZ(WorldBuildContext& ctx,
     ctx.addHF(x0, z0, x1, z1, HF_LINEAR_Z, yAtZ0, yAtZ1, 0.0f, surf, false);
 }
 
-// Helper: emit a painted pedestrian crosswalk strip set (LOD_DETAIL, zero z-fighting at y = 0.014m).
-void addCrosswalk(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, bool barsAlongX) {
-    float cx = 0.5f * (x0 + x1), cz = 0.5f * (z0 + z1);
-    auto& mb = ctx.batcher.getAt(cx, cz, MAT_MARBLE_PLAZA, false, LOD_DETAIL);
-    mb.setColor({0.96f, 0.96f, 0.94f}, 0.92f);
-    mb.setUVScale(0.5f);
-    const float y = 0.014f;
-    if (barsAlongX) {
-        float span = z1 - z0;
-        int n = std::max(3, (int)std::round(span / 1.15f));
-        float step = span / (float)n;
-        for (int i = 0; i < n; i++) {
-            float za = z0 + i * step + step * 0.22f;
-            float zb = z0 + i * step + step * 0.78f;
-            mb.quad({x0, y, za}, {x0, y, zb}, {x1, y, zb}, {x1, y, za}, {0, 1, 0});
-        }
-    } else {
-        float span = x1 - x0;
-        int n = std::max(3, (int)std::round(span / 1.15f));
-        float step = span / (float)n;
-        for (int i = 0; i < n; i++) {
-            float xa = x0 + i * step + step * 0.22f;
-            float xb = x0 + i * step + step * 0.78f;
-            mb.quad({xa, y, z0}, {xa, y, z1}, {xb, y, z1}, {xb, y, z0}, {0, 1, 0});
+// Helper: emit cell-partitioned Nano Banana travertine marble paving slabs (y = 0.012m, zero z-fighting).
+void addMarblePlazaPatch(WorldBuildContext& ctx, float x0, float z0, float x1, float z1,
+                         const Vec3& tint = {0.98f, 0.96f, 0.92f}, float uvScale = 0.24f) {
+    const float chunk = 24.0f;
+    const float y = 0.012f;
+    for (float x = x0; x < x1 - 0.05f; x += chunk) {
+        float xn = std::min(x + chunk, x1);
+        for (float z = z0; z < z1 - 0.05f; z += chunk) {
+            float zn = std::min(z + chunk, z1);
+            auto& mb = ctx.batcher.getAt(0.5f * (x + xn), 0.5f * (z + zn),
+                                         MAT_MARBLE_PLAZA, false, LOD_MACRO);
+            mb.setColor(tint, 1.0f);
+            mb.setUVScale(uvScale);
+            mb.quadUV({x, y, z}, {x, y, zn}, {xn, y, zn}, {xn, y, z}, {0, 1, 0},
+                      {x * uvScale, -z * uvScale}, {x * uvScale, -zn * uvScale},
+                      {xn * uvScale, -zn * uvScale}, {xn * uvScale, -z * uvScale});
         }
     }
+}
+
+// Helper: emit a smooth curved horizontal granite/marble skate ledge with twin chrome coping & chained EDGE_LEDGE.
+void addCurvedGraniteLedge(WorldBuildContext& ctx, const std::vector<Vec3>& centerPts,
+                           float baseY, float topY, float halfWidth = 0.52f) {
+    const int n = (int)centerPts.size();
+    if (n < 2) return;
+    Vec3 mid = centerPts[n / 2];
+    int cell = spatialCell(mid.x, mid.z);
+    auto& stone = ctx.batcher.get(cell, MAT_MARBLE_PLAZA, true, LOD_OBSTACLE);
+    auto& chrom = ctx.batcher.get(cell, MAT_METAL_CHROME, true, LOD_OBSTACLE);
+    stone.setColor({0.95f, 0.93f, 0.88f}, 1.0f);
+    stone.setUVScale(0.42f);
+    chrom.setColor({0.95f, 0.96f, 0.99f}, 1.0f);
+    chrom.setUVScale(1.0f);
+
+    std::vector<Vec3> innerPts(n), outerPts(n);
+    for (int i = 0; i < n; i++) {
+        Vec3 d = (i == 0) ? (centerPts[1] - centerPts[0])
+               : (i == n - 1) ? (centerPts[n - 1] - centerPts[n - 2])
+               : (centerPts[i + 1] - centerPts[i - 1]);
+        Vec3 fwdH = Vec3(d.x, 0.0f, d.z).normalized();
+        Vec3 rgtH(-fwdH.z, 0.0f, fwdH.x);
+        innerPts[i] = {centerPts[i].x + rgtH.x * halfWidth, topY, centerPts[i].z + rgtH.z * halfWidth};
+        outerPts[i] = {centerPts[i].x - rgtH.x * halfWidth, topY, centerPts[i].z - rgtH.z * halfWidth};
+    }
+
+    for (int i = 0; i < n - 1; i++) {
+        Vec3 a0 = innerPts[i], a1 = innerPts[i + 1];
+        Vec3 b0 = outerPts[i], b1 = outerPts[i + 1];
+        Vec3 a0B(a0.x, baseY, a0.z), a1B(a1.x, baseY, a1.z);
+        Vec3 b0B(b0.x, baseY, b0.z), b1B(b1.x, baseY, b1.z);
+
+        stone.quad(a0, a1, b1, b0, {0, 1, 0});
+        Vec3 inN = Vec3(a1.z - a0.z, 0.0f, -(a1.x - a0.x)).normalized();
+        stone.quad(a0B, a1B, a1, a0, inN, -1.0f, topY - baseY, 0.72f, 0.72f, 0.96f, 0.96f);
+        stone.quad(b1B, b0B, b0, b1, -inN, -1.0f, topY - baseY, 0.72f, 0.72f, 0.96f, 0.96f);
+
+        chrom.cylinder(a0 + Vec3(0, 0.012f, 0), a1 + Vec3(0, 0.012f, 0), 0.022f, 8, true);
+        chrom.cylinder(b0 + Vec3(0, 0.012f, 0), b1 + Vec3(0, 0.012f, 0), 0.022f, 8, true);
+
+        Vec3 mn = Vec3::vmin(Vec3::vmin(a0B, a1B), Vec3::vmin(b0B, b1B));
+        Vec3 mx = Vec3::vmax(Vec3::vmax(a0, a1), Vec3::vmax(b0, b1));
+        ctx.addSolid({{mn.x, baseY, mn.z}, {mx.x, topY, mx.z}, SURF_CONCRETE});
+    }
+    // Clean end caps
+    Vec3 d0 = (centerPts[1] - centerPts[0]).normalized();
+    Vec3 d1 = (centerPts[n - 1] - centerPts[n - 2]).normalized();
+    stone.quad({innerPts.front().x, baseY, innerPts.front().z},
+               {outerPts.front().x, baseY, outerPts.front().z},
+               outerPts.front(), innerPts.front(), -d0);
+    stone.quad({outerPts.back().x, baseY, outerPts.back().z},
+               {innerPts.back().x, baseY, innerPts.back().z},
+               innerPts.back(), outerPts.back(), d1);
+
+    for (auto& p : innerPts) p.y += 0.016f;
+    for (auto& p : outerPts) p.y += 0.016f;
+    ctx.addEdgeChain(innerPts, {0, 1, 0}, EDGE_LEDGE, false);
+    ctx.addEdgeChain(outerPts, {0, 1, 0}, EDGE_LEDGE, false);
+}
+
+// Helper: emit an iconic collegiate terracotta-brick & limestone University Portal Archway (wide skate span!).
+void addBrickCampusArch(WorldBuildContext& ctx, float cx, float cz, float baseY,
+                        float clearSpanX = 7.2f, float archClearH = 4.2f, float depthZ = 1.45f) {
+    int cell = spatialCell(cx, cz);
+    auto& brick  = ctx.batcher.get(cell, MAT_BRICK, true, LOD_MACRO);
+    auto& marble = ctx.batcher.get(cell, MAT_MARBLE_PLAZA, true, LOD_MACRO);
+    auto& steel  = ctx.batcher.get(cell, MAT_METAL_STEEL, true, LOD_OBSTACLE);
+
+    const float pierW = 1.15f;
+    const float halfSpan = clearSpanX * 0.5f;
+    const float halfD = depthZ * 0.5f;
+    const float totalH = archClearH + 1.55f;
+
+    brick.setColor({0.95f, 0.87f, 0.82f}, 1.0f);
+    brick.setUVScale(0.34f);
+    marble.setColor({0.95f, 0.92f, 0.86f}, 1.0f);
+    marble.setUVScale(0.36f);
+    steel.setColor({0.24f, 0.28f, 0.34f}, 1.0f);
+
+    // Twin brick piers + limestone plinth bases + impost capitals
+    for (float s : {-1.0f, 1.0f}) {
+        float px0 = cx + s * (halfSpan + (s < 0.0f ? pierW : 0.0f));
+        float px1 = cx + s * (halfSpan + (s < 0.0f ? 0.0f : pierW));
+        marble.bevelBoxMinMax({px0 - 0.12f, baseY, cz - halfD - 0.12f},
+                              {px1 + 0.12f, baseY + 0.85f, cz + halfD + 0.12f}, 0.04f, false, 0.72f);
+        brick.bevelBoxMinMax({px0, baseY + 0.85f, cz - halfD},
+                             {px1, baseY + totalH, cz + halfD}, 0.05f, false, 0.78f);
+        marble.bevelBoxMinMax({px0 - 0.10f, baseY + archClearH - 0.85f, cz - halfD - 0.10f},
+                              {px1 + 0.10f, baseY + archClearH - 0.58f, cz + halfD + 0.10f}, 0.03f, false, 0.88f);
+        ctx.addSolid({{px0 - 0.12f, baseY, cz - halfD - 0.12f},
+                      {px1 + 0.12f, baseY + totalH, cz + halfD + 0.12f}, SURF_CONCRETE});
+    }
+
+    // Stepped elliptical voussoir arch lintel & crowning limestone entablature (high mn.y -> skaters fly under!)
+    const float lintelY0 = baseY + archClearH;
+    const float lintelY1 = baseY + totalH;
+    brick.bevelBoxMinMax({cx - halfSpan - pierW, lintelY0, cz - halfD},
+                         {cx + halfSpan + pierW, lintelY1, cz + halfD}, 0.05f, true, 0.82f);
+    marble.bevelBoxMinMax({cx - halfSpan - pierW - 0.22f, lintelY1, cz - halfD - 0.22f},
+                          {cx + halfSpan + pierW + 0.22f, lintelY1 + 0.42f, cz + halfD + 0.22f}, 0.05f, true, 0.90f);
+    // Decorative keystone & curved corner haunches framing the arch opening
+    marble.bevelBox({cx, lintelY0 + 0.20f, cz}, {0.36f, 0.42f, halfD + 0.12f}, 0.03f, true, 0.92f);
+    for (float s : {-1.0f, 1.0f}) {
+        brick.bevelBox({cx + s * (halfSpan - 0.42f), lintelY0 - 0.26f, cz},
+                       {0.44f, 0.28f, halfD * 0.94f}, 0.04f, true, 0.80f);
+        steel.cylinder({cx + s * (halfSpan + pierW * 0.5f), lintelY1 + 0.42f, cz},
+                       {cx + s * (halfSpan + pierW * 0.5f), lintelY1 + 1.05f, cz}, 0.08f, 8, true);
+    }
+    ctx.addSolid({{cx - halfSpan - pierW, lintelY0, cz - halfD},
+                  {cx + halfSpan + pierW, lintelY1 + 0.45f, cz + halfD}, SURF_CONCRETE});
 }
 
 // Helper: emit a warm terracotta brick University Hall with limestone base, cornice & glass bays.
@@ -246,6 +349,29 @@ void addChainedHandrail(WorldBuildContext& ctx,
 void buildDistrict1Downtown(WorldBuildContext& ctx) {
     World& world = ctx.world;
     ParkBatcher& batcher = ctx.batcher;
+
+    // ------------------------------------------------------------------------
+    // 1.0 CIVIC PLAZA NANO BANANA TRAVERTINE MARBLE SLAB PAVING (MAT_MARBLE_PLAZA)
+    //     Replaces flat concrete desert with sunlit warm California marble tiles
+    //     + dark granite architectural inlay strips (skipping recessed AMPHI_CUT!)
+    // ------------------------------------------------------------------------
+    {
+        addMarblePlazaPatch(ctx, -83.8f, -51.8f,  -3.5f,  31.8f, {0.98f, 0.96f, 0.92f}, 0.24f);
+        addMarblePlazaPatch(ctx, -47.8f,  31.8f,  -3.5f,  66.4f, {0.97f, 0.95f, 0.91f}, 0.24f);
+        addMarblePlazaPatch(ctx, -83.8f,  64.2f, -47.8f,  75.8f, {0.97f, 0.95f, 0.91f}, 0.24f);
+
+        // Subtle architectural dark-granite plaza accent bands guiding sightlines from Spawn -> Fountain -> 12-Stair!
+        auto emitInlay = [&](float x0, float z0, float x1, float z1) {
+            auto& g = batcher.getAt(0.5f * (x0 + x1), 0.5f * (z0 + z1), MAT_ARCH_CONCRETE, false, LOD_MACRO);
+            g.setColor({0.74f, 0.72f, 0.68f}, 1.0f);
+            g.setUVScale(0.32f);
+            g.quad({x0, 0.015f, z0}, {x0, 0.015f, z1}, {x1, 0.015f, z1}, {x1, 0.015f, z0}, {0, 1, 0});
+        };
+        emitInlay(-44.0f,  2.5f, -22.0f,  3.2f);
+        emitInlay(-44.0f, 20.8f, -22.0f, 21.5f);
+        emitInlay(-46.5f, -12.0f, -45.8f, 31.5f);
+        emitInlay(-21.2f, -12.0f, -20.5f, 31.5f);
+    }
 
     // ------------------------------------------------------------------------
     // 1A. MULTI-TIER MARBLE CIVIC TERRACE, ICONIC 12-STAIR, 5-SEG KINKED RAIL,
@@ -658,16 +784,16 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         const float rollX0 = -61.5f, rollX1 = -57.5f; // 4m smooth North Roll-In Bank
 
         int cAmp = spatialCell(cx, cz);
-        auto& deck  = batcher.get(cAmp, MAT_CONCRETE_PLAZA, false, LOD_MACRO);
+        auto& deck  = batcher.get(cAmp, MAT_MARBLE_PLAZA, false, LOD_MACRO);
         auto& floor = batcher.get(cAmp, MAT_MARBLE_PLAZA, false, LOD_MACRO);
-        auto& tier  = batcher.get(cAmp, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
+        auto& tier  = batcher.get(cAmp, MAT_MARBLE_PLAZA, true, LOD_OBSTACLE);
         auto& chrom = batcher.get(cAmp, MAT_METAL_CHROME, true, LOD_OBSTACLE);
 
-        deck.setColor({0.98f, 0.97f, 0.95f}, 1.0f);
-        deck.setUVScale(PLAZA_UV);
+        deck.setColor({0.98f, 0.96f, 0.92f}, 1.0f);
+        deck.setUVScale(0.24f);
         floor.setColor({0.95f, 0.93f, 0.89f}, 1.0f);
         floor.setUVScale(0.24f);
-        tier.setColor({0.96f, 0.95f, 0.92f}, 1.0f);
+        tier.setColor({0.96f, 0.94f, 0.90f}, 1.0f);
         tier.setUVScale(0.38f);
         chrom.setColor({0.95f, 0.96f, 0.99f}, 1.0f);
         chrom.setUVScale(1.0f);
@@ -891,8 +1017,10 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
     }
 
     // ------------------------------------------------------------------------
-    // 1E. CARVERTON SKATE SHOP, GLASS SKYSCRAPER PODIUMS, BUS SHELTER ROOF GAP
-    //     & DOWNTOWN STREETSCAPE (CURBS, BOLLARDS, CROSSWALKS, BENCHES, TREES)
+    // 1E. CARVERTON SKATE SHOP, CALIFORNIA RETAIL STOREFRONTS, GLASS SKYSCRAPER
+    //     PODIUMS, RHYTHMIC STREET-FLOW COMBOS (BUMP-TO-BAR, BANK-TO-LEDGE,
+    //     MANUAL PAD-TO-RAIL, POLE JAMS, PARKED CARS, CAFÉ PATIOS & GRAFFITI_4)
+    //     Keeps an 8m+ clean Spawn Runway around Warp #1 (-58, 0, +24)!
     // ------------------------------------------------------------------------
     {
         // Carverton Skate Shop Storefront (MAT_SIGN_SKATESHOP) along West Downtown Promenade
@@ -900,11 +1028,32 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         world_props::addSkateShopFacade(batcher, world, spatialCell(-79.0f, 10.0f),
                                         {-77.0f, 0.0f, 10.0f}, -PI * 0.5f, 14.0f, 7.8f);
 
+        // ---- California Retail Storefront Rows w/ Striped Awnings (MAT_STOREFRONT_1 + MAT_AWNING) ----
+        // 1) West Carverton Ave Retail Row North of Skate Shop (faces East +X into Civic Plaza)
+        world_props::addStorefrontBlock(ctx, {-76.2f, 0.0f,  -6.5f}, -PI * 0.5f, 13.0f, 7.4f, 9.2f);
+        // 2) West Carverton Ave Retail Row South of Skate Shop (faces East +X toward Spawn Plaza, 18m clear of Warp #1!)
+        world_props::addStorefrontBlock(ctx, {-76.2f, 0.0f,  25.5f}, -PI * 0.5f, 10.5f, 7.2f, 8.4f);
+        // 3) North Downtown Surf & Coffee Block along Memorial Way (faces South +Z between Triple-Set & Civic Terrace)
+        world_props::addStorefrontBlock(ctx, {-49.0f, 0.0f, -43.5f},  0.0f,      10.5f, 7.0f, 9.6f);
+        // 4) South-East Retail & Café Block along Parkway Promenade (faces West -X into South Plaza)
+        world_props::addStorefrontBlock(ctx, {-11.2f, 0.0f,  55.5f},  PI * 0.5f, 14.0f, 7.0f, 8.8f);
+        // 5) South-West Amphitheater Espresso & Board Shop (faces North -Z toward Sunken Amphitheater)
+        world_props::addStorefrontBlock(ctx, {-64.0f, 0.0f,  67.8f},  PI,        15.0f, 6.8f, 8.2f);
+
         // Glass Skyscraper Podiums framing Downtown Civic Center & East Plaza
         // 1) Mid-East Glass Tower Podium + 2-tier skateable marble podium ledges facing Fountain!
         addGlassSkyscraperPodium(ctx, -12.5f, -10.0f, -3.5f, 16.0f, 5.2f, 34.0f, {0.54f, 0.76f, 0.92f});
         ctx.addCopingLedge(-15.5f, -8.5f, -12.5f, 14.5f, 0.0f, 0.48f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
         ctx.addCopingLedge(-14.2f, -6.0f, -12.5f, 12.0f, 0.48f, 0.96f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
+
+        // Iconic Nano Banana MAT_GRAFFITI_4 Grizzly Urban Alley Mural on South facade of Mid-East Tower Podium!
+        {
+            auto& graf4 = batcher.getAt(-8.0f, 16.1f, MAT_GRAFFITI_4, false, LOD_OBSTACLE);
+            graf4.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+            graf4.quadUV({-12.1f, 0.42f, 16.06f}, {-3.9f, 0.42f, 16.06f},
+                         {-3.9f,  4.88f, 16.06f}, {-12.1f, 4.88f, 16.06f},
+                         {0, 0, 1}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+        }
 
         // 2) North-East Civic Glass Tower Podium
         addGlassSkyscraperPodium(ctx, -14.0f, -50.5f, -3.5f, -38.0f, 4.8f, 42.0f, {0.50f, 0.72f, 0.80f});
@@ -917,19 +1066,66 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         // Roof top sits at y = 2.65m with front/back grindable roof edges built by addBusShelter!
         world_props::addBusShelter(batcher, world, spatialCell(-30.0f, 46.0f),
                                    {-30.0f, 0.0f, 46.0f}, 0.0f, 5.0f);
-        addBankX(ctx, -40.0f, -34.2f, 44.5f, 47.5f, 0.0f, 1.65f, MAT_CONCRETE_PLAZA, {0.95f, 0.94f, 0.90f}, true);
-        addBankX(ctx, -25.8f, -20.0f, 44.5f, 47.5f, 1.65f, 0.0f, MAT_CONCRETE_PLAZA, {0.95f, 0.94f, 0.90f}, true);
+        addBankX(ctx, -40.0f, -34.2f, 44.5f, 47.5f, 0.0f, 1.65f, MAT_MARBLE_PLAZA, {0.96f, 0.94f, 0.90f}, true);
+        addBankX(ctx, -25.8f, -20.0f, 44.5f, 47.5f, 1.65f, 0.0f, MAT_MARBLE_PLAZA, {0.96f, 0.94f, 0.90f}, true);
         ctx.addSolid({{-34.6f, 0.0f, 44.5f}, {-34.2f, 1.35f, 47.5f}, SURF_CONCRETE});
         ctx.addSolid({{-25.8f, 0.0f, 44.5f}, {-25.4f, 1.35f, 47.5f}, SURF_CONCRETE});
         ctx.addGap({{-34.0f, 2.35f, 44.0f}, {-26.0f, 6.6f, 48.0f}, "BUS SHELTER ROOF GAP", 850});
 
-        // ---- Downtown Flatbar Rail, Curved Plaza Rail, Manual Pads & Waxed Street Curbs ----
-        // Spawn sightline flatbar rail (clear of Spawn (-58, 0, +24), invites instant opening trick!)
+        // ---- V3 Dense Skate 3 Street-Flow Obstacles (Zero 25m Flat Concrete Deserts!) ----
+        // 1) Bank-to-Ledge Granite Street Combo (X[-67.5, -52.0], Z[-2.3, +2.5], linking Triple-Set -> Spawn Plaza!)
+        {
+            addBankX(ctx, -67.5f, -63.0f, -1.5f, 2.5f, 0.0f, 0.80f, MAT_MARBLE_PLAZA, {0.97f, 0.95f, 0.91f}, false);
+            ctx.addCopingLedge(-63.0f, -1.5f, -54.5f, 2.5f, 0.0f, 0.80f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
+            // Elevated waxed yellow upper ledge rail-box running along the North spine of the combo!
+            ctx.addCopingLedge(-62.5f, -2.35f, -55.0f, -1.5f, 0.0f, 1.12f, MAT_CURB_YELLOW, true, EDGE_LEDGE);
+            addBankX(ctx, -54.5f, -52.0f, -1.5f, 2.5f, 0.80f, 0.0f, MAT_MARBLE_PLAZA, {0.97f, 0.95f, 0.91f}, false);
+            ctx.addGap({{-63.2f, 0.65f, -2.4f}, {-54.3f, 4.8f, 2.6f}, "CIVIC BANK TO LEDGE", 600});
+        }
+
+        // 2) Bump-to-Bar Kicker-Rail (X[-63.5, -53.0], Z[+9.6, +12.6], 11.4m clear of Spawn (-58, 24)!)
+        {
+            addBankX(ctx, -63.5f, -60.2f, 9.6f, 12.6f, 0.0f, 0.56f, MAT_MARBLE_PLAZA, {0.97f, 0.95f, 0.91f}, true);
+            ctx.addSolid({{-60.6f, 0.0f, 9.6f}, {-60.2f, 0.44f, 12.6f}, SURF_CONCRETE});
+            auto& yel = batcher.getAt(-60.3f, 11.1f, MAT_CURB_YELLOW, true, LOD_OBSTACLE);
+            yel.setColor({1.0f, 0.96f, 0.88f}, 1.0f);
+            yel.boxMinMax({-60.45f, 0.50f, 9.6f}, {-60.18f, 0.57f, 12.6f}, false, 0.95f);
+
+            std::vector<Vec3> btbPts = {{-59.2f, 0.72f, 11.1f}, {-53.0f, 0.72f, 11.1f}};
+            addChainedHandrail(ctx, btbPts, {0.0f, 0.0f}, 0.042f, EDGE_RAIL);
+            ctx.addGap({{-60.2f, 0.50f, 9.4f}, {-58.6f, 4.6f, 12.8f}, "CIVIC BUMP TO BAR", 650});
+        }
+
+        // 3) Spawn Sightline Flatbar Rail (clear of Spawn (-58, 0, +24), invites instant opening trick!)
         {
             std::vector<Vec3> fp = {{-50.5f, 0.50f, 18.2f}, {-44.2f, 0.50f, 15.8f}};
             addChainedHandrail(ctx, fp, {0.0f, 0.0f}, 0.042f, EDGE_RAIL);
         }
-        // 3-Segment Gently Curved East Plaza Rail (chained EDGE_RAIL!)
+
+        // 4) Manual Pad-to-Rail Combo Line (linking Twin Marble Manual Pads straight into East Plaza Rail!)
+        ctx.addCopingLedge(-43.5f, 27.0f, -36.5f, 30.2f, 0.0f, 0.34f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
+        ctx.addCopingLedge(-33.5f, 27.0f, -26.0f, 30.2f, 0.0f, 0.56f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
+        {
+            std::vector<Vec3> mpRail = {{-25.0f, 0.58f, 28.6f}, {-18.5f, 0.58f, 28.6f}};
+            addChainedHandrail(ctx, mpRail, {0.0f, 0.0f}, 0.042f, EDGE_RAIL);
+        }
+        // 2-Tier Granite Manual Pad-to-Downrail bridging between Twin Pads (Z=30) & Bus Shelter (Z=44)!
+        ctx.addCopingLedge(-39.0f, 35.4f, -33.5f, 38.2f, 0.0f, 0.32f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
+        ctx.addCopingLedge(-33.5f, 35.4f, -28.0f, 38.2f, 0.0f, 0.60f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
+        {
+            std::vector<Vec3> drPts = {{-27.8f, 0.96f, 36.8f}, {-21.8f, 0.44f, 36.8f}};
+            addChainedHandrail(ctx, drPts, {0.0f, 0.0f}, 0.042f, EDGE_RAIL);
+        }
+
+        // 5) East Civic Slanted Bank-to-Flatbar (fills empty East apron beside 12-Stair landing; clears AI Path 1!)
+        {
+            addBankZ(ctx, -19.2f, -16.2f, -13.5f, -10.5f, 0.0f, 0.64f, MAT_MARBLE_PLAZA, {0.97f, 0.95f, 0.91f}, true);
+            ctx.addSolid({{-19.2f, 0.0f, -10.9f}, {-16.2f, 0.50f, -10.5f}, SURF_CONCRETE});
+            std::vector<Vec3> ebPts = {{-17.7f, 0.64f, -9.5f}, {-17.7f, 0.64f, -5.8f}};
+            addChainedHandrail(ctx, ebPts, {0.0f, 0.0f}, 0.042f, EDGE_RAIL);
+        }
+
+        // 6) 3-Segment Gently Curved East Plaza Rail (chained EDGE_RAIL!)
         {
             std::vector<Vec3> cp = {
                 {-16.5f, 0.52f, 24.0f},
@@ -940,24 +1136,88 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
             addChainedHandrail(ctx, cp, {0.0f, 0.0f, 0.0f, 0.0f}, 0.042f, EDGE_RAIL);
         }
 
-        // Twin Downtown Marble Manual Pads (between Fountain & Bus Shelter)
-        ctx.addCopingLedge(-43.5f, 27.0f, -36.5f, 30.2f, 0.0f, 0.34f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
-        ctx.addCopingLedge(-33.5f, 27.0f, -26.0f, 30.2f, 0.0f, 0.56f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
+        // 7) South Plaza Urban Mural Alley Wall (MAT_GRAFFITI_4) + Waxed Red Bank-Curb (clears AI Path 3 X=-16.5!)
+        {
+            int cMur = spatialCell(-23.0f, 55.2f);
+            auto& wall  = batcher.get(cMur, MAT_ARCH_CONCRETE, true, LOD_OBSTACLE);
+            auto& graf4 = batcher.get(cMur, MAT_GRAFFITI_4, false, LOD_OBSTACLE);
+            wall.setColor({0.88f, 0.87f, 0.84f}, 1.0f);
+            wall.setUVScale(0.35f);
+            wall.bevelBoxMinMax({-27.5f, 0.0f, 54.8f}, {-18.5f, 3.6f, 55.5f}, 0.04f, false, 0.74f);
+            ctx.addSolid({{-27.5f, 0.0f, 54.8f}, {-18.5f, 3.6f, 55.5f}, SURF_CONCRETE});
+            graf4.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+            graf4.quadUV({-18.8f, 0.45f, 54.76f}, {-27.2f, 0.45f, 54.76f},
+                         {-27.2f, 3.45f, 54.76f}, {-18.8f, 3.45f, 54.76f},
+                         {0, 0, -1}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+            ctx.addCopingLedge(-27.3f, 53.95f, -18.7f, 54.8f, 0.0f, 0.42f, MAT_CURB_RED, true, EDGE_LEDGE);
+        }
 
         // Waxed Red & Yellow Street Curbs
         ctx.addCopingLedge(-44.0f, 66.5f, -10.0f, 67.25f, 0.0f, 0.24f, MAT_CURB_RED,    false, EDGE_LEDGE);
         ctx.addCopingLedge(-73.5f,  1.0f, -72.75f, 19.0f, 0.0f, 0.24f, MAT_CURB_YELLOW, false, EDGE_LEDGE);
         ctx.addCopingLedge( -6.5f, 22.0f,  -5.75f, 42.0f, 0.0f, 0.24f, MAT_CURB_RED,    false, EDGE_LEDGE);
 
-        // ---- Painted Pedestrian Crosswalks aligned cleanly with arterial curb-cuts ----
-        addCrosswalk(ctx, -83.8f,  29.5f, -80.8f,  34.0f, true);  // Carverton Ave South curb-cut entry
-        addCrosswalk(ctx, -83.8f, -31.8f, -80.8f, -27.5f, true);  // Carverton Ave North curb-cut entry
-        addCrosswalk(ctx, -35.0f, -51.6f, -25.0f, -48.8f, false); // Memorial Way Civic entry
-        addCrosswalk(ctx,  -5.5f,  20.0f,  -2.4f,  29.0f, true);  // Parkway Promenade entry
-        addCrosswalk(ctx, -36.0f,  72.4f, -26.0f,  75.4f, false); // Oceanview Blvd South entry
+        // ---- Angled Yellow Skate 3 Pole Jams (6 punchy lines across Downtown!) ----
+        world_props::addPoleJam(ctx, {-50.2f, 0.0f,  26.2f}, -0.35f, 1.02f); // 8.1m from Spawn right sightline!
+        world_props::addPoleJam(ctx, {-68.5f, 0.0f,  16.5f},  0.25f, 1.05f); // Skate Shop -> Bump-to-Bar
+        world_props::addPoleJam(ctx, {-67.5f, 0.0f, -14.5f},  0.10f, 1.08f); // Triple-Set landing jam
+        world_props::addPoleJam(ctx, {-23.6f, 0.0f,   3.2f}, -1.20f, 1.05f); // Fountain East jam (clears AI Path 1)
+        world_props::addPoleJam(ctx, {-39.5f, 0.0f,  40.5f},  0.00f, 1.00f); // Bus Shelter approach jam (clears AI Path 3)
+        world_props::addPoleJam(ctx, {-26.0f, 0.0f,  51.4f},  0.00f, 1.08f); // Mural Alley jam
+
+        // ---- Parked Street Cars along Downtown Curb Bays (Hippie-Jump / Gapable!) ----
+        // South Curbside Bay (Z = 70.6, strictly north of Oceanview Blvd traffic lane Z[78,92]!)
+        world_props::addParkedCar(ctx, {-41.0f, 0.0f,  70.6f}, 0.0f,      {0.92f, 0.42f, 0.14f}); // sunset orange
+        world_props::addParkedCar(ctx, {-32.0f, 0.0f,  70.6f}, 0.0f,      {0.14f, 0.58f, 0.68f}); // ocean teal
+        world_props::addParkedCar(ctx, {-22.5f, 0.0f,  70.6f}, PI,        {0.86f, 0.18f, 0.18f}); // cherry red
+        world_props::addParkedCar(ctx, {-13.5f, 0.0f,  70.6f}, 0.0f,      {0.92f, 0.72f, 0.16f}); // california gold
+        // West Curbside Bay (X = -78.8, strictly east of Carverton Ave traffic lane X[-98,-86]!)
+        world_props::addParkedCar(ctx, {-78.8f, 0.0f, -26.5f}, PI * 0.5f, {0.92f, 0.92f, 0.90f}); // pearl white
+        world_props::addParkedCar(ctx, {-78.8f, 0.0f, -15.8f}, PI * 0.5f, {0.16f, 0.28f, 0.52f}); // coastal navy
+
+        // ---- Colorful California Café Umbrellas framing Storefronts & Fountain Patios ----
+        world_props::addCafeUmbrella(ctx, {-72.8f, 0.0f,  -9.5f},  0.2f, {0.16f, 0.62f, 0.76f}); // ocean teal
+        world_props::addCafeUmbrella(ctx, {-72.8f, 0.0f,  -3.5f}, -0.3f, {0.88f, 0.34f, 0.24f}); // terracotta coral
+        world_props::addCafeUmbrella(ctx, {-72.8f, 0.0f,  27.5f},  0.5f, {0.92f, 0.74f, 0.18f}); // sunflower gold
+        world_props::addCafeUmbrella(ctx, {-18.5f, 0.0f,   6.0f},  0.0f, {0.16f, 0.62f, 0.76f}); // fountain patio teal
+        world_props::addCafeUmbrella(ctx, {-18.5f, 0.0f,  11.5f},  0.7f, {0.92f, 0.44f, 0.16f}); // fountain patio orange
+        world_props::addCafeUmbrella(ctx, {-73.0f, 0.0f,  65.8f},  0.4f, {0.20f, 0.46f, 0.78f}); // amphitheater espresso
+        world_props::addCafeUmbrella(ctx, {-54.8f, 0.0f,  65.8f}, -0.4f, {0.88f, 0.34f, 0.24f}); // amphitheater espresso
+        world_props::addCafeUmbrella(ctx, {-13.6f, 0.0f,  51.2f},  0.3f, {0.92f, 0.74f, 0.18f}); // SE café patio
+        world_props::addCafeUmbrella(ctx, {-13.6f, 0.0f,  61.2f},  0.9f, {0.16f, 0.62f, 0.76f}); // SE café patio
+
+        // ---- Grindable Chrome Bike Racks, Street Trash Bins & Electrical Boxes ----
+        world_props::addBikeRack(ctx, {-73.2f, 0.0f,  13.5f}, PI * 0.5f); // outside Skate Shop
+        world_props::addBikeRack(ctx, {-49.8f, 0.0f,  -4.5f}, 0.0f);      // west civic promenade (clears AI Path 1)
+        world_props::addBikeRack(ctx, {-22.5f, 0.0f,  24.8f}, 0.0f);      // east plaza tech line
+        world_props::addBikeRack(ctx, {-47.2f, 0.0f,  56.5f}, PI * 0.5f); // amphitheater east walk
+        world_props::addBikeRack(ctx, {-13.5f, 0.0f,  64.5f}, 0.0f);      // SE storefront
+
+        world_props::addTrashBin(ctx, {-73.0f, 0.0f,   2.0f}, 0.0f);
+        world_props::addTrashBin(ctx, {-47.2f, 0.0f,  16.2f}, 0.0f);
+        world_props::addTrashBin(ctx, {-22.2f, 0.0f,  16.5f}, 0.0f);
+        world_props::addTrashBin(ctx, {-41.2f, 0.0f,  46.8f}, 0.0f);
+        world_props::addTrashBin(ctx, {-19.0f, 0.0f,  46.8f}, 0.0f);
+        world_props::addTrashBin(ctx, {-46.5f, 0.0f,  65.5f}, 0.0f);
+        world_props::addTrashBin(ctx, {-13.8f, 0.0f,  45.5f}, 0.0f);
+        world_props::addTrashBin(ctx, {-55.0f, 0.0f, -40.5f}, 0.0f);
+
+        world_props::addElectricalBox(ctx, {-74.6f, 0.0f, -13.0f}, PI * 0.5f);
+        world_props::addElectricalBox(ctx, {-13.8f, 0.0f, -11.5f}, 0.0f);
+        world_props::addElectricalBox(ctx, { -4.8f, 0.0f,  17.5f}, 0.0f);
+        world_props::addElectricalBox(ctx, {-55.0f, 0.0f,  70.5f}, 0.0f);
+        world_props::addElectricalBox(ctx, {-13.5f, 0.0f,  48.0f}, PI * 0.5f);
+
+        // ---- Crisp Painted Pedestrian Crosswalks aligned cleanly with arterial curb-cuts ----
+        world_props::addCrosswalk(ctx, {-82.3f, 0.014f,  31.8f}, -PI * 0.5f,  4.8f, 2.8f); // Carverton Ave South
+        world_props::addCrosswalk(ctx, {-82.3f, 0.014f, -29.6f}, -PI * 0.5f,  4.6f, 2.8f); // Carverton Ave North
+        world_props::addCrosswalk(ctx, {-30.0f, 0.014f, -50.2f},  0.0f,      10.0f, 2.8f); // Memorial Way Civic
+        world_props::addCrosswalk(ctx, { -4.0f, 0.014f,  24.5f}, -PI * 0.5f,  9.0f, 2.8f); // Parkway Promenade
+        world_props::addCrosswalk(ctx, {-31.0f, 0.014f,  74.0f},  0.0f,      10.0f, 2.8f); // Oceanview Blvd South
+        world_props::addCrosswalk(ctx, {-33.0f, 0.014f,  23.2f},  0.0f,       9.0f, 2.4f); // Interior Plaza crossing
 
         // ---- Newsstands (3 colorful downtown corners) ----
-        world_props::addNewsstand(batcher, world, -1, {-74.2f, 0.0f, 21.5f}, -PI * 0.5f, {0.86f, 0.22f, 0.18f});
+        world_props::addNewsstand(batcher, world, -1, {-73.0f, 0.0f, 21.2f}, -PI * 0.5f, {0.86f, 0.22f, 0.18f});
         world_props::addNewsstand(batcher, world, -1, {-38.2f, 0.0f, 52.5f},  0.0f,      {0.18f, 0.44f, 0.78f});
         world_props::addNewsstand(batcher, world, -1, { -8.5f, 0.0f, 44.5f},  PI * 0.5f, {0.90f, 0.68f, 0.16f});
 
@@ -969,7 +1229,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
             world_props::addBollard(batcher, world, -1, {-71.4f, 0.0f, 4.0f + i * 3.0f}, 0.86f, true);
         }
 
-        // ---- Skate Benches, Brick Planters w/ Deciduous Trees, Hydrants & Coastal Palms ----
+        // ---- Skate Benches, Lush Brick Planters w/ Deciduous Trees, Hydrants & Coastal Palms ----
         world_props::addSkateBench(batcher, world, -1, {-48.5f, 0.0f,  8.5f}, -PI * 0.5f, 2.5f, true);
         world_props::addSkateBench(batcher, world, -1, {-48.5f, 0.0f, 14.5f}, -PI * 0.5f, 2.5f, true);
         world_props::addSkateBench(batcher, world, -1, {-20.5f, 0.0f, 12.0f},  PI * 0.5f, 2.5f, true);
@@ -979,39 +1239,50 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         world_props::addSkateBench(batcher, world, -1, {-70.0f, 0.0f, -8.5f},  0.0f,      2.4f, true);
         world_props::addSkateBench(batcher, world, -1, {-54.0f, 0.0f, -8.5f},  0.0f,      2.4f, true);
 
-        // Brick Tree Planters (with branching deciduous trees!)
-        world_props::addBrickPlanter(batcher, world, -1, {-47.5f, 0.0f,  1.5f}, 1.7f, 1.7f, 0.56f, true, 101);
-        world_props::addBrickPlanter(batcher, world, -1, {-19.5f, 0.0f,  1.5f}, 1.7f, 1.7f, 0.56f, true, 102);
-        world_props::addBrickPlanter(batcher, world, -1, {-19.5f, 0.0f, 21.5f}, 1.7f, 1.7f, 0.56f, true, 103);
+        // Brick Tree Planters (original 6 + 3 extra lush downtown planters, strictly clear of AI Paths!)
+        world_props::addBrickPlanter(batcher, world, -1, {-47.5f, 0.0f,   1.5f}, 1.7f, 1.7f, 0.56f, true, 101);
+        world_props::addBrickPlanter(batcher, world, -1, {-19.5f, 0.0f,   1.5f}, 1.7f, 1.7f, 0.56f, true, 102);
+        world_props::addBrickPlanter(batcher, world, -1, {-19.5f, 0.0f,  21.5f}, 1.7f, 1.7f, 0.56f, true, 103);
         world_props::addBrickPlanter(batcher, world, -1, {-77.0f, 0.0f, -20.0f}, 1.8f, 1.8f, 0.58f, true, 104);
-        world_props::addBrickPlanter(batcher, world, -1, {-10.0f, 0.0f, 56.0f}, 1.8f, 1.8f, 0.58f, true, 105);
-        world_props::addBrickPlanter(batcher, world, -1, {-76.0f, 0.0f, 70.0f}, 1.8f, 1.8f, 0.56f, true, 106);
+        world_props::addBrickPlanter(batcher, world, -1, {-13.8f, 0.0f,  56.2f}, 1.5f, 1.5f, 0.56f, true, 105);
+        world_props::addBrickPlanter(batcher, world, -1, {-76.0f, 0.0f,  70.0f}, 1.8f, 1.8f, 0.56f, true, 106);
+        world_props::addBrickPlanter(batcher, world, -1, {-47.5f, 0.0f, -12.0f}, 1.6f, 1.6f, 0.54f, true, 107);
+        world_props::addBrickPlanter(batcher, world, -1, {-20.5f, 0.0f,  41.2f}, 1.5f, 1.5f, 0.54f, true, 108);
+        world_props::addBrickPlanter(batcher, world, -1, {-30.0f, 0.0f,  63.2f}, 1.6f, 1.6f, 0.54f, true, 109);
 
         // Fire Hydrants
-        world_props::addFireHydrant(batcher, world, -1, {-73.2f, 0.0f, 24.5f});
-        world_props::addFireHydrant(batcher, world, -1, {-10.5f, 0.0f, 67.8f});
-        world_props::addFireHydrant(batcher, world, -1, {-50.5f, 0.0f, -49.0f});
+        world_props::addFireHydrant(batcher, world, -1, {-73.2f, 0.0f,  24.5f});
+        world_props::addFireHydrant(batcher, world, -1, {-10.5f, 0.0f,  67.8f});
+        world_props::addFireHydrant(batcher, world, -1, {-55.4f, 0.0f, -49.5f});
 
-        // California Palm Trees & Civic Deciduous Trees framing Downtown
-        world_props::addPalmTree(batcher, -1, {-83.0f, 0.0f, -10.0f}, 10.6f, 0.5f, 1.2f, 1101);
-        world_props::addPalmTree(batcher, -1, {-83.0f, 0.0f,  26.5f}, 11.2f, 0.8f, 1.3f, 1102);
+        // California Palm Trees & Civic Deciduous Trees framing Downtown (shifted cleanly off storefronts & rooftop alleys!)
+        world_props::addPalmTree(batcher, -1, {-74.2f, 0.0f, -15.5f}, 10.6f, 0.5f, 1.2f, 1101);
+        world_props::addPalmTree(batcher, -1, {-83.0f, 0.0f,  31.4f}, 11.2f, 0.8f, 1.3f, 1102);
         world_props::addPalmTree(batcher, -1, {-83.0f, 0.0f,  66.5f}, 10.4f, 1.2f, 1.1f, 1103);
         world_props::addPalmTree(batcher, -1, {-52.0f, 0.0f,  72.5f}, 11.5f, 1.4f, 1.4f, 1104);
         world_props::addPalmTree(batcher, -1, {-18.0f, 0.0f,  72.5f}, 10.9f, 1.7f, 1.2f, 1105);
-        world_props::addPalmTree(batcher, -1, { -5.0f, 0.0f,  52.0f}, 11.0f, 2.2f, 1.1f, 1106);
+        world_props::addPalmTree(batcher, -1, { -4.8f, 0.0f,  46.2f}, 11.0f, 2.2f, 1.1f, 1106);
         world_props::addPalmTree(batcher, -1, { -5.0f, 0.0f, -26.0f}, 10.5f, 2.5f, 1.2f, 1107);
-        world_props::addPalmTree(batcher, -1, {-48.0f, 0.0f, -48.5f}, 11.4f, 0.6f, 1.0f, 1108);
+        world_props::addPalmTree(batcher, -1, {-55.6f, 0.0f, -45.2f}, 11.4f, 0.6f, 1.0f, 1108);
         world_props::addDeciduousTree(batcher, -1, {-82.5f, 0.0f, 48.0f}, 1.15f, 1120);
         world_props::addDeciduousTree(batcher, -1, {-46.5f, 0.0f, 69.5f}, 1.10f, 1121);
 
-        // Decorative Streetlights + Event Banners
-        world_props::addStreetlight(batcher, world, -1, {-83.2f, 0.0f,  0.0f},  0.0f,      6.8f, false);
-        world_props::addStreetlight(batcher, world, -1, {-83.2f, 0.0f, 38.0f},  0.0f,      6.8f, false);
-        world_props::addStreetlight(batcher, world, -1, { -4.5f, 0.0f, 32.0f},  PI,        6.8f, false);
-        world_props::addStreetlight(batcher, world, -1, {-22.0f, 0.0f, 72.0f}, -PI * 0.5f, 6.8f, false);
+        // Warm Downtown Streetlights + Colorful Event Banners & Sponsor Flags
+        world_props::addStreetlight(batcher, world, -1, {-83.2f, 0.0f, -15.5f},  0.0f,      6.8f, false);
+        world_props::addStreetlight(batcher, world, -1, {-83.2f, 0.0f,  38.0f},  0.0f,      6.8f, false);
+        world_props::addStreetlight(batcher, world, -1, { -4.5f, 0.0f,  32.0f},  PI,        6.8f, false);
+        world_props::addStreetlight(batcher, world, -1, {-22.0f, 0.0f,  72.5f}, -PI * 0.5f, 6.8f, false);
+        world_props::addStreetlight(batcher, world, -1, {-49.5f, 0.0f,  29.5f},  0.0f,      6.6f, false);
+        world_props::addStreetlight(batcher, world, -1, {-21.0f, 0.0f,  34.0f},  PI,        6.6f, false);
+        world_props::addStreetlight(batcher, world, -1, {-64.0f, 0.0f, -15.5f},  PI * 0.5f, 6.6f, false);
+        world_props::addStreetlight(batcher, world, -1, {-30.0f, 0.0f,  41.2f},  PI * 0.5f, 6.6f, false);
+
         world_props::addSponsorBanner(batcher, -1, {-30.0f, 2.66f, -40.5f}, 0.0f, 6.8f, 2.0f, 3.4f, MAT_BANNER_1);
         world_props::addPoleFlag(batcher, -1, {-43.2f, 2.16f, -18.8f}, 0.3f, 5.4f, MAT_BANNER_1);
         world_props::addPoleFlag(batcher, -1, {-16.8f, 2.16f, -18.8f}, 0.3f, 5.4f, MAT_BANNER_2);
+        world_props::addPoleFlag(batcher, -1, {-72.0f, 0.00f,  17.8f}, 0.5f, 5.6f, MAT_BANNER_2);
+        world_props::addPoleFlag(batcher, -1, {-46.0f, 0.00f,  32.5f}, 0.2f, 5.6f, MAT_BANNER_1);
+        world_props::addPoleFlag(batcher, -1, {-13.5f, 0.00f,  49.5f}, 0.8f, 5.6f, MAT_BANNER_2);
 
         // ---- 4 Registered District 1 Floodlights (exact coordinates from #58 / #69) ----
         // Grounded visual towers placed cleanly outside skate runways; exact point-light coords registered.
@@ -1023,6 +1294,173 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         ctx.addFloodlight({-64.0f, 10.5f, -22.0f});
         ctx.addFloodlight({-33.0f,  9.5f,  12.0f});
         ctx.addFloodlight({-64.0f, 10.0f,  48.0f});
+    }
+
+    // ------------------------------------------------------------------------
+    // 1F. V4 WALKABLE / SKATABLE DOWNTOWN ROOFTOP ACCESS STAIRS, 3-BUILDING
+    //     ROOFTOP LINE, MID-RISE SKYBRIDGE GAP & SECRET SPOT #1!
+    //     Walk up on foot (F) right from the Carverton Skate Shop alley onto
+    //     the rooftops, gap across the Skybridge, or Caveman drop into Plaza!
+    // ------------------------------------------------------------------------
+    {
+        int cRoof = spatialCell(-79.5f, 12.0f);
+        auto& conc  = batcher.get(cRoof, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
+        auto& steel = batcher.get(cRoof, MAT_METAL_STEEL, true, LOD_OBSTACLE);
+        auto& chrom = batcher.get(cRoof, MAT_METAL_CHROME, true, LOD_OBSTACLE);
+        auto& skW   = batcher.get(cRoof, MAT_SKATELITE, true, LOD_OBSTACLE);
+        auto& yel   = batcher.get(cRoof, MAT_CURB_YELLOW, true, LOD_OBSTACLE);
+
+        const float yShop = 8.10f; // Carverton Skate Shop roof deck (X[-83.7, -77.0], Z[3.0, 17.0])
+        const float yS2   = 8.68f; // South Storefront #2 roof deck  (X[-83.3, -76.2], Z[20.25, 30.6])
+        const float yS1   = 9.48f; // North Storefront #1 roof deck  (X[-83.5, -76.2], Z[-12.8, 0.0])
+
+        // 1) Switchback Steel & Concrete Rooftop Access Staircase inside Alley Z[17.1, 20.15]
+        //    Flight 1 (Z[18.65, 20.10]): X=-74.8 -> -81.8 (y = 0.00 -> 4.20m, 14 steps x 0.30m rise!)
+        //    Mid Switchback Landing (X[-83.5, -81.8], Z[17.15, 20.10], y = 4.20m)
+        //    Flight 2 (Z[17.15, 18.55]): X=-81.8 -> -75.8 (y = 4.20 -> 8.10m, 13 steps x 0.30m rise!)
+        const float yMid = 4.20f;
+        conc.setColor({0.92f, 0.91f, 0.87f}, 1.0f);
+        conc.setUVScale(0.45f);
+        steel.setColor({0.26f, 0.30f, 0.36f}, 1.0f);
+        steel.setUVScale(0.6f);
+        chrom.setColor({0.95f, 0.96f, 0.99f}, 1.0f);
+
+        // Flight 1 climbing West (-X)
+        const int nF1 = 14;
+        const float f1X0 = -74.8f, f1X1 = -81.8f;
+        const float f1Run = (f1X0 - f1X1) / (float)nF1; // 0.50m
+        const float f1Rise = yMid / (float)nF1;         // 0.30m (< World::STEP & STEP_WALK!)
+        for (int i = 0; i < nF1; i++) {
+            float xa = f1X0 - (i + 1) * f1Run;
+            float xb = f1X0 - i * f1Run;
+            float ty = (i + 1) * f1Rise;
+            conc.bevelBoxMinMax({xa, ty - 0.14f, 18.68f}, {xb + 0.04f, ty, 20.08f}, 0.015f, true, 0.82f);
+            ctx.addSolid({{xa, ty - 0.24f, 18.68f}, {xb + 0.04f, ty, 20.08f}, SURF_CONCRETE});
+        }
+        steel.cylinder({f1X0, 0.0f, 18.70f}, {f1X1, yMid, 18.70f}, 0.055f, 6, true);
+        steel.cylinder({f1X0, 0.0f, 20.06f}, {f1X1, yMid, 20.06f}, 0.055f, 6, true);
+        // Sloped Flight 1 chrome handrail
+        addChainedHandrail(ctx, {{f1X0, 0.82f, 18.72f}, {f1X1, yMid + 0.82f, 18.72f}}, {0.0f, yMid}, 0.036f, EDGE_RAIL);
+
+        // Mid Switchback Landing (y = 4.20m) + 2 support columns down to ground
+        conc.bevelBoxMinMax({-83.5f, yMid - 0.24f, 17.15f}, {-81.75f, yMid, 20.10f}, 0.025f, true, 0.80f);
+        ctx.addSolid({{-83.5f, yMid - 0.24f, 17.15f}, {-81.75f, yMid, 20.10f}, SURF_CONCRETE});
+        steel.cylinder({-83.3f, 0.0f, 17.30f}, {-83.3f, yMid - 0.20f, 17.30f}, 0.10f, 8, true);
+        steel.cylinder({-83.3f, 0.0f, 19.95f}, {-83.3f, yMid - 0.20f, 19.95f}, 0.10f, 8, true);
+        ctx.addDeckRail({-83.4f, yMid, 17.20f}, {-83.4f, yMid, 20.05f}, 1.02f, false, LOD_OBSTACLE);
+
+        // Flight 2 climbing East (+X) from Mid Landing (4.20m) -> Skate Shop Roof (8.10m)
+        const int nF2 = 13;
+        const float f2X0 = -81.75f, f2X1 = -75.77f;
+        const float f2Run = (f2X1 - f2X0) / (float)nF2; // 0.46m
+        const float f2Rise = (yShop - yMid) / (float)nF2; // 0.30m!
+        for (int i = 0; i < nF2; i++) {
+            float xa = f2X0 + i * f2Run;
+            float xb = f2X0 + (i + 1) * f2Run;
+            float ty = yMid + (i + 1) * f2Rise;
+            conc.bevelBoxMinMax({xa - 0.04f, ty - 0.14f, 17.18f}, {xb, ty, 18.55f}, 0.015f, true, 0.84f);
+            ctx.addSolid({{xa - 0.04f, ty - 0.24f, 17.18f}, {xb, ty, 18.55f}, SURF_CONCRETE});
+        }
+        steel.cylinder({f2X0, yMid, 17.20f}, {f2X1, yShop, 17.20f}, 0.055f, 6, true);
+        steel.cylinder({f2X0, yMid, 18.52f}, {f2X1, yShop, 18.52f}, 0.055f, 6, true);
+        addChainedHandrail(ctx, {{f2X0, yMid + 0.82f, 18.48f}, {f2X1, yShop + 0.82f, 18.48f}}, {yMid, yShop}, 0.036f, EDGE_RAIL);
+
+        // Upper Rooftop Entry Platform stepping flush past Flight 2 top step (X=-75.77) onto Skate Shop Roof (y = 8.10m)
+        // L-shaped landing clears Flight 2 stairs (Z[17.18,18.55], X<-75.8) completely -> 0.30m max step everywhere!
+        conc.bevelBoxMinMax({-75.82f, yShop - 0.22f, 17.16f}, {-74.50f, yShop, 18.60f}, 0.025f, true, 0.84f);
+        ctx.addSolid({{-75.82f, yShop - 0.22f, 17.16f}, {-74.50f, yShop, 18.60f}, SURF_CONCRETE});
+        conc.bevelBoxMinMax({-77.20f, yShop - 0.22f, 15.80f}, {-74.50f, yShop, 17.16f}, 0.025f, true, 0.84f);
+        ctx.addSolid({{-77.20f, yShop - 0.22f, 15.80f}, {-74.50f, yShop, 17.16f}, SURF_CONCRETE});
+        steel.cylinder({-74.65f, 0.0f, 18.45f}, {-74.65f, yShop - 0.20f, 18.45f}, 0.10f, 8, true);
+        steel.cylinder({-74.65f, 0.0f, 16.00f}, {-74.65f, yShop - 0.20f, 16.00f}, 0.10f, 8, true);
+        ctx.addDeckRail({-74.58f, yShop, 15.9f}, {-74.58f, yShop, 18.55f}, 1.02f, false, LOD_OBSTACLE);
+        // Subtle glowing yellow/white rooftop-access beacon sign at alley mouth so players spot the stairs!
+        yel.setColor({1.0f, 0.88f, 0.22f}, 1.0f);
+        yel.boxMinMax({-75.0f, 2.35f, 18.55f}, {-74.75f, 2.85f, 20.15f}, true, 0.95f);
+
+        // 2) Flush Skateable Rooftop Concrete Terrace Slabs + Grindable Parapets on All 3 Mid-Rise Roofs!
+        auto addRoofTerrace = [&](float x0, float z0, float x1, float z1, float ry) {
+            conc.setColor({0.90f, 0.89f, 0.85f}, 1.0f);
+            conc.bevelBoxMinMax({x0, ry - 0.30f, z0}, {x1, ry, z1}, 0.03f, false, 0.86f);
+            ctx.addSolid({{x0, ry - 0.35f, z0}, {x1, ry, z1}, SURF_CONCRETE});
+            // Grindable East rooftop Caveman-drop coping lip overlooking Downtown Plaza!
+            chrom.boxMinMax({x1 - 0.04f, ry - 0.01f, z0 + 0.4f}, {x1 + 0.02f, ry + 0.02f, z1 - 0.4f}, false, 0.96f);
+            ctx.addEdge({{x1, ry + 0.02f, z0 + 0.4f}, {x1, ry + 0.02f, z1 - 0.4f}, {0, 1, 0}, EDGE_LEDGE, -1, -1});
+            // West safety guardrail overlooking Carverton Ave
+            ctx.addDeckRail({x0 + 0.18f, ry, z0 + 0.3f}, {x0 + 0.18f, ry, z1 - 0.3f}, 1.02f, true, LOD_OBSTACLE);
+        };
+        addRoofTerrace(-83.7f,   3.0f, -77.0f, 17.0f, yShop);
+        addRoofTerrace(-83.3f,  20.25f, -76.2f, 30.6f, yS2);
+        addRoofTerrace(-83.5f, -12.8f, -76.2f,  0.0f, yS1);
+
+        // 3) South Rooftop Skybridge Connector (Skate Shop y=8.10 -> Storefront #2 y=8.68 across Z[17.0, 20.25])
+        {
+            const float sx0 = -82.2f, sx1 = -79.2f, sz0 = 16.95f, sz1 = 20.30f;
+            Vec3 sSlope = Vec3(0.0f, yS2 - yShop, sz1 - sz0).normalized();
+            Vec3 sUp = Vec3(1, 0, 0).cross(sSlope).normalized();
+            if (sUp.y < 0.0f) sUp = -sUp;
+            float sLen = std::hypot(sz1 - sz0, yS2 - yShop);
+            conc.setColor({0.92f, 0.91f, 0.88f}, 1.0f);
+            conc.orientedBox({0.5f * (sx0 + sx1), 0.5f * (yShop + yS2) - 0.14f, 0.5f * (sz0 + sz1)},
+                             {1, 0, 0}, sUp, sSlope, {0.5f * (sx1 - sx0), 0.14f, sLen * 0.5f}, true, 0.82f);
+            ctx.addHF(sx0, sz0, sx1, sz1, HF_LINEAR_Z, yShop, yS2, 0.0f, SURF_CONCRETE, false);
+            steel.orientedBox({sx0 - 0.08f, 0.5f * (yShop + yS2) - 0.16f, 0.5f * (sz0 + sz1)},
+                              {1, 0, 0}, sUp, sSlope, {0.08f, 0.18f, sLen * 0.5f}, true, 0.80f);
+            steel.orientedBox({sx1 + 0.08f, 0.5f * (yShop + yS2) - 0.16f, 0.5f * (sz0 + sz1)},
+                              {1, 0, 0}, sUp, sSlope, {0.08f, 0.18f, sLen * 0.5f}, true, 0.80f);
+            addChainedHandrail(ctx, {{sx0 + 0.08f, yShop + 0.92f, sz0}, {sx0 + 0.08f, yS2 + 0.92f, sz1}},
+                               {yShop, yS2}, 0.040f, EDGE_RAIL);
+            addChainedHandrail(ctx, {{sx1 - 0.08f, yShop + 0.92f, sz0}, {sx1 - 0.08f, yS2 + 0.92f, sz1}},
+                               {yShop, yS2}, 0.040f, EDGE_RAIL);
+            // Storefront #2 South Return Quarterpipe + East Caveman Launch Kicker overlooking Spawn Plaza!
+            skW.setColor({0.98f, 0.94f, 0.87f}, 1.0f);
+            skW.setUVScale(0.36f);
+            skW.quarterPipe({-79.8f, yS2, 27.8f}, {0.0f, 0.0f, 1.0f}, 5.8f, 2.4f, 1.35f, 14, 0.94f, 0.4f, true, true);
+            ctx.addHF(-82.7f, 27.8f, -76.9f, 30.2f, HF_QP_POS_Z, yS2, 1.35f, 0.94f, SURF_WOOD, true);
+            chrom.cylinder({-82.7f, yS2 + 1.38f, 30.2f}, {-76.9f, yS2 + 1.38f, 30.2f}, 0.044f, 10, true);
+            ctx.addEdge({{-82.7f, yS2 + 1.39f, 30.2f}, {-76.9f, yS2 + 1.39f, 30.2f}, {0.0f, 0.92f, -0.39f}, EDGE_COPING, -1, -1});
+            addBankX(ctx, -78.6f, -76.2f, 22.8f, 26.6f, yS2, yS2 + 0.72f, MAT_SKATELITE, {0.98f, 0.94f, 0.87f}, true, SURF_WOOD);
+            ctx.addGap({{-76.4f, 2.5f, 21.5f}, {-69.0f, 13.5f, 28.0f}, "ROOFTOP CAVEMAN DROP", 1150});
+        }
+
+        // 4) Iconic North Mid-Rise Rooftop Skybridge & Gap (Storefront #1 y=9.48 <-> Skate Shop y=8.10 across Z[0, 3])
+        {
+            // West Walkable/Grindable Steel Truss Skybridge Catwalk (X[-82.8, -80.4], Z[-0.05, 3.05])
+            const float bx0 = -82.8f, bx1 = -80.4f, bz0 = -0.05f, bz1 = 3.05f;
+            Vec3 slopeD = Vec3(0.0f, yShop - yS1, bz1 - bz0).normalized();
+            Vec3 bUp = Vec3(1, 0, 0).cross(slopeD).normalized();
+            if (bUp.y < 0.0f) bUp = -bUp;
+            float bLen = std::hypot(bz1 - bz0, yS1 - yShop);
+            steel.orientedBox({0.5f * (bx0 + bx1), 0.5f * (yS1 + yShop) - 0.14f, 0.5f * (bz0 + bz1)},
+                              {1, 0, 0}, bUp, slopeD, {0.5f * (bx1 - bx0), 0.14f, bLen * 0.5f}, true, 0.82f);
+            ctx.addHF(bx0, bz0, bx1, bz1, HF_LINEAR_Z, yS1, yShop, 0.0f, SURF_METAL, false);
+            // Overhead steel portal truss arch framing the iconic Downtown Skybridge!
+            steel.trussSpan({bx0, yS1 + 2.4f, 1.50f}, {-76.8f, yS1 + 2.4f, 1.50f}, 0.55f, 0.65f, 5, 0.06f, 0.03f);
+            addChainedHandrail(ctx, {{bx0 + 0.08f, yS1 + 0.95f, bz0}, {bx0 + 0.08f, yShop + 0.95f, bz1}},
+                               {yS1, yShop}, 0.042f, EDGE_RAIL);
+            addChainedHandrail(ctx, {{bx1 - 0.08f, yS1 + 0.95f, bz0}, {bx1 - 0.08f, yShop + 0.95f, bz1}},
+                               {yS1, yShop}, 0.042f, EDGE_RAIL);
+
+            // East Twin Opposing Rooftop Launch Kickers across the 3m Open Skybridge Gap (X[-79.8, -77.1])!
+            addBankZ(ctx, -79.8f, -77.1f, -2.6f, 0.0f, yS1, yS1 + 0.85f, MAT_SKATELITE, {0.98f, 0.94f, 0.87f}, true, SURF_WOOD);
+            addBankZ(ctx, -79.8f, -77.1f,  3.0f, 5.8f, yShop + 1.05f, yShop, MAT_SKATELITE, {0.98f, 0.94f, 0.87f}, true, SURF_WOOD);
+            yel.boxMinMax({-79.8f, yS1 + 0.78f, -0.22f}, {-77.1f, yS1 + 0.87f, 0.02f}, false, 0.96f);
+            yel.boxMinMax({-79.8f, yShop + 0.98f, 2.98f}, {-77.1f, yShop + 1.07f, 3.22f}, false, 0.96f);
+
+            // North Storefront #1 Return Quarterpipe (Z[-12.6, -10.0]) so you can session the whole rooftop back-and-forth!
+            skW.quarterPipe({-79.8f, yS1, -10.0f}, {0.0f, 0.0f, -1.0f}, 6.0f, 2.4f, 1.40f, 14, 0.94f, 0.4f, true, true);
+            ctx.addHF(-82.8f, -12.4f, -76.8f, -10.0f, HF_QP_NEG_Z, yS1, 1.40f, 0.94f, SURF_WOOD, true);
+            chrom.cylinder({-82.8f, yS1 + 1.43f, -12.4f}, {-76.8f, yS1 + 1.43f, -12.4f}, 0.044f, 10, true);
+            ctx.addEdge({{-82.8f, yS1 + 1.44f, -12.4f}, {-76.8f, yS1 + 1.44f, -12.4f}, {0.0f, 0.92f, 0.39f}, EDGE_COPING, -1, -1});
+
+            ctx.addGap({{-80.2f, 8.2f, -0.2f}, {-76.6f, 15.5f, 3.2f}, "DOWNTOWN ROOFTOP SKYBRIDGE", 1350});
+
+            // V4 Secret Spot #1 (Golden Skate Deck perched right on the elevated Downtown Rooftop Skybridge!)
+            ctx.addSecretSpot({-81.6f, 9.15f, 1.50f},
+                              "DOWNTOWN ROOFTOP SKYBRIDGE",
+                              "Climb the Skate Shop alley stairs on foot (F) to the mid-rise skybridge",
+                              0, 5000);
+        }
     }
 }
 
@@ -1277,6 +1715,76 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
         addCampusLawn(-23.5f, -102.0f, -15.5f, -89.0f, midH);
         addCampusLawn(-74.0f,  -73.0f, -56.0f, -66.0f, 0.0f);
 
+        // Lower University Quad travertine marble paving linking Mid Terrace -> Memorial Way
+        addMarblePlazaPatch(ctx, -83.8f, -83.8f, -8.0f, -64.2f, {0.96f, 0.93f, 0.88f}, 0.26f);
+
+        // ---- Iconic Collegiate Terracotta-Brick & Limestone Campus Portal Archways ----
+        // 1) Grand South Campus Entrance Arch straddling the Memorial Way -> 10-Stair sightline (7.4m clear span!)
+        addBrickCampusArch(ctx, -33.0f,  -67.5f, 0.0f, 7.4f, 4.3f, 1.45f);
+        // 2) Upper Clocktower Walkway Arch crowning the 8-Stair approach (7.2m clear span, clears banner at Z=-121!)
+        addBrickCampusArch(ctx, -48.0f, -115.6f, topH, 7.2f, 4.2f, 1.45f);
+
+        // ---- Extra Sweeping Curved Granite Ledges on Mid & Upper Campus Quad ----
+        {
+            // Mid-Terrace West & East Curved Granite Ledges framing the 8-Stair -> 10-Stair skate corridor
+            std::vector<Vec3> midWest, midEast;
+            for (int i = 0; i <= 6; i++) {
+                float u = i / 6.0f;
+                float a = lerpf(-0.15f, PI * 0.48f, u);
+                midWest.push_back({-51.0f + 7.5f * (1.0f - std::cos(a)), 0.0f, -99.5f + 8.0f * std::sin(a)});
+                midEast.push_back({-28.0f - 7.5f * (1.0f - std::cos(a)), 0.0f, -99.5f + 8.0f * std::sin(a)});
+            }
+            addCurvedGraniteLedge(ctx, midWest, midH, midH + 0.46f, 0.52f);
+            addCurvedGraniteLedge(ctx, midEast, midH, midH + 0.46f, 0.52f);
+
+            // Upper Clocktower Square Curved Granite Ledges (clearing benches at X=-58/-38, Z=-124)
+            std::vector<Vec3> upWest, upEast;
+            for (int i = 0; i <= 5; i++) {
+                float u = i / 5.0f;
+                float a = lerpf(0.0f, PI * 0.42f, u);
+                upWest.push_back({-64.5f + 4.2f * std::sin(a), 0.0f, -128.5f + 6.8f * u});
+                upEast.push_back({-31.5f - 4.2f * std::sin(a), 0.0f, -128.5f + 6.8f * u});
+            }
+            addCurvedGraniteLedge(ctx, upWest, topH, topH + 0.46f, 0.50f);
+            addCurvedGraniteLedge(ctx, upEast, topH, topH + 0.46f, 0.50f);
+        }
+
+        // Lower-Quad Marble Manual Pad + Flatbar Connector leading East into the Spillway Ditch exit!
+        ctx.addCopingLedge(-19.0f, -73.8f, -11.0f, -70.8f, 0.0f, 0.40f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
+        {
+            std::vector<Vec3> connRail = {{-9.5f, 0.50f, -72.3f}, {-2.5f, 0.50f, -72.3f}};
+            addChainedHandrail(ctx, connRail, {0.0f, 0.0f}, 0.042f, EDGE_RAIL);
+        }
+
+        // ---- Campus Café Patio Umbrellas, Grindable Bike Racks, Pole Jams, Trash Bins & Electrical Boxes ----
+        world_props::addCafeUmbrella(ctx, {-73.2f, midH, -106.2f},  0.2f, {0.88f, 0.34f, 0.24f}); // Student Union patio
+        world_props::addCafeUmbrella(ctx, {-67.8f, midH, -106.2f}, -0.3f, {0.16f, 0.62f, 0.76f});
+        world_props::addCafeUmbrella(ctx, {-18.5f, midH, -106.2f},  0.5f, {0.92f, 0.74f, 0.18f});
+        world_props::addCafeUmbrella(ctx, {-18.5f, midH, -101.2f},  0.0f, {0.86f, 0.22f, 0.22f});
+        world_props::addCafeUmbrella(ctx, {-16.8f, 0.0f,  -67.5f},  0.4f, {0.16f, 0.62f, 0.76f}); // Lower Quad café
+        world_props::addCafeUmbrella(ctx, {-12.8f, 0.0f,  -69.2f}, -0.2f, {0.92f, 0.44f, 0.16f});
+
+        world_props::addBikeRack(ctx, {-75.0f, midH,  -97.5f}, PI * 0.5f); // Founders Library racks
+        world_props::addBikeRack(ctx, {-75.0f, midH,  -93.0f}, PI * 0.5f);
+        world_props::addBikeRack(ctx, {-38.5f, topH, -131.5f}, 0.0f);      // Clocktower square rack
+        world_props::addBikeRack(ctx, {-52.0f, 0.0f,  -69.5f}, 0.0f);      // Lower Quad rack
+        world_props::addBikeRack(ctx, {-24.8f, 0.0f,  -73.2f}, 0.0f);      // East 10-Stair rack
+
+        world_props::addPoleJam(ctx, {-41.2f, midH,  -91.5f}, PI * 0.5f, 1.02f); // Mid Quad -> 10-Stair jam
+        world_props::addPoleJam(ctx, {-25.5f, 0.0f,  -75.5f}, 0.0f,      1.05f); // Lower Quad jam
+        world_props::addPoleJam(ctx, {-60.5f, topH, -116.5f}, 0.35f,     1.02f); // Upper Terrace jam
+
+        world_props::addTrashBin(ctx, {-56.0f, topH, -120.0f}, 0.0f);
+        world_props::addTrashBin(ctx, {-40.0f, topH, -120.0f}, 0.0f);
+        world_props::addTrashBin(ctx, {-57.5f, midH,  -88.0f}, 0.0f);
+        world_props::addTrashBin(ctx, {-25.5f, midH,  -88.0f}, 0.0f);
+        world_props::addTrashBin(ctx, {-47.2f, 0.0f,  -68.5f}, 0.0f);
+        world_props::addTrashBin(ctx, {-20.5f, 0.0f,  -67.5f}, 0.0f);
+
+        world_props::addElectricalBox(ctx, {-76.2f, topH, -136.5f}, PI * 0.5f);
+        world_props::addElectricalBox(ctx, {-15.8f, topH, -135.5f}, PI * 0.5f);
+        world_props::addElectricalBox(ctx, {-81.5f, 0.0f,  -82.0f}, PI * 0.5f);
+
         // Campus Benches, Lush Oak/Maple Trees, Planters, Streetlights & Crosswalks
         world_props::addSkateBench(batcher, world, -1, {-58.0f, topH, -124.0f}, -PI * 0.5f, 2.6f, true);
         world_props::addSkateBench(batcher, world, -1, {-38.0f, topH, -124.0f},  PI * 0.5f, 2.6f, true);
@@ -1303,13 +1811,15 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
         world_props::addStreetlight(batcher, world, -1, {-38.0f, midH, -106.0f}, PI,   6.8f, false);
         world_props::addStreetlight(batcher, world, -1, {-44.0f, 0.0f,  -66.0f}, -PI * 0.5f, 6.8f, false);
         world_props::addSponsorBanner(batcher, -1, {-48.0f, topH, -121.0f}, 0.0f, 6.0f, 1.8f, 3.3f, MAT_BANNER_1);
-        addCrosswalk(ctx, -37.0f, -66.8f, -29.0f, -64.2f, false);
+        world_props::addCrosswalk(ctx, {-33.0f, 0.014f, -65.5f},  0.0f,      8.2f, 2.6f);
+        world_props::addCrosswalk(ctx, {-82.5f, 0.014f, -71.5f}, -PI * 0.5f, 6.4f, 2.6f);
     }
 
     // ------------------------------------------------------------------------
     // 2B. EAST SPILLWAY CONCRETE DITCH (X[-4, +82], Z[-146, -64])
     //     105m Sloped Curved Concrete Drainage Channel (+72, 5.2, -136) -> (+14, 0, -64)
     //     + Overhead Campus Footbridge + Spine/Hip Island + Graffiti Culvert Portal
+    //     + Spatial Concrete ReverbZones (Footbridge + Upper Drain Culvert)!
     // ------------------------------------------------------------------------
     {
         // Control waypoints (interpolated EXACTLY by sampleSplineRibbon):
@@ -1425,7 +1935,7 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
             ctx.addRibbon(std::move(sr));
         }
 
-        // ---- Upper Drain Culvert Portal at C0 (+72.0, +5.25, -137.0) w/ Graffiti Murals ----
+        // ---- Upper Drain Culvert Portal at C0 (+72.0, +5.25, -137.0) w/ Graffiti Murals & ReverbZone ----
         {
             const Vec3 pMouth(72.0f, 5.25f, -137.0f);
             // Facing SW along ditch exit direction (-0.84, 0, +0.54)
@@ -1438,6 +1948,7 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
             auto& steel = batcher.get(cCul, MAT_METAL_STEEL, true, LOD_OBSTACLE);
             auto& graf1 = batcher.get(cCul, MAT_GRAFFITI_1, false, LOD_OBSTACLE);
             auto& graf2 = batcher.get(cCul, MAT_GRAFFITI_2, false, LOD_OBSTACLE);
+            auto& graf4 = batcher.get(cCul, MAT_GRAFFITI_4, false, LOD_OBSTACLE);
 
             // Massive concrete storm-drain headwall behind the tunnel mouth + earthen retaining pedestal
             conc.setColor({0.84f, 0.83f, 0.79f}, 1.0f);
@@ -1461,7 +1972,7 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
             steel.cylinder(headBack + fwd * 0.4f - right * 2.7f + Vec3(0, 2.1f, 0),
                            headBack + fwd * 0.4f + right * 2.7f + Vec3(0, 2.1f, 0), 0.055f, 6, true);
 
-            // Vibrant Street-Art Graffiti Murals (MAT_GRAFFITI_1 & MAT_GRAFFITI_2) on wing walls!
+            // Vibrant Street-Art Graffiti Murals (MAT_GRAFFITI_1, 2 & V3 Nano Banana MAT_GRAFFITI_4 crown mural!)
             auto emitMural = [&](MeshBuilder& gmb, const Vec3& center, float w, float h) {
                 gmb.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
                 Vec3 p0 = center - right * (w * 0.5f) - up * (h * 0.5f);
@@ -1472,10 +1983,29 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
             };
             emitMural(graf1, headBack - right * 5.0f + fwd * 2.24f + Vec3(0, 2.85f, 0), 3.8f, 3.2f);
             emitMural(graf2, headBack + right * 5.0f + fwd * 2.24f + Vec3(0, 2.85f, 0), 3.8f, 3.2f);
+            emitMural(graf4, headBack + fwd * 2.34f + Vec3(0, 5.20f, 0), 6.4f, 1.95f);
 
             // Solid collision backing behind the Drain Culvert mouth (prevents clipping behind C0)
             ctx.addSolid({{headBack.x - 5.5f, 0.0f, headBack.z - 4.5f},
                           {headBack.x + 5.5f, 11.8f, headBack.z + 1.2f}, SURF_CONCRETE});
+
+            // V3 Spatial Audio ReverbZone inside & approaching the Upper Drain Culvert Portal (rich concrete echo!)
+            ctx.addReverbZone({{62.0f, 4.2f, -142.0f}, {77.0f, 10.8f, -130.5f}}, 0.92f);
+
+            // Upper Ditch NW Bankside Concrete Retaining Mural Wall (MAT_GRAFFITI_4, strictly outside ditch banks!)
+            {
+                Vec3 wallC(43.2f, 4.8f, -118.0f);
+                Vec3 wFwd = Vec3(0.82f, 0.0f, 0.57f).normalized();
+                Vec3 wRgt(-wFwd.z, 0.0f, wFwd.x);
+                conc.orientedBox(wallC, wRgt, up, wFwd, {5.2f, 4.8f, 0.45f}, false, 0.74f);
+                Vec3 mC = wallC + wFwd * 0.49f + Vec3(0, 1.4f, 0);
+                graf4.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+                graf4.quadUV(mC - wRgt * 4.6f - up * 2.1f, mC + wRgt * 4.6f - up * 2.1f,
+                             mC + wRgt * 4.6f + up * 2.1f, mC - wRgt * 4.6f + up * 2.1f,
+                             wFwd, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+                ctx.addSolid({{wallC.x - 3.2f, 0.0f, wallC.z - 4.4f},
+                              {wallC.x + 3.2f, 9.6f, wallC.z + 4.4f}, SURF_CONCRETE});
+            }
         }
 
         // ---- Overhead Campus Footbridge (y = 4.70m, spanning over Ditch at Z[-97.8, -93.2]) ----
@@ -1490,6 +2020,7 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
             auto& conc  = batcher.get(cBr, MAT_ARCH_CONCRETE, true, LOD_MACRO);
             auto& deckM = batcher.get(cBr, MAT_MARBLE_PLAZA, true, LOD_MACRO);
             auto& steel = batcher.get(cBr, MAT_METAL_STEEL, true, LOD_OBSTACLE);
+            auto& graf4 = batcher.get(cBr, MAT_GRAFFITI_4, false, LOD_OBSTACLE);
 
             // Bridge deck slab (high mn.y = 4.38 so skaters pass freely underneath AND skate on top!)
             deckM.setColor({0.95f, 0.93f, 0.88f}, 1.0f);
@@ -1509,6 +2040,18 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
                 conc.bevelBoxMinMax({px - 0.65f, 0.0f, bz0 + 0.2f}, {px + 0.65f, bBotY, bz1 - 0.2f}, 0.05f, false, 0.72f);
                 ctx.addSolid({{px - 0.65f, 0.0f, bz0 + 0.2f}, {px + 0.65f, bBotY, bz1 - 0.2f}, SURF_CONCRETE});
             }
+
+            // Vibrant MAT_GRAFFITI_4 street-art murals on BOTH inner ditch-facing faces of the Footbridge piers!
+            graf4.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+            graf4.quadUV({bx0 + 1.69f, 1.55f, bz0 + 0.35f}, {bx0 + 1.69f, 1.55f, bz1 - 0.35f},
+                         {bx0 + 1.69f, 4.25f, bz1 - 0.35f}, {bx0 + 1.69f, 4.25f, bz0 + 0.35f},
+                         {1, 0, 0}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+            graf4.quadUV({bx1 - 1.69f, 1.55f, bz1 - 0.35f}, {bx1 - 1.69f, 1.55f, bz0 + 0.35f},
+                         {bx1 - 1.69f, 4.25f, bz0 + 0.35f}, {bx1 - 1.69f, 4.25f, bz1 - 0.35f},
+                         {-1, 0, 0}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+
+            // V3 Spatial Audio ReverbZone directly under the Campus Footbridge (concrete underpass echo!)
+            ctx.addReverbZone({{bx0 - 1.0f, 1.0f, bz0 - 1.0f}, {bx1 + 1.0f, bBotY + 0.25f, bz1 + 1.0f}}, 0.88f);
 
             // Grindable Chrome Bridge Handrails: continuous North rail + South rail with 7m drop-in opening!
             ctx.addDeckRail({bx0 + 0.2f, bTopY, bz0 + 0.18f}, {bx1 - 0.2f, bTopY, bz0 + 0.18f}, 0.92f, true);
@@ -1589,7 +2132,16 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
             ctx.addGap({{hx - 2.8f, 1.40f, hz - 2.8f}, {hx + 2.8f, 5.6f, hz + 2.8f}, "DITCH CHANNEL HIP", 900});
         }
 
-        // ---- Spillway Rim Foliage, Fencing, Banners & Campus Transition Props ----
+        // ---- Spillway Rim Props (Strictly Outside Channel!), Foliage, Fencing & Banners ----
+        world_props::addPoleJam(ctx, { 4.2f, 0.0f, -70.5f},  0.35f, 1.05f);
+        world_props::addPoleJam(ctx, {26.8f, 0.0f, -68.5f}, -0.25f, 1.05f);
+        world_props::addBikeRack(ctx, { 1.2f, 0.0f, -68.0f}, 0.0f);
+        world_props::addTrashBin(ctx, { 8.0f, 0.0f, -66.5f}, 0.0f);
+        world_props::addTrashBin(ctx, {21.5f, 0.0f, -66.5f}, 0.0f);
+        world_props::addElectricalBox(ctx, {76.2f, 0.0f, -124.0f}, PI * 0.5f);
+        world_props::addElectricalBox(ctx, { 2.5f, 0.0f,  -90.0f}, 0.0f);
+        world_props::addParkedCar(ctx, {69.0f, 0.0f, -96.5f}, 0.0f, {0.88f, 0.72f, 0.16f}); // ditch utility truck
+
         world_props::addChainLinkFence(batcher, world, -1, {79.5f, 0.0f, -144.0f}, {79.5f, 0.0f, -108.0f}, 2.6f, false);
         world_props::addSponsorBanner(batcher, -1, {38.0f, 4.70f, -97.6f}, 0.0f, 6.4f, 1.8f, 3.0f, MAT_BANNER_2);
         world_props::addDeciduousTree(batcher, -1, {74.0f, 0.0f, -112.0f}, 1.30f, 2201);
@@ -1611,6 +2163,139 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
         ctx.addFloodlight({-24.0f,  9.5f,  -86.0f});
         ctx.addFloodlight({ 52.0f, 12.0f, -118.0f});
         ctx.addFloodlight({ 28.0f, 11.5f,  -84.0f});
+    }
+
+    // ------------------------------------------------------------------------
+    // 2C. V4 UNIVERSITY UNDERGROUND STORM TUNNEL (X[11.4, 20.6], Z[-151, -121])
+    //     Connects the University Concrete Ditch valley straight North-West out
+    //     onto North Foothill Blvd toward Carverton Dam (D7) & Suburbs (D9)!
+    //     Curved halfpipe culvert floor + vaulted ceiling + booming ReverbZone
+    //     + Secret Spot #2 ("SPILLWAY STORM TUNNEL")!
+    // ------------------------------------------------------------------------
+    {
+        const float tcx = 16.0f;
+        const float tx0 = 11.4f, tx1 = 20.6f; // 9.2m wide curved culvert interior
+        const float tz0 = -151.0f, tz1 = -121.0f; // 30m vaulted storm tunnel
+        const float botY = 0.02f;
+        const float wallH = 1.65f;
+        const float flatHalfW = 2.40f;
+        const float ceilBotY = 4.65f;
+        const float ceilTopY = 5.35f;
+
+        int cTun = spatialCell(tcx, -136.0f);
+        auto& bowlM = batcher.get(cTun, MAT_CONCRETE_BOWL, true, LOD_MACRO);
+        auto& conc  = batcher.get(cTun, MAT_ARCH_CONCRETE, true, LOD_MACRO);
+        auto& rock  = batcher.get(cTun, MAT_CLIFF_ROCK, true, LOD_MACRO);
+        auto& grass = batcher.get(cTun, MAT_GRASS, false, LOD_MACRO);
+        auto& steel = batcher.get(cTun, MAT_METAL_STEEL, true, LOD_OBSTACLE);
+        auto& chrom = batcher.get(cTun, MAT_METAL_CHROME, true, LOD_OBSTACLE);
+        auto& graf4 = batcher.get(cTun, MAT_GRAFFITI_4, false, LOD_OBSTACLE);
+        auto& graf1 = batcher.get(cTun, MAT_GRAFFITI_1, false, LOD_OBSTACLE);
+        auto& lamp  = batcher.getLamp(cTun, MAT_MARBLE_PLAZA);
+
+        // 1) Curved Skateable Concrete Storm-Drain Trough (HF_CULVERT_Z + matched splineRibbonMesh!)
+        std::vector<SplineRibbonNode> tNodes = {
+            {{tcx, botY, tz0 - 1.5f}, flatHalfW, 0.0f, 2.20f, wallH, 0.94f, 0.10f},
+            {{tcx, botY, tz0 + 6.0f}, flatHalfW, 0.0f, 2.20f, wallH, 0.94f, 0.10f},
+            {{tcx, botY, -136.0f},    flatHalfW, 0.0f, 2.20f, wallH, 0.94f, 0.10f},
+            {{tcx, botY, tz1 - 6.0f}, flatHalfW, 0.0f, 2.20f, wallH, 0.94f, 0.10f},
+            {{tcx, botY, tz1 + 1.5f}, flatHalfW, 0.0f, 2.20f, wallH, 0.94f, 0.10f}
+        };
+        bowlM.setColor({0.90f, 0.89f, 0.85f}, 1.0f);
+        bowlM.setUVScale(0.28f);
+        bowlM.splineRibbonMesh(tNodes, 8, false, 0.0f, 0.0f, nullptr, false);
+        ctx.addHF(tx0, tz0 - 1.5f, tx1, tz1 + 1.5f, HF_CULVERT_Z, botY, wallH, 0.94f, SURF_CONCRETE, true, flatHalfW);
+
+        // Chrome wall-top coping rails running the full 30m length of both curved culvert banks!
+        chrom.setColor({0.94f, 0.96f, 0.99f}, 1.0f);
+        for (float ex : {tx0 + 0.04f, tx1 - 0.04f}) {
+            chrom.cylinder({ex, botY + wallH + 0.03f, tz0 - 1.2f}, {ex, botY + wallH + 0.03f, tz1 + 1.2f}, 0.044f, 8, true);
+            ctx.addEdge({{ex, botY + wallH + 0.045f, tz0 - 1.2f}, {ex, botY + wallH + 0.045f, tz1 + 1.2f},
+                         {0, 1, 0}, EDGE_COPING, -1, -1});
+        }
+
+        // 2) Heavy Ribbed Concrete Side Walls, Portal Arches & Vaulted Ceiling Slab (mn.y = 4.60 -> open 4.6m headroom!)
+        conc.setColor({0.80f, 0.79f, 0.75f}, 1.0f);
+        conc.setUVScale(0.26f);
+        // Side tunnel walls flanking the curved culvert (y = 0..ceilTopY)
+        conc.bevelBoxMinMax({tx0 - 2.0f, 0.0f, tz0}, {tx0, ceilTopY, tz1}, 0.06f, false, 0.72f);
+        conc.bevelBoxMinMax({tx1, 0.0f, tz0}, {tx1 + 2.0f, ceilTopY, tz1}, 0.06f, false, 0.72f);
+        ctx.addSolid({{tx0 - 2.0f, 0.0f, tz0}, {tx0, ceilTopY, tz1}, SURF_CONCRETE});
+        ctx.addSolid({{tx1, 0.0f, tz0}, {tx1 + 2.0f, ceilTopY, tz1}, SURF_CONCRETE});
+
+        // Overhead vaulted concrete tunnel roof slab (bottomFace = true so skaters looking up see solid concrete!)
+        conc.bevelBoxMinMax({tx0 - 2.0f, ceilBotY, tz0}, {tx1 + 2.0f, ceilTopY, tz1}, 0.06f, true, 0.68f);
+        ctx.addSolid({{tx0 - 2.0f, ceilBotY, tz0}, {tx1 + 2.0f, ceilTopY, tz1}, SURF_CONCRETE});
+        // Interior structural concrete ceiling ribs & recessed industrial portal headwalls
+        for (float rz = tz0 + 1.0f; rz <= tz1 - 0.5f; rz += 6.0f) {
+            conc.boxMinMax({tx0 - 0.1f, ceilBotY - 0.32f, rz - 0.35f},
+                           {tx1 + 0.1f, ceilBotY + 0.02f, rz + 0.35f}, true, 0.64f);
+        }
+        // Monumental Portal Entablatures at North (Foothill Blvd) & South (University Ditch) mouths
+        for (float pz : {tz0, tz1}) {
+            float zOff = (pz == tz0) ? -0.55f : 0.55f;
+            conc.bevelBoxMinMax({tx0 - 2.6f, ceilBotY - 0.10f, std::min(pz, pz + zOff)},
+                                {tx1 + 2.6f, ceilTopY + 0.95f, std::max(pz, pz + zOff)}, 0.06f, true, 0.84f);
+            // Flared concrete wing-walls framing the tunnel mouth cleanly
+            conc.bevelBoxMinMax({tx0 - 2.6f, 0.0f, pz - 1.4f}, {tx0 - 0.1f, 3.2f, pz + 1.4f}, 0.05f, false, 0.74f);
+            conc.bevelBoxMinMax({tx1 + 0.1f, 0.0f, pz - 1.4f}, {tx1 + 2.6f, 3.2f, pz + 1.4f}, 0.05f, false, 0.74f);
+        }
+
+        // 3) Lush Grassy California Hillside Berm & Stratified Sandstone Cheeks blanketing the tunnel!
+        grass.setColor({0.70f, 0.78f, 0.54f}, 1.0f);
+        grass.setUVScale(0.10f);
+        grass.quad({tx0 - 2.4f, ceilTopY + 0.04f, tz0 + 0.6f}, {tx0 - 2.4f, ceilTopY + 0.04f, tz1 - 0.6f},
+                   {tx1 + 2.4f, ceilTopY + 0.04f, tz1 - 0.6f}, {tx1 + 2.4f, ceilTopY + 0.04f, tz0 + 0.6f}, {0, 1, 0});
+        // Sloped rocky hillside banks flanking West & East exteriors of tunnel berm
+        rock.setColor({0.94f, 0.90f, 0.82f}, 1.0f);
+        rock.setUVScale(0.14f);
+        rock.quad({tx0 - 6.8f, 0.0f, tz0 + 1.0f}, {tx0 - 6.8f, 0.0f, tz1 - 1.0f},
+                  {tx0 - 2.0f, ceilTopY, tz1 - 1.0f}, {tx0 - 2.0f, ceilTopY, tz0 + 1.0f},
+                  Vec3(-0.78f, 0.62f, 0.0f).normalized(), 28.0f, 7.2f, 0.70f, 0.70f, 0.96f, 0.96f);
+        rock.quad({tx1 + 6.8f, 0.0f, tz1 - 1.0f}, {tx1 + 6.8f, 0.0f, tz0 + 1.0f},
+                  {tx1 + 2.0f, ceilTopY, tz0 + 1.0f}, {tx1 + 2.0f, ceilTopY, tz1 - 1.0f},
+                  Vec3(0.78f, 0.62f, 0.0f).normalized(), 28.0f, 7.2f, 0.70f, 0.70f, 0.96f, 0.96f);
+        world_props::addDeciduousTree(batcher, cTun, {tx0 - 0.8f, ceilTopY, -130.0f}, 1.20f, 2401);
+        world_props::addDeciduousTree(batcher, cTun, {tx1 + 0.8f, ceilTopY, -142.0f}, 1.25f, 2402);
+
+        // 4) Underground Tunnel Murals (MAT_GRAFFITI_4 + MAT_GRAFFITI_1), Glowing Amber Tunnel Lamps & Pipe Rail!
+        graf4.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+        // Portal lintel murals facing South (University) & North (Foothill Blvd / Dam Road)
+        graf4.quadUV({tx0 + 0.6f, ceilBotY + 0.05f, tz1 + 0.59f}, {tx1 - 0.6f, ceilBotY + 0.05f, tz1 + 0.59f},
+                     {tx1 - 0.6f, ceilTopY + 0.85f, tz1 + 0.59f}, {tx0 + 0.6f, ceilTopY + 0.85f, tz1 + 0.59f},
+                     {0, 0, 1}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+        graf4.quadUV({tx1 - 0.6f, ceilBotY + 0.05f, tz0 - 0.59f}, {tx0 + 0.6f, ceilBotY + 0.05f, tz0 - 0.59f},
+                     {tx0 + 0.6f, ceilTopY + 0.85f, tz0 - 0.59f}, {tx1 - 0.6f, ceilTopY + 0.85f, tz0 - 0.59f},
+                     {0, 0, -1}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+        // Interior glowing underground wall murals above curved banks
+        graf4.quadUV({tx0 + 0.04f, 1.85f, -143.0f}, {tx0 + 0.04f, 1.85f, -129.0f},
+                     {tx0 + 0.04f, 4.35f, -129.0f}, {tx0 + 0.04f, 4.35f, -143.0f},
+                     {1, 0, 0}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+        graf1.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+        graf1.quadUV({tx1 - 0.04f, 1.85f, -129.0f}, {tx1 - 0.04f, 1.85f, -143.0f},
+                     {tx1 - 0.04f, 4.35f, -143.0f}, {tx1 - 0.04f, 4.35f, -129.0f},
+                     {-1, 0, 0}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
+
+        // 4 Warm Caged Industrial Tunnel Ceiling Lights lighting the storm culvert!
+        steel.setColor({0.22f, 0.25f, 0.29f}, 1.0f);
+        lamp.setColor({1.0f, 0.86f, 0.52f}, 1.0f);
+        for (float lz : {-125.0f, -132.5f, -140.0f, -147.0f}) {
+            steel.box({tcx, ceilBotY - 0.08f, lz}, {0.95f, 0.08f, 0.22f}, true, 0.80f);
+            lamp.box({tcx, ceilBotY - 0.17f, lz}, {0.82f, 0.05f, 0.14f}, true, 1.0f);
+        }
+
+        // Centerline low industrial storm-drain rail inside tunnel for combo lines!
+        addChainedHandrail(ctx, {{tcx, 0.50f, -144.0f}, {tcx, 0.50f, -128.0f}}, {botY, botY}, 0.044f, EDGE_RAIL);
+
+        // Booming Concrete Storm-Tunnel Spatial ReverbZone + GapZone + Secret Spot #2!
+        ctx.addReverbZone({{tx0 - 0.5f, 0.0f, tz0 - 1.0f}, {tx1 + 0.5f, ceilTopY, tz1 + 1.0f}}, 0.95f);
+        ctx.addGap({{tx0 + 0.5f, 0.80f, -142.0f}, {tx1 - 0.5f, 4.40f, -130.0f}, "STORM TUNNEL TRANSFER", 950});
+
+        // V4 Secret Spot #2 (Golden Skate Deck glowing inside the heart of the Storm Tunnel!)
+        ctx.addSecretSpot({tcx, 0.85f, -136.0f},
+                          "SPILLWAY STORM TUNNEL",
+                          "Shred the underground storm tunnel linking University Ditch to Foothill Blvd",
+                          1, 5000);
     }
 }
 

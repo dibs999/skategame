@@ -389,20 +389,20 @@ struct Scratch {
 };
 
 // 3x3 Sobel height-to-tangent-space normal map (OpenGL +X right, +Y up in UV, +Z out).
-static void buildNormalMap(Scratch& s, int w, int h, float strength, bool wrap = true) {
+static void buildNormalMapXY(Scratch& s, int w, int h, float strength, bool wrapX, bool wrapY) {
     const float* H = s.height.data();
     uint8_t* out = s.normal.data();
     const int wm = w - 1, hm = h - 1;
     for (int y = 0; y < h; y++) {
-        int ym = wrap ? (y > 0 ? y - 1 : hm) : (y > 0 ? y - 1 : 0);
-        int yp = wrap ? (y < hm ? y + 1 : 0) : (y < hm ? y + 1 : hm);
+        int ym = wrapY ? (y > 0 ? y - 1 : hm) : (y > 0 ? y - 1 : 0);
+        int yp = wrapY ? (y < hm ? y + 1 : 0) : (y < hm ? y + 1 : hm);
         const float* rowM = H + (size_t)ym * w;
         const float* rowC = H + (size_t)y  * w;
         const float* rowP = H + (size_t)yp * w;
         uint8_t* dstRow = out + (size_t)y * w * 4;
         for (int x = 0; x < w; x++) {
-            int xm = wrap ? (x > 0 ? x - 1 : wm) : (x > 0 ? x - 1 : 0);
-            int xp = wrap ? (x < wm ? x + 1 : 0) : (x < wm ? x + 1 : wm);
+            int xm = wrapX ? (x > 0 ? x - 1 : wm) : (x > 0 ? x - 1 : 0);
+            int xp = wrapX ? (x < wm ? x + 1 : 0) : (x < wm ? x + 1 : wm);
             float dx = (rowM[xp] + 2.0f * rowC[xp] + rowP[xp]) - (rowM[xm] + 2.0f * rowC[xm] + rowP[xm]);
             float dy = (rowP[xm] + 2.0f * rowP[x]  + rowP[xp]) - (rowM[xm] + 2.0f * rowM[x]  + rowM[xp]);
             float nx = -dx * strength;
@@ -416,12 +416,22 @@ static void buildNormalMap(Scratch& s, int w, int h, float strength, bool wrap =
     }
 }
 
+static void buildNormalMap(Scratch& s, int w, int h, float strength, bool wrap = true) {
+    buildNormalMapXY(s, w, h, strength, wrap, wrap);
+}
+
 // Fast zero-churn CPU 2x2 mipchain upload (avoids slow Mesa llvmpipe sRGB glGenerateMipmap
 // and satisfies WebGL2 GL_SRGB8_ALPHA8 mipmap completeness with zero per-texture heap allocs).
-static GLuint uploadRGBAFastMips(const uint8_t* rgba, int w, int h,
-                                 bool mipmaps, bool clampEdge, bool srgb) {
+static GLuint uploadRGBAFastMipsXY(const uint8_t* rgba, int w, int h,
+                                   bool mipmaps, bool clampEdgeS, bool clampEdgeT, bool srgb) {
     if (!mipmaps || w <= 1 || h <= 1 || !rgba) {
-        return Texture::createRGBA(w, h, rgba, mipmaps, clampEdge, srgb).id;
+        GLuint id = Texture::createRGBA(w, h, rgba, mipmaps, clampEdgeS, srgb).id;
+        if (id && clampEdgeT != clampEdgeS) {
+            glBindTexture(GL_TEXTURE_2D, id);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, clampEdgeT ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+            glBindTexture(GL_TEXTURE_2D, 0);
+        }
+        return id;
     }
     GLuint id = 0;
     glGenTextures(1, &id);
@@ -466,9 +476,8 @@ static GLuint uploadRGBAFastMips(const uint8_t* rgba, int w, int h,
     }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, level - 1);
-    GLenum wrapMode = clampEdge ? GL_CLAMP_TO_EDGE : GL_REPEAT;
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapMode);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapMode);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, clampEdgeS ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, clampEdgeT ? GL_CLAMP_TO_EDGE : GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     float aniso = glMaxAnisotropy();
@@ -477,6 +486,11 @@ static GLuint uploadRGBAFastMips(const uint8_t* rgba, int w, int h,
     }
     glBindTexture(GL_TEXTURE_2D, 0);
     return id;
+}
+
+static GLuint uploadRGBAFastMips(const uint8_t* rgba, int w, int h,
+                                 bool mipmaps, bool clampEdge, bool srgb) {
+    return uploadRGBAFastMipsXY(rgba, w, h, mipmaps, clampEdge, clampEdge, srgb);
 }
 
 static GLuint uploadTex(const std::vector<uint8_t>& buf, int w, int h,
@@ -2698,6 +2712,217 @@ static Material buildSignSkateshopFallback(Scratch& s) {
 }
 
 // ============================================================================
+// Group 7b: V3 AAA Remaster Procedural Fallbacks & Glossy Clearcoat Car Paint
+// ============================================================================
+static Material buildStorefrontFallback(Scratch& s) {
+    const int W = 256;
+    s.resize(W, W);
+    fillFbmGrid(s.n0, W, W, 16, 16, 3, 6101u);
+    const float invW = 1.0f / W;
+    for (int y = 0; y < W; y++) {
+        float v = (y + 0.5f) * invW;
+        for (int x = 0; x < W; x++) {
+            float u = (x + 0.5f) * invW;
+            int idx = y * W + x;
+            float n = (s.n0[idx] - 0.5f) * 0.08f;
+            bool inWinL = (u > 0.11f && u < 0.35f && v > 0.10f && v < 0.60f);
+            bool inWinR = (u > 0.65f && u < 0.89f && v > 0.10f && v < 0.60f);
+            bool inDoor = (u > 0.38f && u < 0.62f && v > 0.02f && v < 0.56f);
+            bool inFascia = (v > 0.63f && v < 0.82f);
+            bool inCornice = (v >= 0.82f);
+
+            Vec3 c = rgb(188, 128, 96) * (1.0f + n);
+            float hVal = 0.56f + n * 0.6f;
+            float ao = 0.90f;
+            float rough = 0.84f;
+            float metal = 0.0f;
+
+            if (inWinL || inWinR || inDoor) {
+                bool mullion = (std::fabs(u - 0.23f) < 0.012f) || (std::fabs(u - 0.77f) < 0.012f) ||
+                               (std::fabs(u - 0.50f) < 0.014f && inDoor) ||
+                               (std::fabs(v - 0.48f) < 0.014f);
+                if (mullion) {
+                    c = rgb(52, 46, 42);
+                    hVal = 0.68f; ao = 0.84f; rough = 0.32f; metal = 0.72f;
+                } else {
+                    c = rgb(198, 174, 140).lerp(rgb(112, 134, 148), 0.35f + v * 0.3f);
+                    hVal = 0.36f; ao = 0.96f; rough = 0.12f; metal = 0.08f;
+                }
+            } else if (inFascia) {
+                c = rgb(222, 206, 182) * (1.0f + n * 0.5f);
+                hVal = 0.60f; rough = 0.82f;
+            } else if (inCornice) {
+                c = rgb(176, 108, 82) * (1.0f + n * 0.5f);
+                hVal = 0.72f; rough = 0.78f;
+            }
+            s.setAlbedo(idx, c);
+            s.height[idx] = hVal;
+            s.setOrm(idx, ao, rough, metal);
+        }
+    }
+    buildNormalMapXY(s, W, W, 1.8f, true, false);
+    Material m = makeMat(uploadRGBAFastMipsXY(s.albedo.data(), W, W, true, false, true, true),
+                         uploadRGBAFastMipsXY(s.normal.data(), W, W, true, false, true, false),
+                         uploadRGBAFastMipsXY(s.orm.data(), W, W, true, false, true, false),
+                         0.65f, 0.0f, 0.90f);
+    m.emissive = 0.055f;
+    return m;
+}
+
+static Material buildAwningFallback(Scratch& s) {
+    const int W = 128;
+    s.resize(W, W);
+    const float invW = 1.0f / W;
+    for (int y = 0; y < W; y++) {
+        float v = (y + 0.5f) * invW;
+        float sy = std::sin(v * 64.0f * TAU);
+        for (int x = 0; x < W; x++) {
+            float u = (x + 0.5f) * invW;
+            int idx = y * W + x;
+            float fx = std::fmod(u * 8.0f, 1.0f);
+            float weave = (std::sin(u * 64.0f * TAU) * sy) * 0.5f + 0.5f;
+            Vec3 c = rgb(228, 218, 194);
+            if (fx > 0.25f && fx < 0.75f) {
+                c = rgb(36, 126, 144);
+            } else if (std::fabs(fx - 0.16f) < 0.045f || std::fabs(fx - 0.84f) < 0.045f) {
+                c = rgb(198, 96, 68);
+            }
+            c = c * (0.95f + weave * 0.09f);
+            s.setAlbedo(idx, c);
+            s.height[idx] = 0.48f + weave * 0.14f;
+            s.setOrm(idx, 0.84f + weave * 0.12f, 0.88f, 0.0f);
+        }
+    }
+    buildNormalMap(s, W, W, 1.5f, true);
+    return makeMat(uploadAlbedo(s.albedo, W, W), uploadTex(s.normal, W, W), uploadTex(s.orm, W, W),
+                   0.88f, 0.0f, 0.75f, 1.0f, false, true);
+}
+
+static Material buildCliffRockFallback(Scratch& s) {
+    const int W = 256;
+    s.resize(W, W);
+    fillFbmGrid(s.n0, W, W, 4, 16, 4, 6203u);         // stratified horizontal sandstone bands
+    fillFbmGrid(s.n1, W, W, 8, 8, 4, 6247u, true);    // fractured sedimentary ledges
+    fillFbmGrid(s.n2, W, W, 32, 32, 2, 6287u);        // sandstone grit
+    const float invW = 1.0f / W;
+    for (int y = 0; y < W; y++) {
+        float v = (y + 0.5f) * invW;
+        for (int x = 0; x < W; x++) {
+            int idx = y * W + x;
+            float strata = std::sin((v * 14.0f + s.n0[idx] * 2.2f) * TAU) * 0.5f + 0.5f;
+            float crack = smoothstep(0.68f, 0.94f, s.n1[idx]);
+            float grit = (s.n2[idx] - 0.5f) * 0.12f;
+            Vec3 c = rgb(196, 152, 98).lerp(rgb(154, 110, 74), strata * 0.65f);
+            c = c.lerp(rgb(102, 80, 56), crack * 0.55f) * (1.0f + grit);
+            float hVal = clampf(0.45f + strata * 0.35f - crack * 0.32f + grit * 0.4f, 0.05f, 0.98f);
+            s.setAlbedo(idx, c);
+            s.height[idx] = hVal;
+            s.setOrm(idx, clampf(0.50f + hVal * 0.50f, 0.35f, 1.0f), clampf(0.92f - hVal * 0.10f, 0.80f, 0.98f), 0.0f);
+        }
+    }
+    buildNormalMap(s, W, W, 3.0f, true);
+    return makeMat(uploadAlbedo(s.albedo, W, W), uploadTex(s.normal, W, W), uploadTex(s.orm, W, W),
+                   0.90f, 0.0f, 1.25f);
+}
+
+static Material buildPierWoodFallback(Scratch& s) {
+    const int W = 256;
+    s.resize(W, W);
+    fillFbmGrid(s.n0, W, W, 4, 32, 4, 6301u);         // long horizontal driftwood grain
+    fillFbmGrid(s.n1, W, W, 16, 16, 2, 6343u);
+    const float invW = 1.0f / W;
+    for (int y = 0; y < W; y++) {
+        float v = (y + 0.5f) * invW;
+        int plank = (int)(v * 8.0f) & 7;
+        float fy = v * 8.0f - std::floor(v * 8.0f);
+        float gap = 1.0f - smoothstep(0.025f, 0.060f, std::min(fy, 1.0f - fy));
+        float tint = 0.88f + hash1f(plank, 6373u) * 0.24f;
+        for (int x = 0; x < W; x++) {
+            int idx = y * W + x;
+            float grain = s.n0[idx];
+            Vec3 wood = rgb(174, 146, 114).lerp(rgb(132, 108, 84), grain * 0.70f) * tint;
+            Vec3 c = wood.lerp(rgb(26, 22, 18), gap * 0.92f);
+            float hVal = lerpf(0.56f + (grain - 0.5f) * 0.24f, 0.08f, gap);
+            s.setAlbedo(idx, c);
+            s.height[idx] = hVal;
+            s.setOrm(idx, lerpf(0.88f, 0.28f, gap), lerpf(0.78f, 0.96f, gap), 0.0f);
+        }
+    }
+    buildNormalMap(s, W, W, 2.4f, true);
+    return makeMat(uploadAlbedo(s.albedo, W, W), uploadTex(s.normal, W, W), uploadTex(s.orm, W, W),
+                   0.78f, 0.0f, 1.10f);
+}
+
+static Material buildRoadMarkedFallback(Scratch& s) {
+    const int W = 256;
+    s.resize(W, W);
+    fillFbmGrid(s.n0, W, W, 32, 32, 3, 6401u);
+    fillFbmGrid(s.n1, W, W, 8, 8, 3, 6449u);
+    const float invW = 1.0f / W;
+    for (int y = 0; y < W; y++) {
+        for (int x = 0; x < W; x++) {
+            float u = (x + 0.5f) * invW;
+            int idx = y * W + x;
+            float agg = s.n0[idx];
+            float patch = s.n1[idx];
+            Vec3 c = rgb(72, 74, 78) * (0.82f + agg * 0.34f) * (0.90f + patch * 0.18f);
+            float hVal = 0.36f + agg * 0.38f;
+            float ao = 0.62f + agg * 0.36f;
+            float rough = 0.88f - agg * 0.10f;
+
+            float dYellow = std::min(std::fabs(u - 0.482f), std::fabs(u - 0.518f));
+            float yellowMask = 1.0f - smoothstep(0.008f, 0.012f, dYellow);
+            float dWhite = std::min(std::fabs(u - 0.080f), std::fabs(u - 0.920f));
+            float whiteMask = 1.0f - smoothstep(0.009f, 0.013f, dWhite);
+            if (yellowMask > 0.01f) {
+                c = c.lerp(rgb(218, 166, 44) * (0.90f + agg * 0.16f), yellowMask * 0.92f);
+                hVal = lerpf(hVal, 0.66f, yellowMask);
+                ao = lerpf(ao, 0.95f, yellowMask);
+                rough = lerpf(rough, 0.44f, yellowMask);
+            }
+            if (whiteMask > 0.01f) {
+                c = c.lerp(rgb(218, 220, 216) * (0.90f + agg * 0.16f), whiteMask * 0.90f);
+                hVal = lerpf(hVal, 0.66f, whiteMask);
+                ao = lerpf(ao, 0.95f, whiteMask);
+                rough = lerpf(rough, 0.46f, whiteMask);
+            }
+            s.setAlbedo(idx, c);
+            s.height[idx] = hVal;
+            s.setOrm(idx, ao, rough, 0.0f);
+        }
+    }
+    buildNormalMapXY(s, W, W, 2.2f, false, true);
+    return makeMat(uploadRGBAFastMipsXY(s.albedo.data(), W, W, true, true, false, true),
+                   uploadRGBAFastMipsXY(s.normal.data(), W, W, true, true, false, false),
+                   uploadRGBAFastMipsXY(s.orm.data(), W, W, true, true, false, false),
+                   0.85f, 0.0f, 1.05f);
+}
+
+static Material buildCarPaint(Scratch& s) {
+    // Neutral light pearl-metallic clearcoat base (vertex/material color tints cleanly per car!)
+    const int W = 128;
+    s.resize(W, W);
+    fillFbmGrid(s.n0, W, W, 16, 16, 2, 6503u);        // ultra-subtle clearcoat orange-peel
+    for (int y = 0; y < W; y++) {
+        for (int x = 0; x < W; x++) {
+            int idx = y * W + x;
+            float flake = hash2f(x, y, 6529u);
+            float peel  = s.n0[idx];
+            float sparkle = 0.965f + flake * 0.055f;
+            Vec3 c = rgb(242, 244, 248) * sparkle;
+            s.setAlbedo(idx, c);
+            s.height[idx] = 0.50f + (peel - 0.5f) * 0.08f + (flake - 0.5f) * 0.03f;
+            float rough = clampf(0.14f + (peel - 0.5f) * 0.04f - (flake > 0.88f ? 0.03f : 0.0f), 0.09f, 0.22f);
+            float metal = clampf(0.65f + (flake - 0.5f) * 0.08f, 0.58f, 0.74f);
+            s.setOrm(idx, 0.98f, rough, metal);
+        }
+    }
+    buildNormalMap(s, W, W, 0.30f, true);
+    return makeMat(uploadAlbedo(s.albedo, W, W), uploadTex(s.normal, W, W), uploadTex(s.orm, W, W),
+                   0.14f, 0.65f, 0.18f);
+}
+
+// ============================================================================
 // Group 8: Fast Nano Banana PNG Loader & Material-Calibrated PBR Derivation
 // ============================================================================
 enum PngOrmMode {
@@ -2709,7 +2934,14 @@ enum PngOrmMode {
     ORM_GLASS_TOWER,
     ORM_GRAFFITI,
     ORM_SIGN_METAL,
-    ORM_SNEAKER
+    ORM_SNEAKER,
+    ORM_MARBLE_PLAZA,
+    ORM_STOREFRONT,
+    ORM_AWNING_FABRIC,
+    ORM_CLIFF_ROCK,
+    ORM_PIER_WOOD,
+    ORM_SKATER_FACE,
+    ORM_ROAD_MARKED
 };
 
 static unsigned char* loadPngPixels(const char* assetDir, const char* filename, int& outW, int& outH) {
@@ -2729,11 +2961,11 @@ static unsigned char* loadPngPixels(const char* assetDir, const char* filename, 
     return stbi_load(parent.c_str(), &outW, &outH, &comp, 4);
 }
 
-static bool loadMaterialFromPng(Scratch& s, const char* assetDir, const char* filename,
-                                PngOrmMode mode, float sobelStr,
-                                float matRough, float matMetal, float normStr,
-                                bool wrap, bool doubleSided, Material& outMat,
-                                bool halfResDerived = false) {
+static bool loadMaterialFromPngXY(Scratch& s, const char* assetDir, const char* filename,
+                                  PngOrmMode mode, float sobelStr,
+                                  float matRough, float matMetal, float normStr,
+                                  bool wrapX, bool wrapY, bool doubleSided, Material& outMat,
+                                  bool halfResDerived = false) {
     int w = 0, h = 0;
     unsigned char* px = loadPngPixels(assetDir, filename, w, h);
     if (!px || w <= 0 || h <= 0) {
@@ -2750,11 +2982,13 @@ static bool loadMaterialFromPng(Scratch& s, const char* assetDir, const char* fi
     s.orm.resize(n * 4);
 
     const float inv255 = 1.0f / 255.0f;
+    const float invW = 1.0f / (float)mw;
     const float invH = 1.0f / (float)mh;
     for (int y = 0; y < mh; y++) {
         float v = (y + 0.5f) * invH;
         const unsigned char* srcRow = px + (size_t)(y * step) * (size_t)w * 4u;
         for (int x = 0; x < mw; x++) {
+            float u = (x + 0.5f) * invW;
             int idx = y * mw + x;
             const unsigned char* p = srcRow + (size_t)(x * step) * 4u;
             float r = p[0] * inv255;
@@ -2850,6 +3084,91 @@ static bool loadMaterialFromPng(Scratch& s, const char* assetDir, const char* fi
                 metal = 0.0f;
                 break;
             }
+            case ORM_MARBLE_PLAZA: {
+                // Warm satin travertine/granite civic slabs w/ recessed thin mitered grout joints
+                float grout = 1.0f - smoothstep(0.44f, 0.62f, luma);
+                hVal = lerpf(clampf(0.62f + (luma - 0.74f) * 0.38f, 0.35f, 0.92f), 0.16f, grout);
+                ao = lerpf(clampf(0.84f + luma * 0.16f, 0.78f, 1.0f), 0.44f, grout);
+                rough = lerpf(clampf(0.32f + (1.0f - luma) * 0.24f, 0.24f, 0.54f), 0.88f, grout);
+                metal = 0.0f;
+                break;
+            }
+            case ORM_STOREFRONT: {
+                // Display glass windows & bronze double doors (v in [0.03..0.60]) vs matte brick piers & stucco fascia
+                bool inWinL = (u > 0.105f && u < 0.355f && v > 0.105f && v < 0.600f);
+                bool inWinR = (u > 0.645f && u < 0.895f && v > 0.105f && v < 0.600f);
+                bool inDoor = (u > 0.375f && u < 0.625f && v > 0.030f && v < 0.565f);
+                if (inWinL || inWinR || inDoor) {
+                    float frameMask = 1.0f - smoothstep(0.16f, 0.28f, luma);
+                    hVal  = lerpf(0.36f + luma * 0.05f, 0.68f, frameMask);
+                    ao    = lerpf(0.96f, 0.84f, frameMask);
+                    rough = lerpf(0.12f, 0.32f, frameMask);
+                    metal = lerpf(0.08f, 0.72f, frameMask);
+                } else {
+                    hVal  = clampf(0.52f + (luma - 0.50f) * 0.48f, 0.12f, 0.94f);
+                    ao    = clampf(0.58f + luma * 0.45f, 0.48f, 1.0f);
+                    rough = clampf(0.86f - (luma - 0.50f) * 0.10f, 0.76f, 0.94f);
+                    metal = 0.0f;
+                }
+                break;
+            }
+            case ORM_AWNING_FABRIC: {
+                // Sun-faded woven outdoor coastal canvas stripes
+                hVal = clampf(0.48f + (luma - 0.50f) * 0.32f, 0.18f, 0.84f);
+                ao = clampf(0.78f + luma * 0.24f, 0.72f, 1.0f);
+                rough = clampf(0.88f + (0.50f - luma) * 0.12f, 0.80f, 0.96f);
+                metal = 0.0f;
+                break;
+            }
+            case ORM_CLIFF_ROCK: {
+                // Stratified California coastal sandstone w/ deep crevice AO & rough matte stone
+                float crevice = 1.0f - smoothstep(0.24f, 0.52f, luma);
+                hVal = clampf(0.16f + luma * 0.84f, 0.04f, 1.0f);
+                ao = clampf(0.36f + luma * 0.74f, 0.32f, 1.0f);
+                rough = clampf(0.95f - luma * 0.12f + crevice * 0.06f, 0.80f, 0.98f);
+                metal = 0.0f;
+                break;
+            }
+            case ORM_PIER_WOOD: {
+                // Sun-bleached boardwalk timber planks w/ deep inter-plank gap cavity AO
+                float gap = 1.0f - smoothstep(0.14f, 0.30f, luma);
+                hVal = lerpf(clampf(0.54f + (luma - 0.48f) * 0.44f, 0.22f, 0.92f), 0.08f, gap);
+                ao = lerpf(clampf(0.74f + luma * 0.30f, 0.66f, 1.0f), 0.26f, gap);
+                rough = lerpf(clampf(0.84f - (luma - 0.45f) * 0.24f, 0.64f, 0.92f), 0.96f, gap);
+                metal = 0.0f;
+                break;
+            }
+            case ORM_SKATER_FACE: {
+                // Soft sunlit natural California skin (rough ~0.58) w/ subtle eye/lip moisture & matte brows
+                bool inEyeL = (u > 0.32f && u < 0.45f && v > 0.575f && v < 0.640f);
+                bool inEyeR = (u > 0.55f && u < 0.68f && v > 0.575f && v < 0.640f);
+                bool inLips = (u > 0.40f && u < 0.60f && v > 0.320f && v < 0.388f);
+                hVal = 0.50f + (luma - 0.56f) * 0.14f;
+                ao = clampf(0.86f + luma * 0.14f, 0.78f, 1.0f);
+                rough = clampf(0.58f + (0.58f - luma) * 0.20f, 0.48f, 0.76f);
+                if (inEyeL || inEyeR) {
+                    rough = 0.24f;
+                    hVal = 0.52f;
+                } else if (inLips) {
+                    rough = 0.44f;
+                }
+                metal = 0.0f;
+                break;
+            }
+            case ORM_ROAD_MARKED: {
+                // Coarse weathered asphalt aggregate vs smooth painted yellow centerline & white shoulder stripes
+                float yellowPaint = smoothstep(0.32f, 0.52f, sat) * smoothstep(0.45f, 0.62f, r) * (1.0f - smoothstep(0.32f, 0.48f, b));
+                float whitePaint  = smoothstep(0.56f, 0.70f, luma) * (1.0f - smoothstep(0.12f, 0.24f, sat));
+                float paintMask   = clampf(std::max(yellowPaint, whitePaint), 0.0f, 1.0f);
+                float baseH = luma;
+                float baseAo = clampf(0.42f + 0.78f * luma, 0.35f, 1.0f);
+                float baseRough = clampf(0.92f - luma * 0.18f, 0.72f, 0.96f);
+                hVal  = lerpf(baseH, 0.66f + (luma - 0.65f) * 0.14f, paintMask);
+                ao    = lerpf(baseAo, 0.95f, paintMask);
+                rough = lerpf(baseRough, 0.44f, paintMask);
+                metal = 0.0f;
+                break;
+            }
             }
 
             s.height[idx] = hVal;
@@ -2857,15 +3176,26 @@ static bool loadMaterialFromPng(Scratch& s, const char* assetDir, const char* fi
         }
     }
 
-    buildNormalMap(s, mw, mh, sobelStr, wrap);
-    const bool clampEdge = !wrap;
-    GLuint albTex  = uploadRGBAFastMips(px, w, h, true, clampEdge, /*srgb=*/true);
-    GLuint normTex = uploadTex(s.normal, mw, mh, true, clampEdge, /*srgb=*/false);
-    GLuint ormTex  = uploadTex(s.orm, mw, mh, true, clampEdge, /*srgb=*/false);
+    buildNormalMapXY(s, mw, mh, sobelStr, wrapX, wrapY);
+    const bool clampS = !wrapX;
+    const bool clampT = !wrapY;
+    GLuint albTex  = uploadRGBAFastMipsXY(px, w, h, true, clampS, clampT, /*srgb=*/true);
+    GLuint normTex = uploadRGBAFastMipsXY(s.normal.data(), mw, mh, true, clampS, clampT, /*srgb=*/false);
+    GLuint ormTex  = uploadRGBAFastMipsXY(s.orm.data(), mw, mh, true, clampS, clampT, /*srgb=*/false);
     stbi_image_free(px);
 
     outMat = makeMat(albTex, normTex, ormTex, matRough, matMetal, normStr, 1.0f, false, doubleSided);
     return true;
+}
+
+static bool loadMaterialFromPng(Scratch& s, const char* assetDir, const char* filename,
+                                PngOrmMode mode, float sobelStr,
+                                float matRough, float matMetal, float normStr,
+                                bool wrap, bool doubleSided, Material& outMat,
+                                bool halfResDerived = false) {
+    return loadMaterialFromPngXY(s, assetDir, filename, mode, sobelStr,
+                                 matRough, matMetal, normStr,
+                                 wrap, wrap, doubleSided, outMat, halfResDerived);
 }
 
 static void deleteUnusedFallback(const Material& unused, const Material& kept) {
@@ -3279,9 +3609,45 @@ void MaterialLibrary::init(const char* assetDir) {
                              0.36f, 0.26f, 0.65f, false, false, mats[MAT_SIGN_SKATESHOP], false)) {
         mats[MAT_SIGN_SKATESHOP] = buildSignSkateshopFallback(scratch);
     }
-    mats[MAT_MARBLE_PLAZA]     = buildMarblePlaza(scratch);
+    if (!loadMaterialFromPng(scratch, assetDir, "marble_civic.png", ORM_MARBLE_PLAZA, 1.9f,
+                             0.38f, 0.0f, 0.85f, true, false, mats[MAT_MARBLE_PLAZA], false)) {
+        mats[MAT_MARBLE_PLAZA] = buildMarblePlaza(scratch);
+    }
     mats[MAT_CORRUGATED_METAL] = buildCorrugatedMetal(scratch);
     mats[MAT_SAND_BEACH]       = buildSandBeach(scratch);
+
+    // Group 8: V3 AAA Remaster materials (8 -> 54 total)
+    if (loadMaterialFromPngXY(scratch, assetDir, "storefront_california.png", ORM_STOREFRONT, 2.0f,
+                              0.65f, 0.0f, 0.90f, true, false, false, mats[MAT_STOREFRONT_1], false)) {
+        mats[MAT_STOREFRONT_1].emissive = 0.055f;
+    } else {
+        mats[MAT_STOREFRONT_1] = buildStorefrontFallback(scratch);
+    }
+    if (!loadMaterialFromPng(scratch, assetDir, "awning_stripes.png", ORM_AWNING_FABRIC, 1.6f,
+                             0.88f, 0.0f, 0.75f, true, true, mats[MAT_AWNING], false)) {
+        mats[MAT_AWNING] = buildAwningFallback(scratch);
+    }
+    if (!loadMaterialFromPng(scratch, assetDir, "cliff_rock.png", ORM_CLIFF_ROCK, 3.2f,
+                             0.90f, 0.0f, 1.30f, true, false, mats[MAT_CLIFF_ROCK], false)) {
+        mats[MAT_CLIFF_ROCK] = buildCliffRockFallback(scratch);
+    }
+    if (!loadMaterialFromPng(scratch, assetDir, "pier_wood.png", ORM_PIER_WOOD, 2.6f,
+                             0.78f, 0.0f, 1.15f, true, false, mats[MAT_PIER_WOOD], false)) {
+        mats[MAT_PIER_WOOD] = buildPierWoodFallback(scratch);
+    }
+    if (!loadMaterialFromPng(scratch, assetDir, "graffiti_4.png", ORM_GRAFFITI, 1.8f,
+                             0.60f, 0.0f, 0.85f, false, false, mats[MAT_GRAFFITI_4], true)) {
+        mats[MAT_GRAFFITI_4] = buildGraffiti3Fallback(scratch);
+    }
+    if (!loadMaterialFromPngXY(scratch, assetDir, "skater_face.png", ORM_SKATER_FACE, 0.75f,
+                               0.58f, 0.0f, 0.38f, true, false, false, mats[MAT_SKATER_FACE], false)) {
+        mats[MAT_SKATER_FACE] = buildSkin(scratch);
+    }
+    if (!loadMaterialFromPngXY(scratch, assetDir, "road_asphalt_markings.png", ORM_ROAD_MARKED, 2.4f,
+                               0.85f, 0.0f, 1.10f, false, true, false, mats[MAT_ROAD_MARKED], false)) {
+        mats[MAT_ROAD_MARKED] = buildRoadMarkedFallback(scratch);
+    }
+    mats[MAT_CAR_PAINT] = buildCarPaint(scratch);
 
     initialized = true;
 }

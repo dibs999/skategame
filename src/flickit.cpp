@@ -181,7 +181,7 @@ FlickResult FlickIt::update(const InputState& in, float dt, bool airborne, bool 
         m_crouchLoad = dampf(m_crouchLoad, 0.0f, 12.0f, dt);
     } else {
         m_loadTimer += dt;
-        m_crouchLoad = clampf(m_crouchLoad + dt * 2.8f, 0.25f, 1.0f);
+        m_crouchLoad = clampf(m_crouchLoad + dt * 3.4f, 0.28f, 1.0f);
 
         // Only record lateral windup & scoop while still in the load hemisphere
         bool inLoadHemi = (!m_nollieLoad && m_stick.y < -0.10f) || (m_nollieLoad && m_stick.y > 0.10f);
@@ -198,8 +198,8 @@ FlickResult FlickIt::update(const InputState& in, float dt, bool airborne, bool 
 
         // Check for snap release across center into opposite hemisphere
         bool snapped = false;
-        if (!m_nollieLoad && m_stick.y > 0.32f && vel.y > 2.4f) snapped = true;
-        if ( m_nollieLoad && m_stick.y < -0.32f && vel.y < -2.4f) snapped = true;
+        if (!m_nollieLoad && m_stick.y > 0.30f && vel.y > 2.2f) snapped = true;
+        if ( m_nollieLoad && m_stick.y < -0.30f && vel.y < -2.2f) snapped = true;
 
         // Also detect pure scoop-only shuvit (quarter/half circle along edge without crossing up)
         bool pureScoop = false;
@@ -260,12 +260,12 @@ FlickResult FlickIt::update(const InputState& in, float dt, bool airborne, bool 
             res.triggered = true;
             res.flip = fk;
             res.isNollie = m_nollieLoad;
-            res.popPower = clampf(0.52f + m_crouchLoad * 0.34f + clampf(speed / 16.0f, 0.0f, 0.18f), 0.50f, 1.0f);
+            res.popPower = clampf(0.55f + m_crouchLoad * 0.33f + clampf(speed / 15.0f, 0.0f, 0.18f), 0.52f, 1.0f);
             res.flickDir = m_stick.normalized();
 
             m_loaded = false;
             m_crouchLoad = 0.0f;
-            m_cooldown = 0.24f;
+            m_cooldown = 0.20f;
             if (!usingPad) m_stick = {0.0f, 0.0f};
             return res;
         }

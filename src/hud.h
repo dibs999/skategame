@@ -31,6 +31,8 @@ private:
     float animTime_ = 0.0f;
     float displayedScore_ = 0.0f;
     float smoothSpeed_ = 0.0f;
+    float smoothRadarYaw_ = 0.0f;
+    bool hasRadarYaw_ = false;
     float multPulse_ = 0.0f;
     int lastMult_ = 1;
     float trickPop_ = 0.0f;
@@ -39,6 +41,8 @@ private:
     char lastGap_[96] = {};
     float challengePop_ = 0.0f;
     char lastChallenge_[96] = {};
+    float milestonePop_ = 0.0f;
+    char lastMilestone_[64] = {};
     bool hasTimeSample_ = false;
     uint64_t lastSteadyUs_ = 0;
 };
