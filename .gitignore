@@ -1,3 +1,7 @@
 build/
+build-web/
+build-win/
+dist/
 *.o
 skategame
+
