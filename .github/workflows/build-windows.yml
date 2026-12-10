@@ -22,8 +22,11 @@ jobs:
       - name: Configure CMake (MSVC x64 Release)
         shell: pwsh
         run: |
-          cmake -B build-win -G "Visual Studio 17 2022" -A x64 `
-            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          $vcpkgRoot = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { Split-Path -Parent (Get-Command vcpkg).Source }
+          Write-Host "Using vcpkg root: $vcpkgRoot"
+          cmake -B build-win -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$vcpkgRoot/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows
 
       - name: Build skategame.exe
         shell: pwsh
@@ -33,12 +36,22 @@ jobs:
       - name: Package portable skategame-windows-x64.zip
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/PortCarvertonSkate3 | Out-Null
-          Copy-Item build-win/Release/*.exe dist/PortCarvertonSkate3/
-          Copy-Item build-win/Release/*.dll dist/PortCarvertonSkate3/
-          Copy-Item -Recurse assets/textures dist/PortCarvertonSkate3/assets/textures
-          Copy-Item -Recurse assets/fonts dist/PortCarvertonSkate3/assets/fonts
-          Compress-Archive -Path dist/PortCarvertonSkate3/* -DestinationPath dist/skategame-windows-x64.zip -Force
+          $vcpkgRoot = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { Split-Path -Parent (Get-Command vcpkg).Source }
+          $pkgDir = "dist/PortCarvertonSkate3"
+          New-Item -ItemType Directory -Force -Path "$pkgDir/assets" | Out-Null
+          Copy-Item build-win/Release/*.exe "$pkgDir/"
+          Copy-Item build-win/Release/*.dll "$pkgDir/" -ErrorAction SilentlyContinue
+          foreach ($dll in @("SDL2.dll", "glew32.dll")) {
+            $src = Join-Path "$vcpkgRoot/installed/x64-windows/bin" $dll
+            if ((Test-Path $src) -and -not (Test-Path (Join-Path $pkgDir $dll))) {
+              Copy-Item $src "$pkgDir/"
+            }
+          }
+          Copy-Item -Recurse assets/textures "$pkgDir/assets/textures"
+          Copy-Item -Recurse assets/fonts "$pkgDir/assets/fonts"
+          Copy-Item assets/win/README-Windows.txt "$pkgDir/"
+          Compress-Archive -Path "$pkgDir" -DestinationPath dist/skategame-windows-x64.zip -Force
+          Get-Item dist/skategame-windows-x64.zip
 
       - name: Upload Windows Portable App Artifact
         uses: actions/upload-artifact@v4
