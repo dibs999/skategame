@@ -82,6 +82,7 @@ private:
     bool m_active = false;
     float m_elapsed = 0.0f;
     float m_settledTime = 0.0f;
+    float m_prevDt = 1.0f / 120.0f;
     unsigned m_seed = 1;
 
     Node m_nodes[RJ_COUNT];

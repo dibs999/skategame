@@ -191,10 +191,10 @@
     <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 
     <div id="loader">
-      <div class="brand-tag">Port Carverton &bull; 6-District Open World</div>
+      <div class="brand-tag">Port Carverton &bull; 10-District Open World</div>
       <h1 class="brand-title">Port Carverton Sessions</h1>
       <div class="brand-accent"></div>
-      <div class="brand-sub">WebGL2 PBR &bull; 15-Joint Ragdoll &bull; Flick-It Engine</div>
+      <div class="brand-sub">Port Carverton &bull; 10 Districts &bull; 800&times;640m Open World</div>
       <div class="progress-wrap"><div id="progress-bar"></div></div>
       <div id="loader-status">Initializing WebAssembly engine...</div>
     </div>
@@ -223,8 +223,9 @@
       // Discrete toggle / cycle / warp keys guarded against browser repeat & duplicate fire (Bug A & Bug C fix!)
       const DISCRETE_CODES = new Set([
         'KeyO', 'KeyK', 'KeyL', 'KeyV', 'KeyF', 'Tab', 'KeyH', 'KeyG',
-        'KeyU', 'KeyM', 'KeyT', 'Escape',
-        'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'
+        'KeyU', 'KeyM', 'KeyT', 'KeyJ', 'KeyC', 'KeyN', 'Escape',
+        'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6',
+        'Digit7', 'Digit8', 'Digit9', 'Digit0'
       ]);
       const PREVENT_DEFAULT_CODES = new Set([
         'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'

@@ -33,6 +33,8 @@ void InputManager::init() {
     m_prevPadRB = m_prevPadLT = m_prevPadRT = false;
     std::memset(m_keyHeld, 0, sizeof(m_keyHeld));
     std::memset(m_toggleCooldown, 0, sizeof(m_toggleCooldown));
+    m_useSynthetic = false;
+    m_synthetic = InputState{};
     openFirstController();
 }
 
@@ -143,7 +145,10 @@ void InputManager::handleEvent(const SDL_Event& ev, int /*winW*/, int /*winH*/) 
         }
         break;
     case SDL_MOUSEBUTTONDOWN:
-        if (ev.button.button == SDL_BUTTON_LEFT) m_lmbDown = true;
+        if (ev.button.button == SDL_BUTTON_LEFT) {
+            m_lmbDown = true;
+            m_latched.lmbClickPressed = true;
+        }
         if (ev.button.button == SDL_BUTTON_RIGHT) m_rmbDown = true;
         if (ev.button.button == SDL_BUTTON_MIDDLE) m_mmbDown = true;
         break;
@@ -217,6 +222,25 @@ void InputManager::handleEvent(const SDL_Event& ev, int /*winW*/, int /*winH*/) 
             if (!acceptDiscreteKey(sc)) break;
             m_latched.offBoardPressed = true;
             m_latched.footplantPressed = true;
+        } else if (sc == SDL_SCANCODE_C) {
+            if (!acceptDiscreteKey(sc)) break;
+            m_latched.slowMoTogglePressed = true;
+        } else if (sc == SDL_SCANCODE_J) {
+            if (!acceptDiscreteKey(sc)) break;
+            m_latched.dropperTogglePressed = true;
+        } else if (sc == SDL_SCANCODE_LEFTBRACKET) {
+            if (!acceptDiscreteKey(sc)) break;
+            m_latched.dropperCycleDir = -1;
+        } else if (sc == SDL_SCANCODE_RIGHTBRACKET) {
+            if (!acceptDiscreteKey(sc)) break;
+            m_latched.dropperCycleDir = 1;
+        } else if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) {
+            if (!acceptDiscreteKey(sc)) break;
+            m_latched.dropperPlacePressed = true;
+        } else if (sc == SDL_SCANCODE_X) {
+            if (acceptDiscreteKey(sc)) {
+                m_latched.dropperClearPressed = true;
+            }
         } else if (sc == SDL_SCANCODE_BACKSPACE) {
             if (!acceptDiscreteKey(sc)) break;
             m_latched.manualBailPressed = true;
@@ -251,6 +275,9 @@ void InputManager::handleEvent(const SDL_Event& ev, int /*winW*/, int /*winH*/) 
         } else if (sc == SDL_SCANCODE_U) {
             if (!acceptDiscreteKey(sc)) break;
             m_latched.muteTogglePressed = true;
+        } else if (sc == SDL_SCANCODE_N) {
+            if (!acceptDiscreteKey(sc)) break;
+            m_latched.radioCyclePressed = true;
         } else if (sc == SDL_SCANCODE_1) {
             if (!acceptDiscreteKey(sc)) break;
             m_latched.quickWarp = 1;
@@ -269,17 +296,29 @@ void InputManager::handleEvent(const SDL_Event& ev, int /*winW*/, int /*winH*/) 
         } else if (sc == SDL_SCANCODE_6) {
             if (!acceptDiscreteKey(sc)) break;
             m_latched.quickWarp = 6;
+        } else if (sc == SDL_SCANCODE_7) {
+            if (!acceptDiscreteKey(sc)) break;
+            m_latched.quickWarp = 7;
+        } else if (sc == SDL_SCANCODE_8) {
+            if (!acceptDiscreteKey(sc)) break;
+            m_latched.quickWarp = 8;
+        } else if (sc == SDL_SCANCODE_9) {
+            if (!acceptDiscreteKey(sc)) break;
+            m_latched.quickWarp = 9;
+        } else if (sc == SDL_SCANCODE_0) {
+            if (!acceptDiscreteKey(sc)) break;
+            m_latched.quickWarp = 10;
         }
 
-        // 8-way keyboard flip trick inputs (Arrows + I/J — excludes K/L used for Deck/TOD)
+        // 8-way keyboard flip trick inputs (Arrows + I — J is dedicated to Object Dropper, K/L to Deck/TOD)
         if (sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT ||
             sc == SDL_SCANCODE_UP   || sc == SDL_SCANCODE_DOWN ||
-            sc == SDL_SCANCODE_I    || sc == SDL_SCANCODE_J) {
+            sc == SDL_SCANCODE_I) {
             if (m_keyHeld[sc]) break;
             m_keyHeld[sc] = true;
             int dx = ((k && k[SDL_SCANCODE_RIGHT]) || sc == SDL_SCANCODE_RIGHT ? 1 : 0)
-                   - ((k && (k[SDL_SCANCODE_LEFT] || k[SDL_SCANCODE_J])) || sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_J ? 1 : 0);
-            int dy = ((k && (k[SDL_SCANCODE_UP]   || k[SDL_SCANCODE_I])) || sc == SDL_SCANCODE_UP   || sc == SDL_SCANCODE_I ? 1 : 0)
+                   - ((k && k[SDL_SCANCODE_LEFT])  || sc == SDL_SCANCODE_LEFT  ? 1 : 0);
+            int dy = ((k && (k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_I])) || sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_I ? 1 : 0)
                    - ((k && k[SDL_SCANCODE_DOWN]) || sc == SDL_SCANCODE_DOWN ? 1 : 0);
             if (dx != 0 || dy != 0) registerKbTrickDir(dx, dy);
         }
@@ -298,6 +337,24 @@ void InputManager::pollFrame(float dt, bool inOrbitCam) {
         }
     }
 
+    if (m_useSynthetic) {
+        m_st = m_synthetic;
+        // Clear one-shot flags on synthetic template after latching into m_st so edge triggers fire once
+        m_synthetic.pushTap = false;
+        m_synthetic.mongoPushTap = false;
+        m_synthetic.popPressed = false;
+        m_synthetic.crouchReleased = false;
+        m_synthetic.hippieJumpPressed = false;
+        m_synthetic.revertPressed = false;
+        m_synthetic.bodyVarialPressed = false;
+        m_synthetic.footplantPressed = false;
+        m_synthetic.offBoardPressed = false;
+        m_synthetic.manualBailPressed = false;
+        m_synthetic.kbTrickPressed = false;
+        m_synthetic.quickWarp = 0;
+        return;
+    }
+
     const Uint8* k = SDL_GetKeyboardState(nullptr);
     auto key = [&](SDL_Scancode sc) { return k && k[sc] != 0; };
 
@@ -309,8 +366,8 @@ void InputManager::pollFrame(float dt, bool inOrbitCam) {
     float kbSteer = (key(SDL_SCANCODE_D) ? 1.0f : 0.0f) - (key(SDL_SCANCODE_A) ? 1.0f : 0.0f);
     float kbMoveY = (key(SDL_SCANCODE_W) ? 1.0f : 0.0f) - (key(SDL_SCANCODE_S) ? 1.0f : 0.0f);
     bool kbShift  = key(SDL_SCANCODE_LSHIFT) || key(SDL_SCANCODE_RSHIFT);
-    bool kbCrouch = key(SDL_SCANCODE_LCTRL) || key(SDL_SCANCODE_RCTRL) || key(SDL_SCANCODE_C) || key(SDL_SCANCODE_SPACE);
-    bool kbNollie = key(SDL_SCANCODE_LALT) || key(SDL_SCANCODE_RALT) || key(SDL_SCANCODE_N);
+    bool kbCrouch = key(SDL_SCANCODE_LCTRL) || key(SDL_SCANCODE_RCTRL) || key(SDL_SCANCODE_SPACE);
+    bool kbNollie = key(SDL_SCANCODE_LALT) || key(SDL_SCANCODE_RALT);
 
     m_st.steer = kbSteer;
     m_st.moveY = kbMoveY;
@@ -318,6 +375,7 @@ void InputManager::pollFrame(float dt, bool inOrbitCam) {
     m_st.brakeHeld = key(SDL_SCANCODE_S);
     m_st.pumpHeld = kbShift;
     m_st.sprintHeld = kbShift;
+    m_st.skitchHeld = kbShift || key(SDL_SCANCODE_E);
     m_st.crouchHeld = kbCrouch;
     m_st.nollieMod = kbNollie;
     m_st.darkcatchHeld = key(SDL_SCANCODE_B);
@@ -436,8 +494,9 @@ void InputManager::pollFrame(float dt, bool inOrbitCam) {
         if (padB && std::fabs(lx) > 0.55f) m_st.powerslideHeld = true;
         if (padY && !m_prevPadY) m_st.offBoardPressed = true;
 
-        if (padLT) { m_st.grabLeftHeld = true; m_st.pumpHeld = true; }
-        if (padRT) { m_st.grabRightHeld = true; m_st.pumpHeld = true; }
+        if (padLT) { m_st.grabLeftHeld = true; m_st.pumpHeld = true; m_st.skitchHeld = true; }
+        if (padRT) { m_st.grabRightHeld = true; m_st.pumpHeld = true; m_st.skitchHeld = true; }
+        if (padRB) { m_st.skitchHeld = true; }
         if ((padLT && !m_prevPadLT) || (padRT && !m_prevPadRT)) {
             m_st.revertPressed = true;
         }
@@ -496,6 +555,12 @@ void InputManager::consumeOneShots() {
     m_st.kbTrickX = 0;
     m_st.kbTrickY = 0;
     m_st.kbTrickDoubleTap = false;
+    m_st.slowMoTogglePressed = false;
+    m_st.dropperTogglePressed = false;
+    m_st.dropperPlacePressed = false;
+    m_st.dropperClearPressed = false;
+    m_st.lmbClickPressed = false;
+    m_st.dropperCycleDir = 0;
     m_st.setMarkerPressed = false;
     m_st.goMarkerPressed = false;
     m_st.camTogglePressed = false;
@@ -506,6 +571,7 @@ void InputManager::consumeOneShots() {
     m_st.guideTogglePressed = false;
     m_st.menuTogglePressed = false;
     m_st.muteTogglePressed = false;
+    m_st.radioCyclePressed = false;
     m_st.quickWarp = 0;
     m_st.quitPressed = false;
     m_st.mouseFlickDelta = {0.0f, 0.0f};

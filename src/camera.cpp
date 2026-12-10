@@ -8,6 +8,9 @@ void CameraController::init(const Vec3& pos, float yaw) {
     m_shake = 0.0f;
     m_flash = 0.0f;
     m_peekYaw = 0.0f;
+    m_landPunch = 0.0f;
+    m_landPunchVel = 0.0f;
+    m_dropperActive = false;
     m_orbitYaw = yaw + PI;
     m_orbitPitch = 0.25f;
     m_orbitDist = 4.2f;
@@ -15,10 +18,20 @@ void CameraController::init(const Vec3& pos, float yaw) {
     snapBehind(pos, yaw);
 }
 
+void CameraController::addLandingPunch(float strength) {
+    float sc = 0.45f + 0.55f * clampf(m_shakeScale, 0.0f, 1.5f);
+    m_landPunchVel -= clampf(strength, 0.0f, 1.35f) * 3.5f * sc;
+}
+
+void CameraController::addPopImpulse(float power) {
+    float sc = 0.55f + 0.45f * clampf(m_shakeScale, 0.0f, 1.5f);
+    m_landPunchVel += clampf(power, 0.0f, 1.0f) * 1.05f * sc;
+}
+
 void CameraController::applySettings(const GameplaySettings& gs) {
     m_fovOffsetDeg = clampf(gs.fovOffsetDeg, -10.0f, 15.0f);
     m_shakeScale   = clampf(gs.cameraShakeScale, 0.0f, 1.5f);
-    int cm = clampf((float)gs.defaultCamera, 0.0f, 2.0f);
+    int cm = (int)clampf((float)gs.defaultCamera, 0.0f, 2.0f);
     CameraMode want = (cm == 1) ? CAM_HIGH : (cm == 2 ? CAM_ORBIT : CAM_LOW);
     if (want != m_mode) {
         m_mode = want;
@@ -40,6 +53,8 @@ void CameraController::snapBehind(const Vec3& pos, float yaw) {
     m_target = pos + f * 1.1f + Vec3(0.0f, 0.86f, 0.0f);
     m_roll = 0.0f;
     m_peekYaw = 0.0f;
+    m_landPunch = 0.0f;
+    m_landPunchVel = 0.0f;
 
     m_cam.pos = m_pos;
     m_cam.target = m_target;
@@ -70,8 +85,18 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
     m_shake = dampf(m_shake, 0.0f, 6.5f, dt);
     m_flash = dampf(m_flash, 0.0f, 5.5f, dt);
 
+    // Crisp damped-harmonic vertical landing punch & pop anticipation spring
+    float punchAcc = -148.0f * m_landPunch - 18.5f * m_landPunchVel;
+    m_landPunchVel += punchAcc * dt;
+    m_landPunch = clampf(m_landPunch + m_landPunchVel * dt, -0.26f, 0.14f);
+    if (std::fabs(m_landPunch) < 0.0004f && std::fabs(m_landPunchVel) < 0.004f) {
+        m_landPunch = 0.0f;
+        m_landPunchVel = 0.0f;
+    }
+
     float spd = sk.speed;
     float speedNorm = clampf(spd / 25.0f, 0.0f, 1.0f);
+    if (sk.skitching) speedNorm = std::max(speedNorm, clampf(spd / 21.0f, 0.55f, 1.0f));
 
     Vec3 focusPos = sk.pos;
     if (sk.state == S_BAIL && sk.ragdoll.active) {
@@ -83,13 +108,32 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
     float desiredYaw = m_followYaw;
     float yawRate = 5.0f;
 
-    if (sk.state == S_BAIL) {
+    if (m_dropperActive) {
+        desiredYaw = sk.yaw;
+        yawRate = 8.0f;
+    } else if (sk.state == S_BAIL) {
         // Gentle scenic pan around tumbling ragdoll
-        desiredYaw = m_followYaw + 0.22f * dt;
+        desiredYaw = m_followYaw + (sk.slowMo ? 0.36f : 0.22f) * dt;
         yawRate = 2.0f;
     } else if (sk.state == S_WALK) {
+        // Camera-relative on-foot exploration: gently follow forward/diagonal travel & spiral stairs,
+        // hold steady when walking toward the camera (S), and allow free RMB look steering!
+        if (in.moveY > 0.12f) {
+            desiredYaw = sk.yaw;
+            yawRate = sk.sprintingOnFoot ? 3.4f : 2.4f;
+        } else if (std::fabs(in.steer) > 0.22f && in.moveY >= -0.20f) {
+            desiredYaw = sk.yaw;
+            yawRate = 1.65f;
+        } else {
+            desiredYaw = m_followYaw;
+            yawRate = 1.0f;
+        }
+    } else if (sk.wallriding) {
         desiredYaw = sk.yaw;
-        yawRate = 6.5f;
+        yawRate = 8.5f;
+    } else if (sk.skitching) {
+        desiredYaw = sk.yaw;
+        yawRate = 10.0f;
     } else if (sk.state == S_AIR) {
         if (horizSpd > 2.2f) {
             desiredYaw = yawFromDir({sk.vel.x, 0.0f, sk.vel.z});
@@ -103,29 +147,45 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
     } else if (sk.state == S_LIP) {
         yawRate = 2.5f;
     } else {
-        // S_GROUND or S_MANUAL
-        if (horizSpd > 1.6f) {
+        // S_GROUND or S_MANUAL — smooth crisp 5.2-5.6 rad/s swing on 180° ramp rollback & fakie vert landing!
+        if (horizSpd > 0.45f) {
             float velYaw = yawFromDir({sk.vel.x, 0.0f, sk.vel.z});
             float diff = std::fabs(wrapAngle(velYaw - sk.yaw));
-            if (diff < 1.1f && !sk.powersliding) {
+            if (diff < 1.1f && !sk.powersliding && !sk.reverting) {
                 desiredYaw = lerpAngle(velYaw, sk.yaw, 0.35f);
-                yawRate = 6.8f;
+                float camErr = std::fabs(wrapAngle(desiredYaw - m_followYaw));
+                yawRate = (camErr > 1.25f) ? 5.5f : 6.8f;
             } else {
                 desiredYaw = velYaw;
-                yawRate = 4.2f;
+                yawRate = 4.8f;
             }
         } else {
             desiredYaw = sk.yaw;
-            yawRate = 5.5f;
+            float camErr = std::fabs(wrapAngle(desiredYaw - m_followYaw));
+            yawRate = (camErr > 1.25f) ? 5.2f : 5.5f;
         }
     }
-    m_followYaw = dampAngle(m_followYaw, desiredYaw, yawRate, dt);
+
+    // Choose a clean deterministic swing arc at exact 180° opposition (zero ±PI branch jitter!)
+    float angDelta = wrapAngle(desiredYaw - m_followYaw);
+    if (std::fabs(angDelta) > 2.95f) {
+        bool goofy = (sk.baseStance == STANCE_GOOFY) ^ sk.isSwitch;
+        float swingSign = goofy ? -1.0f : 1.0f;
+        m_followYaw = wrapAngle(m_followYaw + swingSign * PI * (1.0f - std::exp(-yawRate * dt)));
+    } else {
+        m_followYaw = wrapAngle(dampAngle(m_followYaw, desiredYaw, yawRate, dt));
+    }
 
     // Mouse peek / orbit controls (sensitivity & invertY already applied in InputManager)
     if (m_mode == CAM_ORBIT) {
         m_orbitYaw += in.orbitDelta.x * 0.008f;
         m_orbitPitch = clampf(m_orbitPitch + in.orbitDelta.y * 0.006f, -0.08f, 1.20f);
-        m_orbitDist = clampf(m_orbitDist - in.zoomDelta * 0.55f, 1.5f, 12.0f);
+        if (!m_dropperActive) {
+            m_orbitDist = clampf(m_orbitDist - in.zoomDelta * 0.55f, 1.5f, 12.0f);
+        }
+    } else if (sk.state == S_WALK && in.orbitDelta.len2() > 1e-4f) {
+        m_followYaw = wrapAngle(m_followYaw + in.orbitDelta.x * 0.006f);
+        m_peekYaw = dampf(m_peekYaw, 0.0f, 8.0f, dt);
     } else {
         if (in.orbitDelta.len2() > 1e-4f) {
             m_peekYaw = clampf(m_peekYaw + in.orbitDelta.x * 0.006f, -1.6f, 1.6f);
@@ -161,7 +221,7 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
         float tuck = clampf(sk.speedTuck, 0.0f, 1.0f);
 
         if (m_mode == CAM_LOW) {
-            // Iconic Skate 3 low-angle fisheye filmer cam (+ Deathrace speed-tuck pull!)
+            // Iconic Skate 3 low-angle fisheye filmer cam (+ Deathrace speed-tuck & Skitch pull!)
             float dist = 2.45f + speedNorm * 1.45f + bigAirFactor * 1.15f + tuck * 0.35f;
             float camH = 0.62f - sk.crouch * 0.14f - tuck * 0.12f + speedNorm * 0.22f + bigAirFactor * 0.65f;
             float lookH = 0.88f - sk.crouch * 0.14f - tuck * 0.15f - bigAirFactor * 0.35f;
@@ -171,21 +231,43 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
                 camH = 1.60f;
                 lookH = 0.25f;
             } else if (sk.state == S_WALK) {
-                dist = 2.85f;
-                camH = 1.45f;
-                lookH = 1.10f;
+                dist = sk.sprintingOnFoot ? 3.15f : 2.85f;
+                camH = sk.sprintingOnFoot ? 1.38f : 1.48f;
+                lookH = 1.12f;
             }
             float lateralBias = (sk.state == S_GRIND) ? (sk.balance * 0.32f) : (sk.carveLean * 0.44f);
-            desiredPos = focusPos - fwd * dist + Vec3(0.0f, camH, 0.0f) + rgt * lateralBias;
-            desiredTarget = focusPos + fwd * (1.05f + speedNorm * 0.75f + tuck * 0.40f) + Vec3(0.0f, lookH, 0.0f);
+            if (sk.state == S_WALK) lateralBias = 0.0f;
+            if (sk.wallriding) {
+                // Pull slightly away from wall so skater riding sideways on the wall is heroically framed
+                lateralBias -= sk.wallrideSide * 0.62f;
+                camH += 0.22f;
+            }
+            if (sk.skitching) {
+                dist += 0.35f;
+                camH -= 0.08f;
+            }
+            if (m_dropperActive) {
+                dist += 1.65f;
+                camH += 1.75f;
+                lookH = 0.65f;
+            }
 
-            if (bigAirFactor > 0.01f) {
+            desiredPos = focusPos - fwd * dist + Vec3(0.0f, camH + m_landPunch, 0.0f) + rgt * lateralBias;
+            float lookAhead = m_dropperActive ? 3.8f : (1.05f + speedNorm * 0.75f + tuck * 0.40f);
+            desiredTarget = focusPos + fwd * lookAhead + Vec3(0.0f, lookH + m_landPunch * 0.55f, 0.0f);
+
+            if (bigAirFactor > 0.01f && !m_dropperActive) {
                 float groundLookY = lerpf(focusPos.y + lookH, sk.groundHeight + 0.8f, bigAirFactor * 0.32f);
                 desiredTarget.y = groundLookY;
             }
-            targetFov = 80.0f + speedNorm * 18.0f + bigAirFactor * 6.0f + tuck * 5.0f;
-            targetFisheye = 0.026f + speedNorm * 0.028f + tuck * 0.010f;
+            targetFov = 80.0f + speedNorm * 18.0f + bigAirFactor * 6.0f + tuck * 5.0f
+                      + (sk.skitching ? 5.5f : 0.0f)
+                      + (sk.sprintingOnFoot ? 4.5f : 0.0f)
+                      - (sk.slowMo ? 5.5f : 0.0f);
+            targetFisheye = 0.026f + speedNorm * 0.028f + tuck * 0.010f + (sk.skitching ? 0.010f : 0.0f);
             targetRoll = (sk.state == S_GRIND) ? (sk.balance * 0.055f) : (sk.carveLean * 0.052f);
+            if (sk.state == S_WALK) targetRoll = 0.0f;
+            if (sk.wallriding) targetRoll -= sk.wallrideSide * 0.13f;
         } else {
             // CAM_HIGH: Elevated tactical line-sight cam
             float dist = 3.65f + speedNorm * 1.45f + bigAirFactor * 1.2f + tuck * 0.40f;
@@ -195,15 +277,30 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
                 dist = 4.45f;
                 camH = 2.35f;
                 lookH = 0.25f;
+            } else if (sk.state == S_WALK) {
+                dist = sk.sprintingOnFoot ? 3.80f : 3.55f;
+                camH = 2.05f;
+                lookH = 1.12f;
             }
-            desiredPos = focusPos - fwd * dist + Vec3(0.0f, camH, 0.0f) + rgt * (sk.carveLean * 0.30f);
-            desiredTarget = focusPos + fwd * (1.35f + speedNorm * 0.85f) + Vec3(0.0f, lookH, 0.0f);
-            if (bigAirFactor > 0.01f) {
+            float lateralBias = (sk.state == S_WALK) ? 0.0f : (sk.carveLean * 0.30f);
+            if (sk.wallriding) lateralBias -= sk.wallrideSide * 0.55f;
+            if (m_dropperActive) {
+                dist += 1.45f;
+                camH += 1.35f;
+                lookH = 0.65f;
+            }
+            desiredPos = focusPos - fwd * dist + Vec3(0.0f, camH + m_landPunch * 0.8f, 0.0f) + rgt * lateralBias;
+            float lookAhead = m_dropperActive ? 3.8f : (1.35f + speedNorm * 0.85f);
+            desiredTarget = focusPos + fwd * lookAhead + Vec3(0.0f, lookH + m_landPunch * 0.45f, 0.0f);
+            if (bigAirFactor > 0.01f && !m_dropperActive) {
                 desiredTarget.y = lerpf(focusPos.y + lookH, sk.groundHeight + 0.8f, bigAirFactor * 0.35f);
             }
-            targetFov = 68.0f + speedNorm * 12.0f + tuck * 4.0f;
+            targetFov = 68.0f + speedNorm * 12.0f + tuck * 4.0f
+                      + (sk.skitching ? 4.5f : 0.0f)
+                      + (sk.sprintingOnFoot ? 3.5f : 0.0f)
+                      - (sk.slowMo ? 4.5f : 0.0f);
             targetFisheye = 0.008f + speedNorm * 0.006f;
-            targetRoll = sk.carveLean * 0.025f;
+            targetRoll = (sk.state == S_WALK) ? 0.0f : (sk.carveLean * 0.025f - (sk.wallriding ? sk.wallrideSide * 0.08f : 0.0f));
         }
     }
 
@@ -242,24 +339,25 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
 
     clampToWorld(desiredPos);
 
-    // Smooth exponential damping
-    float posRate = (m_mode == CAM_ORBIT) ? 14.0f : 8.5f;
-    float tgtRate = (m_mode == CAM_ORBIT) ? 16.0f : 12.0f;
+    // Smooth exponential damping (slightly silkier in Slow-Mo highlight reel)
+    float posRate = (m_mode == CAM_ORBIT) ? 14.0f : (sk.slowMo ? 6.8f : 8.8f);
+    float tgtRate = (m_mode == CAM_ORBIT) ? 16.0f : (sk.slowMo ? 9.5f : 12.5f);
     m_pos = dampv(m_pos, desiredPos, posRate, dt);
     clampToWorld(m_pos);
 
     m_target = dampv(m_target, desiredTarget, tgtRate, dt);
-    m_roll = dampf(m_roll, targetRoll, 7.0f, dt);
-    m_fov = dampf(m_fov, targetFov, 6.0f, dt);
+    m_roll = dampf(m_roll, targetRoll, 7.5f, dt);
+    m_fov = dampf(m_fov, targetFov, 6.2f, dt);
     m_fisheye = dampf(m_fisheye, targetFisheye, 6.0f, dt);
 
-    // Camera shake offset (respecting cameraShakeScale)
+    // Camera shake offset (respecting cameraShakeScale) + subtle skitch pavement buzz
     Vec3 shakeOff{0, 0, 0};
-    if (m_shake > 0.002f && m_shakeScale > 0.001f) {
+    float effShake = m_shake + (sk.skitching ? 0.045f * clampf(m_shakeScale, 0.0f, 1.5f) : 0.0f);
+    if (effShake > 0.002f && m_shakeScale > 0.001f) {
         unsigned sd = (unsigned)(m_time * 1337.0f) + 7u;
-        shakeOff.x = (randf(sd) - 0.5f) * m_shake * 0.26f;
-        shakeOff.y = (randf(sd) - 0.5f) * m_shake * 0.20f;
-        shakeOff.z = (randf(sd) - 0.5f) * m_shake * 0.26f;
+        shakeOff.x = (randf(sd) - 0.5f) * effShake * 0.26f;
+        shakeOff.y = (randf(sd) - 0.5f) * effShake * 0.20f;
+        shakeOff.z = (randf(sd) - 0.5f) * effShake * 0.26f;
     }
 
     m_cam.pos = m_pos + shakeOff;

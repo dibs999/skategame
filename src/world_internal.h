@@ -1,8 +1,10 @@
 // Internal open-world builder contract shared by world.cpp, world_props.cpp,
-// and the 3 parallel Port Carverton district modules:
+// and the 5 parallel Port Carverton V4 district modules:
 //   - src/world_downtown_uni.cpp     (Districts 1 & 2: Downtown Civic Plaza + University & Ditch)
 //   - src/world_park_mega.cpp        (Districts 3 & 4: Memorial Skatepark/Pools + Mega Park & Quarry)
 //   - src/world_waterfront_hill.cpp  (Districts 5 & 6: Waterfront/Pier/Marina + Observatory Hill)
+//   - src/world_dam_suburbs.cpp      (Districts 7 & 9: Carverton Dam/Spillway + Sunset Suburbs & Backyard Pools)
+//   - src/world_harbor_island.cpp    (Districts 8 & 10: Industrial Harbor/Drydock + Coastal Bridge & Pelican Island)
 #pragma once
 #include "world.h"
 #include "geom.h"
@@ -14,20 +16,22 @@
 #include <vector>
 
 // ============================================================================
-// FROZEN 380m x 300m PORT CARVERTON OPEN-WORLD LAYOUT CONSTANTS
+// FROZEN 800m x 640m PORT CARVERTON V4 10-DISTRICT OPEN-WORLD LAYOUT CONSTANTS
 // ============================================================================
 namespace WorldLayout {
-    inline constexpr float MIN_X = World::WORLD_MIN_X; // -190.0f
-    inline constexpr float MAX_X = World::WORLD_MAX_X; // +190.0f
-    inline constexpr float MIN_Z = World::WORLD_MIN_Z; // -150.0f
-    inline constexpr float MAX_Z = World::WORLD_MAX_Z; // +150.0f
+    inline constexpr float MIN_X = World::WORLD_MIN_X; // -400.0f
+    inline constexpr float MAX_X = World::WORLD_MAX_X; // +400.0f
+    inline constexpr float MIN_Z = World::WORLD_MIN_Z; // -320.0f
+    inline constexpr float MAX_Z = World::WORLD_MAX_Z; // +320.0f
 
-    inline constexpr int   SPATIAL_COLS = World::SPATIAL_COLS; // 4
-    inline constexpr int   SPATIAL_ROWS = World::SPATIAL_ROWS; // 4
-    inline constexpr int   CELL_COUNT   = World::CELL_COUNT;   // 16 (0..15)
-    inline constexpr int   CELL_SKYLINE = World::CELL_SKYLINE; // 16
-    inline constexpr float CELL_W = (MAX_X - MIN_X) / (float)SPATIAL_COLS; // 95.0f
-    inline constexpr float CELL_D = (MAX_Z - MIN_Z) / (float)SPATIAL_ROWS; // 75.0f
+    inline constexpr int   CELL_COLS    = World::CELL_COLS;    // 8
+    inline constexpr int   CELL_ROWS    = World::CELL_ROWS;    // 8
+    inline constexpr int   SPATIAL_COLS = World::SPATIAL_COLS; // 8 (alias of CELL_COLS)
+    inline constexpr int   SPATIAL_ROWS = World::SPATIAL_ROWS; // 8 (alias of CELL_ROWS)
+    inline constexpr int   CELL_COUNT   = World::CELL_COUNT;   // 64 (0..63)
+    inline constexpr int   CELL_SKYLINE = World::CELL_SKYLINE; // 64
+    inline constexpr float CELL_W = (MAX_X - MIN_X) / (float)CELL_COLS; // 100.0f
+    inline constexpr float CELL_D = (MAX_Z - MIN_Z) / (float)CELL_ROWS; //  80.0f
 
     // Coastline & Ocean
     inline constexpr float OCEAN_Y       = -0.65f;
@@ -41,7 +45,7 @@ namespace WorldLayout {
     inline constexpr float PARKWAY_X0       =  -2.0f, PARKWAY_X1       =  10.0f; // N-S Promenade Mall
     inline constexpr float INDUSTRIAL_DR_X0 =  82.0f, INDUSTRIAL_DR_X1 =  94.0f; // N-S Quarry Road
 
-    // Non-overlapping District Bounding Boxes
+    // Non-overlapping Core District Bounding Boxes (Districts 1-6 inside X[-190,+190], Z[-150,+150])
     // D1: Downtown Carverton Plaza & Civic Center
     inline constexpr float D1_X0 = -86.0f, D1_X1 =  -2.0f, D1_Z0 =  -52.0f, D1_Z1 =  76.0f;
     // D2: University District & Concrete Spillway Ditch
@@ -56,6 +60,16 @@ namespace WorldLayout {
     inline constexpr float PIER_X0 = -28.0f, PIER_X1 = 12.0f, PIER_Z0 = 112.0f, PIER_Z1 = 148.0f, PIER_Y = 0.55f;
     // D6: Observatory Hill Downhill Bomb ("Deathrace", +24m -> 0m)
     inline constexpr float D6_X0 = -186.0f, D6_X1 = -100.0f, D6_Z0 = -146.0f, D6_Z1 = 74.0f;
+
+    // Non-overlapping V4 Outer District Bounding Boxes (Districts 7-10 cleanly linked to D1-D6)
+    // D7: Carverton Hydroelectric Dam & 38m Mountain Spillway (connected S->D6 Observatory, E->D2 University)
+    inline constexpr float D7_X0 = -390.0f, D7_X1 = -190.0f, D7_Z0 = -310.0f, D7_Z1 = -150.0f;
+    // D8: Industrial Harbor, Container Yard & Drydock Shipyard (connected W->D4 Mega Park & D5 Waterfront)
+    inline constexpr float D8_X0 =  190.0f, D8_X1 =  390.0f, D8_Z0 =   60.0f, D8_Z1 =  270.0f;
+    // D9: Sunset Hillside Suburbs & 4 Drained Backyard Pools ("The Burbs", W->D2 University, S->D4 Quarry)
+    inline constexpr float D9_X0 =  190.0f, D9_X1 =  390.0f, D9_Z0 = -310.0f, D9_Z1 = -140.0f;
+    // D10: Coastal Arch Causeway Bridge & Pelican Skate Island w/ Lighthouse & Sea-Cave (N->D6/D5 Waterfront)
+    inline constexpr float D10_X0 = -390.0f, D10_X1 = -190.0f, D10_Z0 =  80.0f, D10_Z1 =  300.0f;
 
     // 4m-aligned recessed ground cutouts (skipped by base ground grid in world.cpp;
     // each district seals its recessed perimeter flush to these exact 4m-aligned rects!)
@@ -77,7 +91,7 @@ namespace WorldLayout {
 }
 
 // ============================================================================
-// SPATIAL CULLING CELL & LOD BATCHING (16 CELLS + CELL_SKYLINE + 3 LOD TIERS)
+// SPATIAL CULLING CELL & LOD BATCHING (64 CELLS + CELL_SKYLINE + 3 LOD TIERS)
 // ============================================================================
 
 enum BatchLod : uint8_t {
@@ -89,17 +103,19 @@ enum BatchLod : uint8_t {
 inline int spatialCell(float x, float z) {
     int cx = (int)std::floor((x - WorldLayout::MIN_X) / WorldLayout::CELL_W);
     int cz = (int)std::floor((z - WorldLayout::MIN_Z) / WorldLayout::CELL_D);
-    cx = std::max(0, std::min(WorldLayout::SPATIAL_COLS - 1, cx));
-    cz = std::max(0, std::min(WorldLayout::SPATIAL_ROWS - 1, cz));
-    return cz * WorldLayout::SPATIAL_COLS + cx;
+    cx = std::max(0, std::min(WorldLayout::CELL_COLS - 1, cx));
+    cz = std::max(0, std::min(WorldLayout::CELL_ROWS - 1, cz));
+    return cz * WorldLayout::CELL_COLS + cx;
 }
 
 // Spatial + LOD + Material mesh batcher: partitions static geometry cleanly into
-// 16 playable 95m x 75m culling cells (+ CELL_SKYLINE=16) and 3 LOD tiers so frustum,
-// shadow-cascade, and distance culling keep active draw calls ~35-55/frame!
+// 64 playable 100m x 80m culling cells (0..63) + CELL_SKYLINE=64 (65 total cells)
+// and 3 LOD tiers so frustum, shadow-cascade, and distance culling stay fast!
 struct ParkBatcher {
+    static constexpr int MAX_CELLS = WorldLayout::CELL_SKYLINE + 1; // 65 (0..63 playable + 64 skyline)
+
     struct Key {
-        int cell = 0;                   // 0..15 playable cells, 16=CELL_SKYLINE
+        int cell = 0;                   // 0..63 playable cells, 64=CELL_SKYLINE
         MatId mat = MAT_CONCRETE_PLAZA;
         bool castShadow = true;
         bool emissiveLamp = false;
@@ -116,17 +132,22 @@ struct ParkBatcher {
 
     std::map<Key, MeshBuilder> buckets;
 
+    static inline int clampCell(int cell) {
+        return std::max(0, std::min(WorldLayout::CELL_SKYLINE, cell));
+    }
+
     // 2/3/4-arg lookup (4th arg bool = emissiveLamp; backward-compatible with world_props)
     MeshBuilder& get(int cell, MatId mat, bool castShadow = true, bool emissiveLamp = false) {
-        BatchLod lod = (cell == WorldLayout::CELL_SKYLINE)
+        int c = clampCell(cell);
+        BatchLod lod = (c == WorldLayout::CELL_SKYLINE)
                      ? LOD_MACRO
                      : (emissiveLamp ? LOD_DETAIL : LOD_OBSTACLE);
-        return buckets[{cell, mat, castShadow, emissiveLamp, lod}];
+        return buckets[{c, mat, castShadow, emissiveLamp, lod}];
     }
 
     // Explicit LOD tier lookup (strongly typed BatchLod -> zero overload ambiguity with bool!)
     MeshBuilder& get(int cell, MatId mat, bool castShadow, BatchLod lod, bool emissiveLamp = false) {
-        return buckets[{cell, mat, castShadow, emissiveLamp, lod}];
+        return buckets[{clampCell(cell), mat, castShadow, emissiveLamp, lod}];
     }
 
     // Auto-routed spatial cell lookup by world (x, z)
@@ -142,11 +163,11 @@ struct ParkBatcher {
 
     // Emissive stadium/street lamp lens helper
     MeshBuilder& getLamp(int cell, MatId mat = MAT_METAL_CHROME) {
-        return buckets[{cell, mat, false, true, LOD_DETAIL}];
+        return buckets[{clampCell(cell), mat, false, true, LOD_DETAIL}];
     }
 
     // Implemented in world_props.cpp: uploads non-empty buckets into World::addBatch
-    // setting batch.cellId, batch.lodTier, and batch.castShadowFar = (castShadow && lod != LOD_DETAIL).
+    // setting batch.cellId (0..64), batch.lodTier, and batch.castShadowFar = (castShadow && lod != LOD_DETAIL).
     void flush(World& world, const MaterialLibrary& lib);
 };
 
@@ -573,6 +594,28 @@ struct WorldBuildContext {
         ribbons.push_back(std::move(sr));
     }
 
+    // Living-city traffic, AI skater routes, Deathrace gates & spatial reverb zones
+    void addTrafficLane(const RoadLane& lane) { world.addTrafficLane(lane); }
+    void addTrafficLane(std::vector<Vec3> waypoints, bool closed, float speed) {
+        world.addTrafficLane(std::move(waypoints), closed, speed);
+    }
+    void addAiSkaterPath(const RoadLane& path) { world.addAiSkaterPath(path); }
+    void addAiSkaterPath(std::vector<Vec3> waypoints, bool closed, float speed) {
+        world.addAiSkaterPath(std::move(waypoints), closed, speed);
+    }
+    void addDeathraceGate(const RaceGate& g) { world.addDeathraceGate(g); }
+    void addDeathraceGate(const Vec3& pos, const Vec3& fwd, float halfWidth) {
+        world.addDeathraceGate(pos, fwd, halfWidth);
+    }
+    void addReverbZone(const AABB& box, float amount = 0.85f) {
+        world.addReverbZone(box, amount);
+    }
+    void addSecretSpot(const SecretSpot& s) { world.addSecretSpot(s); }
+    void addSecretSpot(const Vec3& pos, const char* name, const char* hint,
+                       int districtIdx, int rewardBoards = 5000) {
+        world.addSecretSpot(pos, name, hint, districtIdx, rewardBoards);
+    }
+
     // Convenience analytic heightfield helper
     void addHF(float x0, float z0, float x1, float z1, HFKind kind,
                float p0, float p1, float p2 = 0.968f,
@@ -652,7 +695,11 @@ struct WorldBuildContext {
     }
 };
 
-// Parallel Phase 2b district builders (3 independent .cpp translation units, zero conflicts!)
+// Parallel district builders (5 independent .cpp translation units, zero conflicts!)
+// Core Districts 1-6:
 void buildDowntownAndUniversity(WorldBuildContext& ctx);
 void buildMemorialParkAndMegaQuarry(WorldBuildContext& ctx);
 void buildWaterfrontAndObservatoryHill(WorldBuildContext& ctx);
+// V4 Outer Districts 7-10:
+void buildDamAndSuburbs(WorldBuildContext& ctx);
+void buildHarborAndPelicanIsland(WorldBuildContext& ctx);

@@ -1,4 +1,4 @@
-// Interactive EA Skate 3 Pause & Settings Menu (Fast Travel, Graphics, Audio, Gameplay, Skatepedia).
+// Interactive EA Skate 3 Pause & Settings Menu (Play & Fast Travel, Graphics, Audio, Gameplay, Skatepedia).
 // Supports simultaneous Mouse (hover, click, drag sliders) and Keyboard (Arrows/WASD/Tab/Enter/Esc).
 #pragma once
 
@@ -14,6 +14,8 @@ enum MenuAction {
     MENU_WARP_DISTRICT,
     MENU_SETTINGS_CHANGED,
     MENU_GRAPHICS_CHANGED,
+    MENU_START_MODE,
+    MENU_TOGGLE_DROPPER,
     MENU_QUIT
 };
 
@@ -31,6 +33,7 @@ public:
     void close();
     bool isOpen() const { return open_; }
     int activeTab() const { return activeTab_; }
+    int requestedMode() const { return requestedMode_; }
 
     // Optional UI audio feedback cue (-1 = none, 0 = tick, 1 = confirm, 2 = back)
     int consumeUiSound();
@@ -45,6 +48,8 @@ public:
               const GameSettings& settings, int w, int h);
 
 private:
+    static constexpr int MAX_ROWS = 20;
+
     struct Rect {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         bool contains(float px, float py) const {
@@ -69,9 +74,10 @@ private:
         Rect tabRects[TAB_COUNT];
         Rect body;
         Rect footer;
-        Rect cardRects[6];       // Fast Travel 2x3 district cards
-        Rect rowRects[14];       // Settings rows (Graphics / Audio / Gameplay)
-        Rect ctrlRects[14];      // Control interactive area on right half of each row
+        Rect modeBtns[4];           // Tab 1 top row: Free Skate, Own The Spot 60s, Deathrace, Object Dropper
+        Rect cardRects[6];          // Tab 1 2x3 Port Carverton District Fast Travel cards
+        Rect rowRects[MAX_ROWS];    // Settings rows (Graphics / Audio / Gameplay)
+        Rect ctrlRects[MAX_ROWS];   // Control interactive area on right half of each row
         int  rowCount = 0;
     };
 
@@ -83,6 +89,7 @@ private:
     int hoveredItem_ = -1;
     int hoveredBtn_ = -1; // 0=resume, 1=reset, 2=quit
     int draggingRow_ = -1;
+    int requestedMode_ = -1;
     float mouseX_ = -1000.0f;
     float mouseY_ = -1000.0f;
     int pendingSound_ = -1;

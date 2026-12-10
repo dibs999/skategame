@@ -173,8 +173,9 @@ int FontAtlas::glyphIndexForCodepoint(uint32_t cp) const {
             }
         }
     }
-    // En-dash / minus / curly quotes -> crisp ASCII equivalents
+    // En-dash / minus / multiplication / curly quotes -> crisp ASCII equivalents
     if (cp == 0x2013u || cp == 0x2212u) return '-' - FIRST_CHAR;
+    if (cp == 0x00D7u) return 'X' - FIRST_CHAR;
     if (cp == 0x2018u || cp == 0x2019u) return '\'' - FIRST_CHAR;
     if (cp == 0x201Cu || cp == 0x201Du) return '"' - FIRST_CHAR;
     // Map common German umlauts gracefully if ever rendered
@@ -368,6 +369,10 @@ bool FontAtlas::init(const char* ttfPath, float pixelHeight) {
         "/assets/fonts/RobotoCondensed-Bold.ttf",
         "assets/fonts/Roboto-Black.ttf",
         "../assets/fonts/Roboto-Black.ttf",
+#ifdef _WIN32
+        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/segoeuib.ttf",
+#endif
         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     };

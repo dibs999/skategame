@@ -1,6 +1,8 @@
 // Pure C++17 procedural skateboarding DSP synthesizer (SDL2 AUDIO_F32SYS, 44.1kHz stereo).
-// Works identically on Native Linux and Emscripten WebAudio with zero external audio files.
-// Supports live multi-bus mixing (Master / SFX / Board-Roll / Coastal Ambient) and crisp UI ticks.
+// Works identically on Native Linux, Windows MinGW, and Emscripten WebAudio with zero external audio files.
+// Features real-time stereo Schroeder tunnel reverb, 3 original procedural Skate 3 radio stations,
+// moving-car Doppler engine audio, Hall of Meat slow-mo sub-bass drop + heartbeat, multi-bus mixing,
+// and 21 polyphonic procedural one-shot SFX voices.
 #pragma once
 
 #include "skater_pose.h"

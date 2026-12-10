@@ -213,15 +213,17 @@ struct Material {
     bool castShadow = true;
 };
 
-// ---- Mesh (indexed triangles + automatic local AABB) ----
+// ---- Mesh (indexed triangles + automatic local AABB + dynamic skinning updates) ----
 struct Mesh {
     GLuint vao = 0, vbo = 0, ebo = 0;
     GLsizei count = 0;
+    size_t vboCapacity = 0;
+    bool isDynamic = false;
     AABB bounds;
 
     bool valid() const { return vao != 0 && count > 0; }
 
-    void upload(const std::vector<Vertex>& verts, const std::vector<unsigned>& idx) {
+    void upload(const std::vector<Vertex>& verts, const std::vector<unsigned>& idx, bool dynamic = false) {
         bounds.reset();
         for (const auto& vt : verts) bounds.expand(vt.pos);
         if (!vao) {
@@ -231,9 +233,14 @@ struct Mesh {
         }
         glBindVertexArray(vao);
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(Vertex), verts.data(), GL_STATIC_DRAW);
+        const size_t vbytes = verts.size() * sizeof(Vertex);
+        const GLenum usage = dynamic ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW;
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)vbytes, verts.data(), usage);
+        vboCapacity = vbytes;
+        isDynamic = dynamic;
+
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx.size() * sizeof(unsigned), idx.data(), GL_STATIC_DRAW);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(idx.size() * sizeof(unsigned)), idx.data(), GL_STATIC_DRAW);
 
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, pos));
@@ -250,6 +257,23 @@ struct Mesh {
         count = (GLsizei)idx.size();
     }
 
+    // Zero-reallocation dynamic vertex stream update (CPU-skinned skater mesh, dynamic decals)
+    void updateVertices(const std::vector<Vertex>& verts) {
+        if (!vao || !vbo || verts.empty()) return;
+        bounds.reset();
+        for (const auto& vt : verts) bounds.expand(vt.pos);
+        const size_t vbytes = verts.size() * sizeof(Vertex);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        if (!isDynamic || vbytes > vboCapacity) {
+            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)vbytes, verts.data(), GL_DYNAMIC_DRAW);
+            vboCapacity = vbytes;
+            isDynamic = true;
+        } else {
+            glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)vbytes, verts.data());
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+
     void draw() const {
         if (!vao || count <= 0) return;
         glBindVertexArray(vao);
@@ -261,6 +285,8 @@ struct Mesh {
         if (vbo) { glDeleteBuffers(1, &vbo); vbo = 0; }
         if (vao) { glDeleteVertexArrays(1, &vao); vao = 0; }
         count = 0;
+        vboCapacity = 0;
+        isDynamic = false;
         bounds.reset();
     }
 };
@@ -276,6 +302,18 @@ struct DrawItem {
     uint8_t lodTier = 0;        // 0=MACRO, 1=OBSTACLE, 2=DETAIL
     bool castShadowFar = true;  // false for tiny parts skipped in far cascade (bolts, laces, bearings)
     uint32_t matSortKey = 0;    // optional material batch sort key
+};
+
+// Dynamic world decal quad (powerslide skidmarks, grind scuffs, reflective wet puddles)
+struct DecalQuad {
+    Vec3  pos{0.0f, 0.0f, 0.0f};
+    Vec3  normal{0.0f, 1.0f, 0.0f};
+    Vec3  fwd{1.0f, 0.0f, 0.0f};
+    float halfW = 0.25f;
+    float halfL = 0.5f;
+    Vec4  color{1.0f, 1.0f, 1.0f, 1.0f};
+    int   kind  = 0;            // 0=skid, 1=grind, 2=puddle
+    float age   = 0.0f;
 };
 
 // ---- WebGL2 + GL 3.3 Safe Texture ----
@@ -477,18 +515,23 @@ struct FBO {
             if (withDepthTex) {
                 glGenTextures(1, &depthTex);
                 glBindTexture(GL_TEXTURE_2D, depthTex);
+                // GL 3.3 Core & WebGL2/GLES 3.0 safe depth texture for direct sampler2D reads (Half-Res SSAO)
                 glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0,
                              GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthTex, 0);
             } else {
                 glGenRenderbuffers(1, &depthRbo);
                 glBindRenderbuffer(GL_RENDERBUFFER, depthRbo);
                 glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
                 glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depthRbo);
+                glBindRenderbuffer(GL_RENDERBUFFER, 0);
             }
         }
 
@@ -508,6 +551,8 @@ struct FBO {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         return ok;
     }
+
+    bool hasDepthTex() const { return depthTex != 0; }
 
     // Legacy combined entry point (backward-compatible)
     bool create(int w_, int h_, bool depthOnly, bool hdr, bool withDepthTex = false) {

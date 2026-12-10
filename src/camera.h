@@ -22,6 +22,9 @@ public:
         float scaled = amt * m_shakeScale;
         m_shake = std::max(m_shake, clampf(scaled, 0.0f, 1.5f));
     }
+    void addLandingPunch(float strength);
+    void addPopImpulse(float power);
+    void setDropperMode(bool active) { m_dropperActive = active; }
     void addFlash(float amt) { m_flash = std::max(m_flash, clampf(amt, 0.0f, 1.0f)); }
     float flashAlpha() const { return m_flash; }
 
@@ -29,6 +32,13 @@ public:
                 const World& world, TimeOfDay tod);
 
     const CameraRenderState& state() const { return m_cam; }
+    float followYaw() const { return m_followYaw; }
+    float walkBasisYaw() const {
+        Vec3 d = m_cam.target - m_cam.pos;
+        d.y = 0.0f;
+        if (d.len2() > 1e-4f) return yawFromDir(d);
+        return wrapAngle(m_followYaw + m_peekYaw);
+    }
 
 private:
     CameraMode m_mode = CAM_LOW;
@@ -50,6 +60,11 @@ private:
     float m_orbitYaw = 0.0f;
     float m_orbitPitch = 0.28f;
     float m_orbitDist = 4.2f;
+
+    // V3 landing/pop micro-punch spring & Object Dropper camera elevation
+    float m_landPunch = 0.0f;
+    float m_landPunchVel = 0.0f;
+    bool  m_dropperActive = false;
 
     float m_shake = 0.0f;
     float m_flash = 0.0f;

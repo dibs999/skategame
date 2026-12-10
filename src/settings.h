@@ -63,6 +63,9 @@ struct GraphicsSettings {
     float         drawDistance    = 260.0f;        // 120 .. 550 m
     float         particleDensity = 0.75f;         // 0.0 .. 1.0
     bool          normalMaps      = true;
+    bool          ssaoEnabled     = true;          // Half-res screen-space ambient occlusion
+    bool          motionBlur      = true;          // High-speed radial motion blur
+    bool          decalsEnabled   = true;          // Dynamic skidmarks, grind scuffs & puddles
     bool          vsync           = true;          // Native SDL_GL_SetSwapInterval
     bool          showFps         = true;
     float         maxDpr          = 1.5f;          // Web canvas DPR cap (1.0 .. 2.0)
@@ -71,7 +74,8 @@ struct GraphicsSettings {
         return std::fabs(renderScale - prev.renderScale) > 0.005f ||
                shadowQuality != prev.shadowQuality ||
                bloomEnabled != prev.bloomEnabled ||
-               bloomMips != prev.bloomMips;
+               bloomMips != prev.bloomMips ||
+               ssaoEnabled != prev.ssaoEnabled;
     }
 };
 
@@ -81,6 +85,8 @@ struct AudioSettings {
     float sfxVolume     = 0.90f; // pop, catch, land, grind, bail, chimes
     float rollVolume    = 0.85f; // continuous wheel rumble, powerslide, wind
     float ambientVolume = 0.60f; // coastal / city ambience
+    float musicVolume   = 0.55f; // 0.0 .. 1.0 procedural skate radio
+    int   radioStation  = 1;     // 0=OFF, 1=SKATE PUNK, 2=LO-FI CARVERTON, 3=COASTAL SURF
 };
 
 struct GameplaySettings {
@@ -95,6 +101,9 @@ struct GameplaySettings {
     bool  showFlickAnalyzer = true;
     bool  showTrickFeed     = true;
     bool  showWhisperHints  = true;
+    bool  trafficEnabled    = true;  // Living Port Carverton road traffic & skitching
+    bool  aiSkatersEnabled  = true;  // Ambient AI skaters shredding districts
+    bool  showMinimap       = true;  // Corner district radar / minimap
     int   speedUnit         = 0;     // 0=KM/H, 1=MPH
     int   difficulty        = 1;     // 0=Easy, 1=Normal, 2=Hardcore
     int   outfitIdx         = 0;     // 0..3
@@ -150,6 +159,16 @@ inline const char* difficultyName(int d) {
     }
 }
 
+inline const char* radioStationName(int s) {
+    switch (s) {
+    case 0:  return "OFF";
+    case 1:  return "SKATE PUNK";
+    case 2:  return "LO-FI CARVERTON";
+    case 3:  return "COASTAL SURF";
+    default: return "SKATE PUNK";
+    }
+}
+
 // Detect CPU software OpenGL/WebGL2 renderers (SwiftShader, llvmpipe, softpipe)
 inline bool isSoftwareGLRenderer(const char* rendererStr) {
     if (!rendererStr) return false;
@@ -187,6 +206,9 @@ struct GameSettings {
             graphics.drawDistance    = 170.0f;
             graphics.particleDensity = 0.35f;
             graphics.normalMaps      = false;
+            graphics.ssaoEnabled     = false;
+            graphics.motionBlur      = false;
+            graphics.decalsEnabled   = true;
             graphics.maxDpr          = 1.0f;
             break;
 
@@ -202,6 +224,9 @@ struct GameSettings {
             graphics.drawDistance    = 260.0f;
             graphics.particleDensity = 0.75f;
             graphics.normalMaps      = true;
+            graphics.ssaoEnabled     = true;
+            graphics.motionBlur      = true;
+            graphics.decalsEnabled   = true;
             graphics.maxDpr          = 1.5f;
             break;
 
@@ -217,6 +242,9 @@ struct GameSettings {
             graphics.drawDistance    = 380.0f;
             graphics.particleDensity = 1.0f;
             graphics.normalMaps      = true;
+            graphics.ssaoEnabled     = true;
+            graphics.motionBlur      = true;
+            graphics.decalsEnabled   = true;
             graphics.maxDpr          = 1.5f;
             break;
 
@@ -232,6 +260,9 @@ struct GameSettings {
             graphics.drawDistance    = 550.0f;
             graphics.particleDensity = 1.0f;
             graphics.normalMaps      = true;
+            graphics.ssaoEnabled     = true;
+            graphics.motionBlur      = true;
+            graphics.decalsEnabled   = true;
             graphics.maxDpr          = 2.0f;
             break;
 
@@ -270,6 +301,8 @@ struct GameSettings {
         audio.sfxVolume     = clampF(audio.sfxVolume,     0.0f, 1.0f);
         audio.rollVolume    = clampF(audio.rollVolume,    0.0f, 1.0f);
         audio.ambientVolume = clampF(audio.ambientVolume, 0.0f, 1.0f);
+        audio.musicVolume   = clampF(audio.musicVolume,   0.0f, 1.0f);
+        audio.radioStation  = clampI(audio.radioStation,  0, 3);
 
         // Gameplay
         gameplay.defaultStance    = clampI(gameplay.defaultStance, 0, 1);
@@ -307,7 +340,7 @@ struct GameSettings {
     }
 
     std::string serialize() const {
-        char buf[1600];
+        char buf[2048];
         int n = std::snprintf(
             buf, sizeof(buf),
             "version=%u\n"
@@ -323,6 +356,9 @@ struct GameSettings {
             "drawDistance=%.1f\n"
             "particleDensity=%.3f\n"
             "normalMaps=%d\n"
+            "ssaoEnabled=%d\n"
+            "motionBlur=%d\n"
+            "decalsEnabled=%d\n"
             "vsync=%d\n"
             "showFps=%d\n"
             "maxDpr=%.2f\n"
@@ -331,6 +367,8 @@ struct GameSettings {
             "sfxVolume=%.3f\n"
             "rollVolume=%.3f\n"
             "ambientVolume=%.3f\n"
+            "musicVolume=%.3f\n"
+            "radioStation=%d\n"
             "defaultStance=%d\n"
             "defaultCamera=%d\n"
             "timeOfDay=%d\n"
@@ -342,6 +380,9 @@ struct GameSettings {
             "showFlickAnalyzer=%d\n"
             "showTrickFeed=%d\n"
             "showWhisperHints=%d\n"
+            "trafficEnabled=%d\n"
+            "aiSkatersEnabled=%d\n"
+            "showMinimap=%d\n"
             "speedUnit=%d\n"
             "difficulty=%d\n"
             "outfitIdx=%d\n"
@@ -359,6 +400,9 @@ struct GameSettings {
             graphics.drawDistance,
             graphics.particleDensity,
             graphics.normalMaps ? 1 : 0,
+            graphics.ssaoEnabled ? 1 : 0,
+            graphics.motionBlur ? 1 : 0,
+            graphics.decalsEnabled ? 1 : 0,
             graphics.vsync ? 1 : 0,
             graphics.showFps ? 1 : 0,
             graphics.maxDpr,
@@ -367,6 +411,8 @@ struct GameSettings {
             audio.sfxVolume,
             audio.rollVolume,
             audio.ambientVolume,
+            audio.musicVolume,
+            audio.radioStation,
             gameplay.defaultStance,
             gameplay.defaultCamera,
             gameplay.timeOfDay,
@@ -378,6 +424,9 @@ struct GameSettings {
             gameplay.showFlickAnalyzer ? 1 : 0,
             gameplay.showTrickFeed ? 1 : 0,
             gameplay.showWhisperHints ? 1 : 0,
+            gameplay.trafficEnabled ? 1 : 0,
+            gameplay.aiSkatersEnabled ? 1 : 0,
+            gameplay.showMinimap ? 1 : 0,
             gameplay.speedUnit,
             gameplay.difficulty,
             gameplay.outfitIdx,
@@ -414,6 +463,9 @@ struct GameSettings {
                     else if (k == "drawDistance") { graphics.drawDistance = (float)std::atof(vs); parsedAny = true; }
                     else if (k == "particleDensity") { graphics.particleDensity = (float)std::atof(vs); parsedAny = true; }
                     else if (k == "normalMaps")   { graphics.normalMaps = std::atoi(vs) != 0; parsedAny = true; }
+                    else if (k == "ssaoEnabled")  { graphics.ssaoEnabled = std::atoi(vs) != 0; parsedAny = true; }
+                    else if (k == "motionBlur")   { graphics.motionBlur = std::atoi(vs) != 0; parsedAny = true; }
+                    else if (k == "decalsEnabled"){ graphics.decalsEnabled = std::atoi(vs) != 0; parsedAny = true; }
                     else if (k == "vsync")        { graphics.vsync = std::atoi(vs) != 0; parsedAny = true; }
                     else if (k == "showFps")      { graphics.showFps = std::atoi(vs) != 0; parsedAny = true; }
                     else if (k == "maxDpr")       { graphics.maxDpr = (float)std::atof(vs); parsedAny = true; }
@@ -422,6 +474,8 @@ struct GameSettings {
                     else if (k == "sfxVolume")    { audio.sfxVolume = (float)std::atof(vs); parsedAny = true; }
                     else if (k == "rollVolume")   { audio.rollVolume = (float)std::atof(vs); parsedAny = true; }
                     else if (k == "ambientVolume"){ audio.ambientVolume = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "musicVolume")  { audio.musicVolume = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "radioStation") { audio.radioStation = std::atoi(vs); parsedAny = true; }
                     else if (k == "defaultStance"){ gameplay.defaultStance = std::atoi(vs); parsedAny = true; }
                     else if (k == "defaultCamera"){ gameplay.defaultCamera = std::atoi(vs); parsedAny = true; }
                     else if (k == "timeOfDay")    { gameplay.timeOfDay = std::atoi(vs); parsedAny = true; }
@@ -433,6 +487,9 @@ struct GameSettings {
                     else if (k == "showFlickAnalyzer"){ gameplay.showFlickAnalyzer = std::atoi(vs) != 0; parsedAny = true; }
                     else if (k == "showTrickFeed")    { gameplay.showTrickFeed = std::atoi(vs) != 0; parsedAny = true; }
                     else if (k == "showWhisperHints") { gameplay.showWhisperHints = std::atoi(vs) != 0; parsedAny = true; }
+                    else if (k == "trafficEnabled")   { gameplay.trafficEnabled = std::atoi(vs) != 0; parsedAny = true; }
+                    else if (k == "aiSkatersEnabled") { gameplay.aiSkatersEnabled = std::atoi(vs) != 0; parsedAny = true; }
+                    else if (k == "showMinimap")      { gameplay.showMinimap = std::atoi(vs) != 0; parsedAny = true; }
                     else if (k == "speedUnit")    { gameplay.speedUnit = std::atoi(vs); parsedAny = true; }
                     else if (k == "difficulty")   { gameplay.difficulty = std::atoi(vs); parsedAny = true; }
                     else if (k == "outfitIdx")    { gameplay.outfitIdx = std::atoi(vs); parsedAny = true; }
@@ -463,7 +520,7 @@ struct GameSettings {
 
     bool load() {
 #ifdef __EMSCRIPTEN__
-        char buf[2048];
+        char buf[3072];
         int len = EM_ASM_INT({
             try {
                 var s = window.localStorage.getItem("skategame_settings_v1");

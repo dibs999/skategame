@@ -1,5 +1,5 @@
 // Zero-allocation 2D CSR (Compressed Sparse Row) flat SpatialHashGrid.
-// Default domain: 8m x 8m cells covering X[-196,+196], Z[-156,+156] (Port Carverton 6-District map).
+// Default domain: 10m x 10m cells covering X[-420,+420], Z[-340,+340] (84x68 cells, Port Carverton V4 10-District 800m x 640m open world).
 // Accelerates World::supportInfo, collideSphere, raycast (2D Amanatides-Woo DDA),
 // and findNearestGrind from O(N) to O(1) with generation-stamp deduplication and zero heap allocs on query.
 #pragma once
@@ -13,11 +13,11 @@
 
 class SpatialHashGrid {
 public:
-    static constexpr float DEFAULT_MIN_X = -196.0f;
-    static constexpr float DEFAULT_MAX_X =  196.0f;
-    static constexpr float DEFAULT_MIN_Z = -156.0f;
-    static constexpr float DEFAULT_MAX_Z =  156.0f;
-    static constexpr float DEFAULT_CELL  =    8.0f;
+    static constexpr float DEFAULT_MIN_X = -420.0f;
+    static constexpr float DEFAULT_MAX_X =  420.0f;
+    static constexpr float DEFAULT_MIN_Z = -340.0f;
+    static constexpr float DEFAULT_MAX_Z =  340.0f;
+    static constexpr float DEFAULT_CELL  =   10.0f;
 
     SpatialHashGrid() {
         configure(DEFAULT_MIN_X, DEFAULT_MIN_Z, DEFAULT_MAX_X, DEFAULT_MAX_Z, DEFAULT_CELL);
