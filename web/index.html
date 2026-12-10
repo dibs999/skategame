@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Port Carverton Sessions — Skate 3 Engine</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c1016'/%3E%3Crect x='10' y='26' width='44' height='10' rx='5' fill='%23f7b500'/%3E%3Ccircle cx='20' cy='42' r='5' fill='%2338bdf8'/%3E%3Ccircle cx='44' cy='42' r='5' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #080b10;
+      --panel-strong: rgba(9, 13, 19, 0.92);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f3f6fa;
+      --muted: #9aa7b8;
+      --gold: #f7b500;
+      --cyan: #38bdf8;
+      --err: #f87171;
+      --font-sans: "Roboto Condensed", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #162235 0%, #080b10 72%);
+    }
+
+    #canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* Authentic Skate 3 Port Carverton Loading Screen */
+    #loader {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: radial-gradient(circle at 50% 38%, rgba(22, 34, 52, 0.96) 0%, rgba(8, 11, 16, 0.99) 76%);
+      z-index: 40;
+      transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+    #loader.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.30em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    .brand-title {
+      font-size: clamp(28px, 4.4vw, 50px);
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin: 0;
+      line-height: 1.02;
+      text-align: center;
+      color: #ffffff;
+      text-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+    .brand-accent {
+      width: 72px;
+      height: 4px;
+      transform: skewX(-18deg);
+      background: linear-gradient(90deg, var(--gold), var(--cyan));
+    }
+    .brand-sub {
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+    .progress-wrap {
+      width: min(390px, 82vw);
+      height: 6px;
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transform: skewX(-18deg);
+      overflow: hidden;
+    }
+    #progress-bar {
+      width: 10%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--gold), #ffcf48);
+      transition: width 0.18s ease;
+    }
+    #loader-status {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--muted);
+      min-height: 18px;
+      text-align: center;
+      max-width: 85vw;
+    }
+
+    /* Clean minimal click-to-focus & WebAudio unlock pill */
+    #focus-banner {
+      position: absolute;
+      left: 50%;
+      bottom: 28px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      border-left: 3px solid var(--gold);
+      background: var(--panel-strong);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text);
+      cursor: pointer;
+      z-index: 20;
+      transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
+    }
+    #focus-banner.hidden {
+      opacity: 0;
+      transform: translate(-50%, 10px);
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .accent-chip {
+      padding: 2px 8px;
+      background: var(--gold);
+      color: #0b0f14;
+      font-size: 11px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 0.06em;
+    }
+
+    /* Dev server live-rebuild / error toast (hidden during normal play) */
+    #dev-toast {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      max-width: min(500px, calc(100vw - 28px));
+      padding: 9px 13px;
+      border-left: 3px solid var(--gold);
+      background: var(--panel-strong);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+      z-index: 35;
+      display: none;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #dev-toast.show { display: block; }
+    #dev-toast.error { border-left-color: var(--err); color: #fecaca; }
+    #dev-toast.building { border-left-color: var(--gold); color: #fef3c7; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+
+    <div id="loader">
+      <div class="brand-tag">Port Carverton &bull; 6-District Open World</div>
+      <h1 class="brand-title">Port Carverton Sessions</h1>
+      <div class="brand-accent"></div>
+      <div class="brand-sub">WebGL2 PBR &bull; 15-Joint Ragdoll &bull; Flick-It Engine</div>
+      <div class="progress-wrap"><div id="progress-bar"></div></div>
+      <div id="loader-status">Initializing WebAssembly engine...</div>
+    </div>
+
+    <div id="focus-banner" role="button" tabindex="-1">
+      <span class="accent-chip">SKATE</span>
+      <span>Click to focus &amp; enable audio &bull; ESC Menu &bull; Tab Controls</span>
+    </div>
+
+    <div id="dev-toast"></div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('canvas');
+      const loader = document.getElementById('loader');
+      const progressBar = document.getElementById('progress-bar');
+      const loaderStatus = document.getElementById('loader-status');
+      const focusBanner = document.getElementById('focus-banner');
+      const devToast = document.getElementById('dev-toast');
+
+      let runtimeReady = false;
+      let userInteracted = false;
+      let maxDpr = 1.5;
+
+      // Discrete toggle / cycle / warp keys guarded against browser repeat & duplicate fire (Bug A & Bug C fix!)
+      const DISCRETE_CODES = new Set([
+        'KeyO', 'KeyK', 'KeyL', 'KeyV', 'KeyF', 'Tab', 'KeyH', 'KeyG',
+        'KeyU', 'KeyM', 'KeyT', 'Escape',
+        'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'
+      ]);
+      const PREVENT_DEFAULT_CODES = new Set([
+        'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'
+      ]);
+      const heldDiscrete = new Set();
+      const lastDiscreteTs = new Map();
+
+      function resolveKeyId(e) {
+        if (e.code) return e.code;
+        if (e.key === 'Tab' || e.keyCode === 9) return 'Tab';
+        if (e.key === 'Escape' || e.keyCode === 27) return 'Escape';
+        return e.key || '';
+      }
+
+      // Capture-phase keydown interceptor registered BEFORE Emscripten SDL2 attaches listeners
+      window.addEventListener('keydown', function (e) {
+        const keyId = resolveKeyId(e);
+        const isTab = (keyId === 'Tab' || e.key === 'Tab' || e.keyCode === 9);
+
+        if (isTab || PREVENT_DEFAULT_CODES.has(keyId)) {
+          e.preventDefault();
+        }
+        if (!userInteracted) unlockAudioAndFocus();
+
+        if (DISCRETE_CODES.has(keyId)) {
+          const now = performance.now();
+          const prev = lastDiscreteTs.get(keyId) || 0;
+          if (e.repeat || heldDiscrete.has(keyId) || (now - prev) < 140) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            return;
+          }
+          heldDiscrete.add(keyId);
+          lastDiscreteTs.set(keyId, now);
+
+          // Synthetic CDP/browser Tab without e.code skips SDL2 scancode map -> invoke exported C hook directly!
+          if (isTab && !e.code && runtimeReady && window.Module &&
+              typeof window.Module._skategame_toggle_guide === 'function') {
+            e.stopImmediatePropagation();
+            window.Module._skategame_toggle_guide();
+            return;
+          }
+        }
+      }, { passive: false, capture: true });
+
+      window.addEventListener('keyup', function (e) {
+        const keyId = resolveKeyId(e);
+        heldDiscrete.delete(keyId);
+      }, { capture: true });
+
+      window.addEventListener('blur', function () {
+        heldDiscrete.clear();
+      });
+
+      function setProgress(pct, msg) {
+        if (typeof pct === 'number') {
+          progressBar.style.width = Math.max(5, Math.min(100, pct)) + '%';
+        }
+        if (msg) loaderStatus.textContent = msg;
+      }
+
+      function hideLoader() {
+        setProgress(100, 'Ready');
+        loader.classList.add('hidden');
+      }
+
+      function unlockAudioAndFocus() {
+        userInteracted = true;
+        focusBanner.classList.add('hidden');
+        try { canvas.focus({ preventScroll: true }); } catch (_) {}
+        try {
+          const sdl2 = window.Module && window.Module.SDL2;
+          if (sdl2 && sdl2.audioContext && sdl2.audioContext.state === 'suspended') {
+            sdl2.audioContext.resume();
+          }
+          if (window.SDL2 && window.SDL2.audioContext && window.SDL2.audioContext.state === 'suspended') {
+            window.SDL2.audioContext.resume();
+          }
+        } catch (_) {}
+      }
+
+      // Sync canvas backing size with viewport using configurable maxDpr (synced from GameSettings!)
+      function syncCanvasSize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+        const w = Math.max(320, Math.floor(window.innerWidth * dpr));
+        const h = Math.max(240, Math.floor(window.innerHeight * dpr));
+        if (runtimeReady && window.Module && typeof window.Module._skategame_resize === 'function') {
+          window.Module._skategame_resize(w, h);
+        } else {
+          canvas.width = w;
+          canvas.height = h;
+        }
+      }
+      window.__skategameSetMaxDpr = function (v) {
+        maxDpr = Math.max(1.0, Math.min(2.0, Number(v) || 1.5));
+        syncCanvasSize();
+      };
+      syncCanvasSize();
+      window.addEventListener('resize', syncCanvasSize);
+
+      canvas.addEventListener('pointerdown', unlockAudioAndFocus);
+      focusBanner.addEventListener('click', unlockAudioAndFocus);
+      canvas.addEventListener('blur', function () {
+        if (runtimeReady) focusBanner.classList.remove('hidden');
+      });
+      canvas.addEventListener('focus', function () {
+        if (userInteracted) focusBanner.classList.add('hidden');
+      });
+
+      let toastTimer = null;
+      function showToast(msg, kind, autoHideMs) {
+        clearTimeout(toastTimer);
+        devToast.textContent = msg;
+        devToast.className = 'show' + (kind ? ' ' + kind : '');
+        if (autoHideMs) {
+          toastTimer = setTimeout(function () { devToast.className = ''; }, autoHideMs);
+        }
+      }
+
+      canvas.addEventListener('webglcontextlost', function (e) {
+        e.preventDefault();
+        showToast('WebGL2 context lost — reload page to recover.', 'error');
+      });
+
+      // Emscripten Module configuration
+      let totalDeps = 0;
+      window.Module = {
+        canvas: canvas,
+        preRun: [],
+        postRun: [],
+        print: function (text) { console.log('[skategame]', text); },
+        printErr: function (text) { console.error('[skategame]', text); },
+        monitorRunDependencies: function (left) {
+          totalDeps = Math.max(totalDeps, left);
+          if (totalDeps > 0 && left > 0) {
+            const frac = (totalDeps - left) / totalDeps;
+            setProgress(25 + frac * 65, 'Loading Port Carverton assets & WASM (' + Math.round(frac * 100) + '%)...');
+          }
+        },
+        setStatus: function (text) {
+          if (!text) {
+            if (runtimeReady) hideLoader();
+            return;
+          }
+          const m = text.match(/([^(]+)\((\d+(?:\.\d+)?)\/(\d+)\)/);
+          if (m) {
+            const loaded = parseFloat(m[2]);
+            const total = parseFloat(m[3]) || 1;
+            setProgress(15 + (loaded / total) * 80, m[1].trim() + ' ' + Math.round((loaded / total) * 100) + '%');
+          } else {
+            setProgress(88, text);
+          }
+        },
+        onRuntimeInitialized: function () {
+          runtimeReady = true;
+          hideLoader();
+          syncCanvasSize();
+          try { canvas.focus({ preventScroll: true }); } catch (_) {}
+        },
+        onAbort: function (what) {
+          loader.classList.remove('hidden');
+          setProgress(100, 'Runtime aborted: ' + what);
+          showToast('WASM Runtime Abort:\n' + what, 'error');
+        }
+      };
+
+      // SSE auto-reload hook (dev server)
+      function connectSSE() {
+        if (typeof EventSource === 'undefined') return;
+        const es = new EventSource('/events');
+        es.addEventListener('building', function (e) {
+          let info = 'Rebuilding WASM...';
+          try {
+            const d = JSON.parse(e.data);
+            if (d.reason) info = 'Rebuilding WASM (' + d.reason + ')...';
+          } catch (_) {}
+          showToast(info, 'building');
+        });
+        es.addEventListener('reload', function () {
+          window.location.reload();
+        });
+        es.addEventListener('error-build', function (e) {
+          let msg = 'WASM build failed';
+          try {
+            const d = JSON.parse(e.data);
+            if (d.error) msg = 'WASM build failed:\n' + d.error;
+          } catch (_) {}
+          showToast(msg, 'error');
+        });
+      }
+      connectSSE();
+
+      // Load compiled WASM glue script
+      function loadWasmScript() {
+        fetch('/skategame.js', { method: 'HEAD', cache: 'no-store' })
+          .then(function (res) {
+            if (!res.ok) {
+              setProgress(20, 'Waiting for WASM build (skategame.js compiling)...');
+              return;
+            }
+            setProgress(30, 'Streaming Port Carverton WASM & textures...');
+            const s = document.createElement('script');
+            s.src = '/skategame.js?t=' + Date.now();
+            s.async = true;
+            s.onerror = function () {
+              setProgress(20, 'Failed to load /skategame.js — waiting for rebuild...');
+            };
+            document.body.appendChild(s);
+          })
+          .catch(function () {
+            setProgress(18, 'Connecting to dev server...');
+          });
+      }
+      loadWasmScript();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+name: Build Windows x64 App
+
+on:
+  push:
+    branches: [ main, master, "devin/*" ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install SDL2 & GLEW via vcpkg
+        shell: pwsh
+        run: |
+          vcpkg install sdl2:x64-windows glew:x64-windows
+
+      - name: Configure CMake (MSVC x64 Release)
+        shell: pwsh
+        run: |
+          cmake -B build-win -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+
+      - name: Build skategame.exe
+        shell: pwsh
+        run: |
+          cmake --build build-win --config Release --parallel
+
+      - name: Package portable skategame-windows-x64.zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/PortCarvertonSkate3 | Out-Null
+          Copy-Item build-win/Release/*.exe dist/PortCarvertonSkate3/
+          Copy-Item build-win/Release/*.dll dist/PortCarvertonSkate3/
+          Copy-Item -Recurse assets/textures dist/PortCarvertonSkate3/assets/textures
+          Copy-Item -Recurse assets/fonts dist/PortCarvertonSkate3/assets/fonts
+          Compress-Archive -Path dist/PortCarvertonSkate3/* -DestinationPath dist/skategame-windows-x64.zip -Force
+
+      - name: Upload Windows Portable App Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: skategame-windows-x64
+          path: dist/skategame-windows-x64.zip
