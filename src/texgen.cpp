@@ -819,7 +819,7 @@ static Material buildConcretePlaza(Scratch& s) {
             float spall = smoothstep(0.76f, 0.94f, grain) * bevelMask * 0.22f;
 
             // Sun-bleached Port Carverton warm troweled concrete
-            Vec3 baseCol = rgb(192, 188, 180) * slabTint;
+            Vec3 baseCol = rgb(146, 143, 137) * slabTint;
             float tone = 0.91f + blotch * 0.14f + (grain - 0.5f) * 0.07f + (micro - 0.5f) * 0.045f;
             Vec3 c = baseCol * tone;
             if (micro > 0.85f) c = c.lerp(rgb(220, 217, 210), 0.22f);
@@ -3534,8 +3534,8 @@ void MaterialLibrary::init(const char* assetDir) {
                              0.24f, 0.0f, 1.15f, true, false, mats[MAT_POOL_TILE], false)) {
         mats[MAT_POOL_TILE] = buildPoolTile(scratch);
     }
-    if (!loadMaterialFromPng(scratch, assetDir, "asphalt_road.png", ORM_ASPHALT, 2.5f,
-                             0.88f, 0.0f, 1.15f, true, false, mats[MAT_ASPHALT], true)) {
+    if (!loadMaterialFromPng(scratch, assetDir, "asphalt_road.png", ORM_ASPHALT, 1.1f,
+                             0.92f, 0.0f, 0.55f, true, false, mats[MAT_ASPHALT], true)) {
         mats[MAT_ASPHALT] = buildAsphalt(scratch);
     }
     if (!loadMaterialFromPng(scratch, assetDir, "skatelite_wood.png", ORM_SKATELITE, 2.0f,
