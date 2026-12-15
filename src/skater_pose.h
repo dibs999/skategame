@@ -99,6 +99,13 @@ enum LipKind {
     LIP_HANDPLANT
 };
 
+// Lying on the board, feet first
+enum LayKind {
+    LAY_NONE = 0,
+    LAY_COFFIN,     // arms crossed on the chest
+    LAY_LUGE        // hands on the rails, head up, less drag
+};
+
 enum BailPose {
     BAIL_RAGDOLL = 0,
     BAIL_TORPEDO,
@@ -243,6 +250,7 @@ struct SkaterRenderState {
 
     // V3 AAA gameplay & animation extensions
     bool skitching = false;
+    LayKind lay = LAY_NONE;
     bool wallriding = false;
     float wallrideSide = 0.0f;      // -1 = wall on left, +1 = wall on right
     bool slowMo = false;
