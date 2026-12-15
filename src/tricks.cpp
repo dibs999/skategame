@@ -26,7 +26,8 @@ static const FlipSpec kFlipSpecs[] = {
     {"IMPOSSIBLE",          580,  0.0f,  0.0f, -1.0f, 0.48f, 0.22f, true},  // FLIP_IMPOSSIBLE
     {"LATE KICKFLIP",       460,  1.0f,  0.0f,  0.0f, 0.30f, 0.10f, true},  // FLIP_LATE_KICK
     {"LATE HEELFLIP",       470, -1.0f,  0.0f,  0.0f, 0.30f, 0.10f, true},  // FLIP_LATE_HEEL
-    {"FINGERFLIP",          500,  1.0f,  0.0f,  0.35f,0.34f, 0.14f, true}   // FLIP_FINGERFLIP
+    {"FINGERFLIP",          500,  1.0f,  0.0f,  0.35f,0.34f, 0.14f, true},  // FLIP_FINGERFLIP
+    {"UNDERFLIP",           520, -1.0f,  0.0f, -0.35f,0.34f, 0.14f, true}   // FLIP_UNDERFLIP
 };
 
 static const GrabSpec kGrabSpecs[] = {

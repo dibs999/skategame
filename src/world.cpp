@@ -327,7 +327,7 @@ void buildBaseGroundAndArterialRoads(WorldBuildContext& ctx) {
     //    - Outer Dam Valley, Foothills, Suburbs Yards & Coastal Benchlands: lush sunlit MAT_GRASS
     //    Skips ALL registered GroundCutouts (3 Core + 5 D7/D9 Pools) AND open ocean bays (D8 Harbor / D10 Bay)!
     constexpr float PLAZA_UV = 0.18f;
-    constexpr float GRASS_UV = 0.10f;
+    constexpr float GRASS_UV = 0.32f;
     const float st = 4.0f;
     const float gx0 = World::WORLD_MIN_X; // -400.0
     const float gx1 = World::WORLD_MAX_X; // +400.0

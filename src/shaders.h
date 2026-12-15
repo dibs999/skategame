@@ -349,7 +349,7 @@ void main() {
 
     // Precompute atmospheric fog terms (zero pow()!)
     float hFac = exp(-max(vWorld.y + 1.0, 0.0) * uFogHeightFalloff);
-    float fog = clamp((1.0 - exp(-dist * uFogDensity)) * mix(0.42, 1.0, hFac), 0.0, 0.90);
+    float fog = clamp((1.0 - exp(-max(dist - 25.0, 0.0) * uFogDensity)) * mix(0.42, 1.0, hFac), 0.0, 0.80);
     float sunDot = max(dot(-V, Lsun), 0.0);
     float sd2 = sunDot * sunDot;
     float sunScatter = sd2 * sd2 * sd2;
@@ -364,7 +364,8 @@ void main() {
     }
 
     vec3 geoN = safeNorm(vNormal, vec3(0.0, 1.0, 0.0));
-    if (!gl_FrontFacing) geoN = -geoN;
+    // Cutout cards (foliage) carry transferred canopy normals: keep them on back faces too
+    if (!gl_FrontFacing && uAlphaCutout == 0) geoN = -geoN;
     vec3 N = perturbNormal(geoN, vUV);
 
     float ao = clamp(vColor.a, 0.0, 1.0);
@@ -415,7 +416,8 @@ void main() {
     vec3 hemiIrr = mix(uGroundBounce, skyIrr, smoothstep(-0.45, 0.75, N.y));
     float wrapSun = max(dot(N, Lsun) * 0.5 + 0.5, 0.0);
     hemiIrr += uSkySunGlow * (wrapSun * wrapSun) * 0.14;
-    vec3 diffIBL = kD_ibl * albedo * hemiIrr;
+    // Sky fill kept well below the sun so shadows read as shadows (no milky blue veil)
+    vec3 diffIBL = kD_ibl * albedo * hemiIrr * 0.50;
 
     vec3 R = reflect(-V, N);
     vec3 envSpec = sampleAnalyticalEnv(R, Lsun, rough);
@@ -1437,7 +1439,10 @@ void main() {
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
     vec3 grade = mix(uGradeShadows, uGradeHighlights, smoothstep(0.10, 0.84, lum));
     col *= grade;
-    col = mix(vec3(lum), col, 1.10);
+    col = mix(vec3(lum), col, 1.24);
+    // Filmic S-curve: deeper shadows and firmer midtones instead of a flat, milky image
+    col = clamp(col, 0.0, 1.0);
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.50);
 
     // Subtle dramatic Skate 3 Slow-Mo film desaturation + cool rim contrast pulse
     if (uSlowMo > 0.005) {

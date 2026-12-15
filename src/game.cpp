@@ -2378,6 +2378,11 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
             Vec3 inward = Vec3(sup.normal.x, 0.0f, sup.normal.z).normalized();
             m_vel = inward * (launchSpd * 0.14f) + Vec3(0.0f, std::max(m_vel.y, launchSpd * 0.92f) * pumpLift, 0.0f);
         }
+        if (!steepTransitionLaunch) {
+            // Rolling off a lip without popping must not snap into a grind on that same lip
+            m_grindLockoutEdge = world.findNearestGrind(m_pos, dp.grindSnapDist * 1.5f, -1);
+            m_grindLockoutTimer = 0.35f;
+        }
         m_state = S_AIR;
         m_airTime = 0.0f;
         m_fallStartY = m_pos.y;
@@ -2682,7 +2687,8 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
         if (in.kbTrickPressed) {
             if (m_grab != GRAB_NONE) {
                 m_grab = GRAB_NONE;
-                startFlip(FLIP_FINGERFLIP, false);
+                startFlip(FlickIt::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, false, true, false,
+                                                       effectiveGoofy()), false);
                 m_lateFlipDone = true;
             } else if (canInitialFlip) {
                 FlipKind fk = FlickIt::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, in.kbTrickDoubleTap,
@@ -2702,7 +2708,7 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
         } else if (airFlick.triggered) {
             if (m_grab != GRAB_NONE) {
                 m_grab = GRAB_NONE;
-                startFlip(FLIP_FINGERFLIP, false);
+                startFlip(airFlick.flip, false);
                 m_lateFlipDone = true;
             } else if (canInitialFlip) {
                 startFlip(airFlick.flip, m_flipWasNollie);
