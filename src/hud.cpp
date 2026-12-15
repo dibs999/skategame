@@ -1737,7 +1737,7 @@ void drawQuickControlsGuide(QuadBatch& qb, const FontAtlas& font, const HudTelem
     drawRow(colL, ly, "SHIFT",        "Sprint On Foot / Pump / Tuck / Skitch",  C_GOLD); ly += step;
     drawRow(colL, ly, "ALT / N",      "Nollie Stance Pop",                      C_GOLD); ly += step;
     drawRow(colL, ly, "ARROWS / IJKL","8-Way Flips (2x=Dbl, Air=Late)",         C_GOLD); ly += step;
-    drawRow(colL, ly, "Q / E",        "Grabs (+ Dir Tweak / Fingerflip)",       C_GOLD); ly += step;
+    drawRow(colL, ly, "Q / E",        "Grabs (+ Dir: Fingerflip / Underflip)",       C_GOLD); ly += step;
     drawRow(colL, ly, "Z / X",        "Manual / Nose Manual / Grind",           C_GOLD); ly += step;
     drawRow(colL, ly, "R  |  B  |  G","Powerslide/Revert | Darkslide | Stance", C_GOLD); ly += step;
     drawRow(colL, ly, "AIR + WALL",   "Wallride Walls (SPACE = Wallie!)",       C_GOLD); ly += step + 8.0f * gu;

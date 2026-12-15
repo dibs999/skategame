@@ -25,10 +25,11 @@ void FlickIt::reset() {
 
 FlipKind FlickIt::classifyKeyboardDir(int dx, int dy, bool doubleTap, bool grabbing,
                                       bool lateFlip, bool goofyEffective) {
-    if (grabbing) return FLIP_FINGERFLIP;
-
     // Mirror X for goofy/switch stance so Left/Right stay intuitive relative to toe/heel
     int mx = goofyEffective ? -dx : dx;
+
+    // Out of a grab: toe side flicks a Fingerflip, heel side pushes an Underflip
+    if (grabbing) return (mx > 0) ? FLIP_UNDERFLIP : FLIP_FINGERFLIP;
 
     if (lateFlip) {
         if (mx < 0) return FLIP_LATE_KICK;
@@ -144,7 +145,7 @@ FlickResult FlickIt::update(const InputState& in, float dt, bool airborne, bool 
             res.flickDir = m_stick.normalized();
             res.popPower = 0.7f;
             if (grabbing) {
-                res.flip = FLIP_FINGERFLIP;
+                res.flip = (sx > 0.0f && std::fabs(sx) >= std::fabs(m_stick.y)) ? FLIP_UNDERFLIP : FLIP_FINGERFLIP;
             } else if (std::fabs(sx) >= std::fabs(m_stick.y)) {
                 res.flip = (sx < 0.0f) ? FLIP_LATE_KICK : FLIP_LATE_HEEL;
             } else {

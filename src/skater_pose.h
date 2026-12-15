@@ -45,7 +45,8 @@ enum FlipKind {
     FLIP_IMPOSSIBLE,
     FLIP_LATE_KICK,
     FLIP_LATE_HEEL,
-    FLIP_FINGERFLIP
+    FLIP_FINGERFLIP,
+    FLIP_UNDERFLIP
 };
 
 enum GrabKind {
