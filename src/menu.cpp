@@ -1644,7 +1644,7 @@ void PauseMenu::draw(QuadBatch& qb, const HudTelemetry& t,
         drawBind(colL, ly, "SHIFT",        "Sprint On Foot / Pump / Tuck / Skitch",   M_GOLD);  ly += step;
         drawBind(colL, ly, "ALT / N",      "Nollie Stance Pop",                       M_GOLD);  ly += step;
         drawBind(colL, ly, "ARROWS / IJKL","8-Way Flips (2x=Double, Air=Late)",       M_GOLD);  ly += step;
-        drawBind(colL, ly, "Q / E",        "Grabs (+ Dir Tweak / Fingerflip)",        M_GOLD);  ly += step;
+        drawBind(colL, ly, "Q / E",        "Grabs (+ Dir: Fingerflip / Underflip)",        M_GOLD);  ly += step;
         drawBind(colL, ly, "Z / X",        "Manual / Nose Manual / Grind Lock",       M_GOLD);  ly += step;
         drawBind(colL, ly, "R  |  B  |  G","Powerslide/Revert | Darkslide | Stance",  M_GOLD);  ly += step;
         drawBind(colL, ly, "AIR + WALL",   "Wallride Along Walls (SPACE = Wallie!)",  M_GOLD);  ly += step + 8.0f * u;

@@ -2682,7 +2682,8 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
         if (in.kbTrickPressed) {
             if (m_grab != GRAB_NONE) {
                 m_grab = GRAB_NONE;
-                startFlip(FLIP_FINGERFLIP, false);
+                startFlip(FlickIt::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, false, true, false,
+                                                       effectiveGoofy()), false);
                 m_lateFlipDone = true;
             } else if (canInitialFlip) {
                 FlipKind fk = FlickIt::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, in.kbTrickDoubleTap,
@@ -2702,7 +2703,7 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
         } else if (airFlick.triggered) {
             if (m_grab != GRAB_NONE) {
                 m_grab = GRAB_NONE;
-                startFlip(FLIP_FINGERFLIP, false);
+                startFlip(airFlick.flip, false);
                 m_lateFlipDone = true;
             } else if (canInitialFlip) {
                 startFlip(airFlick.flip, m_flipWasNollie);
