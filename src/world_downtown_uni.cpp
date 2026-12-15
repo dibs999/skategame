@@ -1886,6 +1886,20 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
         world_props::addCrosswalk(ctx, {-82.5f, 0.014f, -71.5f}, -PI * 0.5f, 6.4f, 2.6f);
     }
 
+    // Campus quad dressing: brick bands and planters in the free patches (campus has no warp to keep clear)
+    {
+        const Vec3 brickTint{0.92f, 0.62f, 0.52f};
+        const float lv[2][3] = {{-112.0f, -84.0f, 1.80f}, {-138.0f, -112.0f, 3.60f}}; // z0, z1, terrace top
+        for (const auto& t : lv) {
+            const float zc = 0.5f * (t[0] + t[1]);
+            world_lot::paveRect(ctx, -77.0f, zc - 0.8f, -15.0f, zc + 0.8f, t[2] + 0.03f, MAT_BRICK, brickTint, 0.42f);
+            for (float x : {-62.0f, -34.0f})
+                world_lot::paveRect(ctx, x - 0.8f, t[0] + 0.6f, x + 0.8f, t[1] - 0.6f, t[2] + 0.03f, MAT_BRICK, brickTint, 0.42f);
+        }
+    }
+    dressPlazaLot(ctx, -86.0f, -146.0f, -8.0f, -64.0f,
+                  {-134.0f, -112.0f, -90.0f, -70.0f}, {-72.0f, -47.0f, -22.0f}, {0.0f, 0.0f, 0.0f}, 5521u, 6);
+
     // ------------------------------------------------------------------------
     // 2B. EAST SPILLWAY CONCRETE DITCH (X[-4, +82], Z[-146, -64])
     //     105m Sloped Curved Concrete Drainage Channel (+72, 5.2, -136) -> (+14, 0, -64)
