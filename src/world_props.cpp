@@ -1127,16 +1127,40 @@ void addStorefrontBlock(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     const float retailH = std::min(H - 0.35f, 4.35f);
 
     // 1) Main building mass (warm California coastal stucco, terracotta brick, or travertine)
-    MeshBuilder& upperMB = (variant == 1 || variant == 3) ? brick : conc;
+    MeshBuilder& upperMB = brick;
     const Vec3 wallPal[4] = {
-        {0.96f, 0.90f, 0.80f}, // warm Santa Barbara cream stucco
-        {0.94f, 0.82f, 0.74f}, // sunlit coastal terracotta brick
-        {0.88f, 0.90f, 0.88f}, // clean Laguna concrete plaster
-        {0.98f, 0.88f, 0.76f}  // golden apricot stucco-brick
+        {0.92f, 0.74f, 0.66f}, // red brick
+        {0.90f, 0.66f, 0.56f}, // deep terracotta brick
+        {0.84f, 0.80f, 0.74f}, // pale sand brick
+        {0.88f, 0.70f, 0.60f}  // warm clay brick
     };
     upperMB.setColor(wallPal[variant], 1.0f);
     upperMB.setUVScale(0.32f);
     upperMB.orientedBox(massCenter, f.fwd, f.up, f.right, {halfW, H * 0.5f, halfD}, false, 0.74f);
+
+    // Side and rear walls: glazed bays with concrete sills so no face is a blank slab
+    {
+        glass.setColor({0.36f, 0.50f, 0.60f}, 1.0f);
+        glass.setUVScale(0.30f);
+        conc.setColor({0.90f, 0.88f, 0.84f}, 1.0f);
+        const int rows = std::max(1, (int)std::floor((H - 1.2f) / 3.1f));
+        auto bays = [&](float span, const Vec3& axis, const Vec3& out, const Vec3& origin) {
+            int n = std::max(1, (int)std::floor((span - 1.0f) / 3.2f));
+            for (int r = 0; r < rows; r++) {
+                float wy = 1.9f + r * 3.1f;
+                if (wy + 1.0f > H - 0.2f) break;
+                for (int k = 0; k < n; k++) {
+                    float u = (n == 1) ? 0.0f : lerpf(-span * 0.5f + 1.7f, span * 0.5f - 1.7f, k / (float)(n - 1));
+                    Vec3 cpos = origin + axis * u + f.up * wy;
+                    glass.orientedBox(cpos + out * 0.04f, axis, f.up, out, {0.80f, 0.90f, 0.05f}, false, 0.90f);
+                    conc.orientedBox(cpos - f.up * 0.96f + out * 0.10f, axis, f.up, out, {0.92f, 0.08f, 0.12f}, true, 0.84f);
+                }
+            }
+        };
+        bays(W, f.fwd,   f.right * -1.0f, f.pt(0.0f, 0.0f, -D));
+        bays(D, f.right, f.fwd,           f.pt(halfW, 0.0f, -halfD));
+        bays(D, f.right, f.fwd * -1.0f,   f.pt(-halfW, 0.0f, -halfD));
+    }
 
     // 2) Ground-floor Nano Banana Retail Storefront elevation (MAT_STOREFRONT_1, V in [0,1], integer U tiles!)
     store.setColor({1.0f, 0.98f, 0.95f}, 1.0f);

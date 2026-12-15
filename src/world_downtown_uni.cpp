@@ -342,6 +342,73 @@ void addChainedHandrail(WorldBuildContext& ctx,
     ctx.addEdgeChain(edgePts, {0.0f, 1.0f, 0.0f}, edgeType, false);
 }
 
+// True when a plaza rectangle (plus margin) is flat, empty ground: no solids, heightfields,
+// grind edges or gap zones reach into it. Used to drop lot dressing between existing lines.
+bool lotAreaFree(const WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float margin) {
+    x0 -= margin; z0 -= margin; x1 += margin; z1 += margin;
+    auto hit = [&](float ax0, float az0, float ax1, float az1) {
+        return ax0 < x1 && ax1 > x0 && az0 < z1 && az1 > z0;
+    };
+    if (hit(WorldLayout::AMPHI_CUT_X0, WorldLayout::AMPHI_CUT_Z0, WorldLayout::AMPHI_CUT_X1, WorldLayout::AMPHI_CUT_Z1))
+        return false;
+    for (const auto& sb : ctx.world.solids())
+        if (sb.mn.y < 4.0f && sb.mx.y > 0.03f && hit(sb.mn.x, sb.mn.z, sb.mx.x, sb.mx.z)) return false;
+    for (const auto& hf : ctx.fields)
+        if (hit(hf.x0, hf.z0, hf.x1, hf.z1)) return false;
+    for (const auto& e : ctx.world.edges())
+        if (std::min(e.a.y, e.b.y) < 4.0f &&
+            hit(std::min(e.a.x, e.b.x), std::min(e.a.z, e.b.z), std::max(e.a.x, e.b.x), std::max(e.a.z, e.b.z)))
+            return false;
+    for (const auto& g : ctx.world.gaps())
+        if (g.mn.y < 4.0f && hit(g.mn.x, g.mn.z, g.mx.x, g.mx.z)) return false;
+    return true;
+}
+
+// Downtown lot dressing: brick paving bands across the travertine and lawn planters with trees
+// in the open patches between the existing obstacle lines.
+void dressDowntownLot(WorldBuildContext& ctx) {
+    using namespace WorldLayout;
+    const Vec3 brickTint{0.92f, 0.62f, 0.52f};
+    auto band = [&](float x0, float z0, float x1, float z1) {
+        // Split around the sunken amphitheater so no band floats over the pit
+        const float step = 2.0f;
+        const bool alongX = (x1 - x0) >= (z1 - z0);
+        float a0 = alongX ? x0 : z0, a1 = alongX ? x1 : z1, run = a0;
+        auto inPit = [&](float a) {
+            float bx0 = alongX ? a : x0, bx1 = alongX ? a + step : x1;
+            float bz0 = alongX ? z0 : a, bz1 = alongX ? z1 : a + step;
+            return bx0 < AMPHI_CUT_X1 + 0.6f && bx1 > AMPHI_CUT_X0 - 0.6f &&
+                   bz0 < AMPHI_CUT_Z1 + 0.6f && bz1 > AMPHI_CUT_Z0 - 0.6f;
+        };
+        auto flush = [&](float a, float b) {
+            if (b - a < 0.5f) return;
+            if (alongX) world_lot::paveRect(ctx, a, z0, b, z1, 0.035f, MAT_BRICK, brickTint, 0.42f);
+            else        world_lot::paveRect(ctx, x0, a, x1, b, 0.035f, MAT_BRICK, brickTint, 0.42f);
+        };
+        for (float a = a0; a < a1; a += step) {
+            if (inPit(a)) { flush(run, a); run = a + step; }
+        }
+        flush(run, a1);
+    };
+    for (float z : {-30.0f, -6.0f, 24.0f, 70.0f}) band(D1_X0 + 2.2f, z - 0.8f, D1_X1 - 1.5f, z + 0.8f);
+    for (float x : {-70.0f, -34.0f, -18.0f})      band(x - 0.8f, D1_Z0 + 0.2f, x + 0.8f, D1_Z1 - 0.2f);
+
+    // Planters: scan a coarse grid, keep the spawn runway and warp point clear
+    LotRng rng{9107u};
+    int placed = 0;
+    for (float z = D1_Z0 + 6.0f; z < D1_Z1 - 8.0f && placed < 8; z += 8.0f) {
+        for (float x = D1_X0 + 8.0f; x < D1_X1 - 12.0f && placed < 8; x += 9.0f) {
+            const bool alongX = rng.f() < 0.6f;
+            const float w = alongX ? 6.5f : 3.2f, d = alongX ? 3.2f : 6.5f;
+            const float px = x + rng.r(-2.0f, 2.0f), pz = z + rng.r(-2.0f, 2.0f);
+            if (std::hypot(px + 0.5f * w + 58.0f, pz + 0.5f * d - 24.0f) < 14.0f) continue;
+            if (!lotAreaFree(ctx, px, pz, px + w, pz + d, 2.4f)) continue;
+            world_lot::addLawnPlanter(ctx, px, pz, px + w, pz + d, 0.0f, 0.45f, 2, rng);
+            placed++;
+        }
+    }
+}
+
 // ============================================================================
 // DISTRICT 1: DOWNTOWN CARVERTON PLAZA & CIVIC CENTER (X[-86, -2], Z[-52, +76])
 // ============================================================================
@@ -1462,6 +1529,8 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
                               0, 5000);
         }
     }
+
+    dressDowntownLot(ctx);
 }
 
 // ============================================================================
