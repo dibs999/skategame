@@ -1554,6 +1554,19 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
         if (m_line.recordTrick("HIPPIE JUMP", "HIPPIE JUMP", 360)) emitAudio(AUD_MULT_UP, 0.9f);
     }
 
+    if (m_bodyFlipDir != 0) {
+        float turns = std::fabs(m_bodyFlip) / (2.0f * PI);
+        int n = (int)std::round(turns);
+        if (n < 1 || std::fabs(turns - (float)n) * 2.0f * PI > 0.7f) {
+            triggerBail(turns < (float)n ? "UNDER-ROTATED" : "OVER-ROTATED", fwdFromYaw(m_yaw) * (float)(-m_bodyFlipDir), world);
+            return;
+        }
+        std::string nm = (m_bodyFlipDir > 0) ? "BACKFLIP" : "FRONTFLIP";
+        if (n == 2) nm = "DOUBLE " + nm;
+        else if (n > 2) nm = std::to_string(n) + "X " + nm;
+        if (m_line.recordTrick(nm, (m_bodyFlipDir > 0) ? "BACKFLIP" : "FRONTFLIP", 900 * n)) emitAudio(AUD_MULT_UP, 1.0f);
+    }
+
     if (m_activeFlip != FLIP_NONE && getFlipSpec(m_activeFlip).isFlip) {
         if (m_darkcatch) {
             triggerBail("LANDED PRIMO", Vec3(0, 1, 0), world);
@@ -2660,6 +2673,28 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
 
     m_vel.y -= GRAV * dt;
 
+    // Backflip (S / stick back) and Frontflip (W / stick forward): needs real air, and the stick
+    // must have been neutral since takeoff so holding push through an ollie never flips
+    if (!m_hippieJump && !m_dropperActive) {
+        if (std::fabs(in.moveY) < 0.3f) m_bodyFlipArmed = true;
+        if (m_bodyFlipDir == 0) {
+            bool want = m_bodyFlipArmed && std::fabs(in.moveY) > 0.7f && m_pos.y - m_groundY > 1.2f;
+            m_bodyFlipHold = want ? m_bodyFlipHold + dt : 0.0f;
+            if (m_bodyFlipHold > 0.10f) m_bodyFlipDir = (in.moveY > 0.0f) ? -1 : 1;
+        } else {
+            bool held = in.moveY * (float)(-m_bodyFlipDir) > 0.5f;
+            float a = std::fabs(m_bodyFlip);
+            if (held) {
+                a += 7.6f * dt;
+            } else {
+                // Released: finish the rotation that is under way
+                float target = 2.0f * PI * std::max(1.0f, std::ceil(a / (2.0f * PI) - 0.05f));
+                a = std::min(target, a + 6.4f * dt);
+            }
+            m_bodyFlip = a * (float)m_bodyFlipDir;
+        }
+    }
+
     // 1. Mid-air spins (FS/BS 180..1080) boosted by pre-pop windup!
     float spinBoost = 1.0f + std::fabs(m_spinWindup) * 0.72f;
     float spinRate = in.steer * 5.2f * spinBoost;
@@ -3396,7 +3431,14 @@ void Game::stepSubstep(float dt, World& world, LivingWorld* living) {
         m_carveLean = dampf(m_carveLean, m_lean, 7.0f, dt);
     }
     if (m_state != S_GROUND || m_skitching || m_dropperActive) m_lay = LAY_NONE;
-    if (m_state != S_AIR) { m_popStyle = POP_NORMAL; m_popGrabLock = false; }
+    if (m_state != S_AIR) {
+        m_popStyle = POP_NORMAL;
+        m_popGrabLock = false;
+        m_bodyFlip = 0.0f;
+        m_bodyFlipDir = 0;
+        m_bodyFlipArmed = false;
+        m_bodyFlipHold = 0.0f;
+    }
 
     m_crouchVis = dampf(m_crouchVis, std::max(m_crouch, m_pumpSquat), 16.0f, dt);
 
@@ -3545,6 +3587,7 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     m_render.reverting = m_reverting;
     m_render.hippieJump = m_hippieJump;
     m_render.popStyle = (m_state == S_AIR) ? m_popStyle : POP_NORMAL;
+    m_render.bodyFlip = (m_state == S_AIR) ? m_bodyFlip : 0.0f;
 
     m_render.pos = m_pos;
     m_render.vel = m_vel;

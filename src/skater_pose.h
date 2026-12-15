@@ -194,6 +194,7 @@ struct SkaterRenderState {
     bool reverting = false;
     bool hippieJump = false;
     PopStyle popStyle = POP_NORMAL;
+    float bodyFlip = 0.0f;          // whole-body pitch in air (rad), + = backflip
 
     Vec3 pos{0, 0, 0};              // skater reference position (ground / board center)
     Vec3 vel{0, 0, 0};
