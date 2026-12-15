@@ -256,6 +256,10 @@ private:
     // Hippie jump detached board
     bool m_hippieJump = false;
     PopStyle m_popStyle = POP_NORMAL;
+    float m_bodyFlip = 0.0f;        // backflip (+) / frontflip (-) angle in rad
+    int m_bodyFlipDir = 0;
+    bool m_bodyFlipArmed = false;   // stick was neutral since takeoff
+    float m_bodyFlipHold = 0.0f;
     bool m_popGrabLock = false;     // grab key used for the no-comply must be released before it grabs
     Vec3 m_hippieBoardPos{0, 0, 0};
     Vec3 m_hippieBoardVel{0, 0, 0};

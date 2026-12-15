@@ -5126,7 +5126,21 @@ void SkaterModel::collectDrawItems(const SkaterRenderState& s,
         return;
     }
 
+    const size_t first = outItems.size();
     appendAnimatedSkater(s, mats, outItems);
+
+    // Backflip / Frontflip: pitch board and body together around the centre of mass
+    if (s.state == S_AIR && std::fabs(s.bodyFlip) > 1e-3f) {
+        Vec3 pivot = s.pos + Vec3(0.0f, 0.62f, 0.0f);
+        Mat4 rot = Mat4::translation(pivot) * Mat4::rotateAxis(rightFromYaw(s.yaw), s.bodyFlip)
+                 * Mat4::translation(-pivot);
+        for (size_t i = first; i < outItems.size(); ++i) {
+            outItems[i].model = rot * outItems[i].model;
+            if (outItems[i].hasBounds) {
+                outItems[i].worldBounds = AABB(pivot - Vec3(1.6f, 1.6f, 1.6f), pivot + Vec3(1.6f, 1.6f, 1.6f));
+            }
+        }
+    }
 }
 
 // ---- Lightweight AI Skater Shared Renderer (7 draw items, lodTier=1, castShadowFar=false!) ----

@@ -234,7 +234,7 @@ bool loadScript(App& app, const std::string& path) {
 //   hold <push|brake|crouch|nollie|grabl|grabr|manualback|manualfront|powerslide|sprint|darkcatch> <0|1>
 //   axis <steer|movey> <v>      stick <x> <y>      stickoff
 //   tap <pushtap|pop|crouchrelease|revert|bodyvarial|offboard|hippie|bail|footplant|cam|slowmo>
-//   trick <dx> <dy> [double]    warp <1..10>       spawn <x> <z> <yaw> [vx vz]
+//   trick <dx> <dy> [double]    warp <1..10>       spawn <x> <z> <yaw> [vx vz [y]] (y > 0 spawns in the air)
 //   shot <file.ppm>             end
 void runScriptFrame(App& app) {
     InputState& in = app.scriptInput;
@@ -287,9 +287,10 @@ void runScriptFrame(App& app) {
         } else if (c.op == "warp") {
             in.quickWarp = (int)num(c, 0, 1.0f);
         } else if (c.op == "spawn") {
-            app.game.setTestState(Vec3{num(c, 0, 0.0f), 0.0f, num(c, 1, 0.0f)},
+            const float y = num(c, 5, 0.0f);
+            app.game.setTestState(Vec3{num(c, 0, 0.0f), y, num(c, 1, 0.0f)},
                                   Vec3{num(c, 3, 0.0f), 0.0f, num(c, 4, 0.0f)},
-                                  num(c, 2, 0.0f), app.world);
+                                  num(c, 2, 0.0f), app.world, y > 0.0f ? S_AIR : S_GROUND);
         } else if (c.op == "shot") {
             app.scriptShotPath = a0;
         } else if (c.op == "end") {
