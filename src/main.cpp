@@ -34,6 +34,8 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -97,6 +99,14 @@ struct App {
     int cliPreset = -1;
     int cliWarp = 0;
     int cliTod = -1;
+
+    // --script <file>: deterministic scripted playtest (fixed 60Hz step, renders only on "shot" frames)
+    struct ScriptCmd { int frame; std::string op; std::vector<std::string> args; };
+    std::vector<ScriptCmd> script;
+    size_t scriptPos = 0;
+    InputState scriptInput;
+    bool scriptActive = false;
+    std::string scriptShotPath;
 };
 
 App* g_app = nullptr;
@@ -194,6 +204,106 @@ void toggleMenuTab(App& app, int tab) {
     }
 }
 
+#ifndef __EMSCRIPTEN__
+bool saveScreenshotPPM(const std::string& path, int w, int h);
+
+bool loadScript(App& app, const std::string& path) {
+    std::ifstream f(path);
+    if (!f) return false;
+    std::string line;
+    while (std::getline(f, line)) {
+        const size_t hash = line.find('#');
+        if (hash != std::string::npos) line.erase(hash);
+        std::istringstream ss(line);
+        App::ScriptCmd c;
+        if (!(ss >> c.frame >> c.op)) continue;
+        std::string a;
+        while (ss >> a) c.args.push_back(a);
+        app.script.push_back(c);
+    }
+    std::stable_sort(app.script.begin(), app.script.end(),
+                     [](const App::ScriptCmd& a, const App::ScriptCmd& b) { return a.frame < b.frame; });
+    app.scriptActive = !app.script.empty();
+    return app.scriptActive;
+}
+
+// Applies all commands due this frame. Ops:
+//   hold <push|brake|crouch|nollie|grabl|grabr|manualback|manualfront|powerslide|sprint|darkcatch> <0|1>
+//   axis <steer|movey> <v>      stick <x> <y>      stickoff
+//   tap <pushtap|pop|crouchrelease|revert|bodyvarial|offboard|hippie|bail|footplant|cam|slowmo>
+//   trick <dx> <dy> [double]    warp <1..10>       spawn <x> <z> <yaw> [vx vz]
+//   shot <file.ppm>             end
+void runScriptFrame(App& app) {
+    InputState& in = app.scriptInput;
+    app.scriptShotPath.clear();
+    auto num = [](const App::ScriptCmd& c, size_t i, float def) {
+        return i < c.args.size() ? (float)std::atof(c.args[i].c_str()) : def;
+    };
+    while (app.scriptPos < app.script.size() && app.script[app.scriptPos].frame <= app.frameCount) {
+        const App::ScriptCmd& c = app.script[app.scriptPos++];
+        const std::string a0 = c.args.empty() ? std::string() : c.args[0];
+        if (c.op == "hold") {
+            const bool v = num(c, 1, 1.0f) != 0.0f;
+            if (a0 == "push") in.pushHeld = v;
+            else if (a0 == "brake") in.brakeHeld = v;
+            else if (a0 == "crouch") in.crouchHeld = v;
+            else if (a0 == "nollie") in.nollieMod = v;
+            else if (a0 == "grabl") in.grabLeftHeld = v;
+            else if (a0 == "grabr") in.grabRightHeld = v;
+            else if (a0 == "manualback") in.manualBackHeld = v;
+            else if (a0 == "manualfront") in.manualFrontHeld = v;
+            else if (a0 == "powerslide") in.powerslideHeld = v;
+            else if (a0 == "sprint") in.sprintHeld = v;
+            else if (a0 == "darkcatch") in.darkcatchHeld = v;
+        } else if (c.op == "axis") {
+            if (a0 == "steer") in.steer = num(c, 1, 0.0f);
+            else if (a0 == "movey") in.moveY = num(c, 1, 0.0f);
+        } else if (c.op == "stick") {
+            in.rightStick = Vec2{num(c, 0, 0.0f), num(c, 1, 0.0f)};
+            in.rightStickActive = true;
+        } else if (c.op == "stickoff") {
+            in.rightStick = Vec2{0.0f, 0.0f};
+            in.rightStickActive = false;
+        } else if (c.op == "tap") {
+            if (a0 == "pushtap") in.pushTap = true;
+            else if (a0 == "pop") in.popPressed = true;
+            else if (a0 == "crouchrelease") in.crouchReleased = true;
+            else if (a0 == "revert") in.revertPressed = true;
+            else if (a0 == "bodyvarial") in.bodyVarialPressed = true;
+            else if (a0 == "offboard") in.offBoardPressed = true;
+            else if (a0 == "hippie") in.hippieJumpPressed = true;
+            else if (a0 == "bail") in.manualBailPressed = true;
+            else if (a0 == "footplant") in.footplantPressed = true;
+            else if (a0 == "cam") in.camTogglePressed = true;
+            else if (a0 == "slowmo") in.slowMoTogglePressed = true;
+        } else if (c.op == "trick") {
+            in.kbTrickPressed = true;
+            in.kbTrickX = (int)num(c, 0, 0.0f);
+            in.kbTrickY = (int)num(c, 1, 0.0f);
+            in.kbTrickDoubleTap = c.args.size() > 2 && c.args[2] == "double";
+        } else if (c.op == "warp") {
+            in.quickWarp = (int)num(c, 0, 1.0f);
+        } else if (c.op == "spawn") {
+            app.game.setTestState(Vec3{num(c, 0, 0.0f), 0.0f, num(c, 1, 0.0f)},
+                                  Vec3{num(c, 3, 0.0f), 0.0f, num(c, 4, 0.0f)},
+                                  num(c, 2, 0.0f), app.world);
+        } else if (c.op == "shot") {
+            app.scriptShotPath = a0;
+        } else if (c.op == "end") {
+            app.running = false;
+        }
+    }
+    app.game.setSyntheticInput(in, true);
+    // One-shots fire for exactly one frame
+    in.pushTap = in.popPressed = in.crouchReleased = in.revertPressed = false;
+    in.bodyVarialPressed = in.offBoardPressed = in.hippieJumpPressed = false;
+    in.manualBailPressed = in.footplantPressed = in.camTogglePressed = false;
+    in.slowMoTogglePressed = in.kbTrickPressed = false;
+    in.quickWarp = 0;
+    if (app.scriptPos >= app.script.size() && app.scriptShotPath.empty()) app.running = false;
+}
+#endif
+
 void tickFrame(void* arg) {
     App& app = *static_cast<App*>(arg);
     if (!app.running) {
@@ -208,6 +318,15 @@ void tickFrame(void* arg) {
     app.lastCounter = now;
     if (frameDt < 0.0f) frameDt = 1.0f / 60.0f;
     if (frameDt > 0.05f) frameDt = 0.05f;
+#ifndef __EMSCRIPTEN__
+    if (app.scriptActive) {
+        frameDt = 1.0f / 60.0f;
+        runScriptFrame(app);
+    }
+    const bool renderThisFrame = !app.scriptActive || !app.scriptShotPath.empty();
+#else
+    const bool renderThisFrame = true;
+#endif
     if (!app.menu.isOpen()) {
         app.totalTime += frameDt;
     }
@@ -396,31 +515,36 @@ void tickFrame(void* arg) {
         app.audio.update(app.game.audioState());
     }
 
-    // 3D PBR scene + CSM shadows + Half-Res SSAO + decals/puddles + LUT sky + ocean + bloom + Post-FX
-    app.renderer.renderFrame(
-        app.world,
-        app.dynItems,
-        app.game.renderState(),
-        app.game.cameraState(),
-        app.game.timeOfDay(),
-        app.totalTime,
-        app.particles,
-        app.game.flashAlpha(),
-        app.settings.graphics,
-        &app.game.decals()
-    );
+    if (renderThisFrame) {
+        // 3D PBR scene + CSM shadows + Half-Res SSAO + decals/puddles + LUT sky + ocean + bloom + Post-FX
+        app.renderer.renderFrame(
+            app.world,
+            app.dynItems,
+            app.game.renderState(),
+            app.game.cameraState(),
+            app.game.timeOfDay(),
+            app.totalTime,
+            app.particles,
+            app.game.flashAlpha(),
+            app.settings.graphics,
+            &app.game.decals()
+        );
 
-    const Renderer::PerfStats ps = app.renderer.stats();
-    app.game.setPerfStats(ps.drawCalls, ps.triangles, ps.frameMs);
+        const Renderer::PerfStats ps = app.renderer.stats();
+        app.game.setPerfStats(ps.drawCalls, ps.triangles, ps.frameMs);
 
-    // Native-resolution 2D EA Skate 3 HUD + Pause/Settings Menu overlay
-    FBO::bindDefault(app.winW, app.winH);
-    app.hud.draw(app.game.hudTelemetry(), app.settings, &app.menu, app.winW, app.winH);
+        // Native-resolution 2D EA Skate 3 HUD + Pause/Settings Menu overlay
+        FBO::bindDefault(app.winW, app.winH);
+        app.hud.draw(app.game.hudTelemetry(), app.settings, &app.menu, app.winW, app.winH);
 
-    SDL_GL_SwapWindow(app.win);
+        SDL_GL_SwapWindow(app.win);
+    }
     app.frameCount++;
 
 #ifndef __EMSCRIPTEN__
+    if (!app.scriptShotPath.empty()) {
+        saveScreenshotPPM(app.scriptShotPath, app.winW, app.winH);
+    }
     if (!app.screenshotPath.empty() && app.screenshotFrame > 0 && app.frameCount >= app.screenshotFrame) {
         saveScreenshotPPM(app.screenshotPath, app.winW, app.winH);
         app.running = false;
@@ -462,6 +586,8 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             app.screenshotPath = argv[++i];
             if (app.screenshotFrame <= 0) app.screenshotFrame = 3;
+        } else if (std::strcmp(argv[i], "--script") == 0 && i + 1 < argc) {
+            if (!loadScript(app, argv[++i])) std::fprintf(stderr, "Could not load script %s\n", argv[i]);
         } else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
             app.screenshotFrame = std::max(1, std::atoi(argv[++i]));
         } else if (std::strcmp(argv[i], "--width") == 0 && i + 1 < argc) {
