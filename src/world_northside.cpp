@@ -7,16 +7,13 @@
 
 namespace {
 
-struct Rng {
-    unsigned s;
-    float f() { s = s * 1664525u + 1013904223u; return (float)((s >> 8) & 0xFFFFu) / 65535.0f; }
-    float r(float a, float b) { return a + (b - a) * f(); }
-    int i(int n) { return std::min(n - 1, (int)(f() * (float)n)); }
-};
-
 const float kMidH = 1.2f, kTopH = 2.4f;
 const Vec3 kConcTint{0.94f, 0.93f, 0.90f};
 const Vec3 kGraniteTint{0.40f, 0.41f, 0.44f};
+
+} // namespace
+
+namespace world_lot {
 
 // Flat surface decal slightly above `y`, split into tiles so each lands in its own spatial cell
 void paveRect(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float y,
@@ -35,7 +32,7 @@ void paveRect(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, fl
     }
 }
 
-void grassRect(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float y = 0.02f) {
+void grassRect(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float y) {
     paveRect(ctx, x0, z0, x1, z1, y, MAT_GRASS, {0.80f, 0.85f, 0.68f}, 0.10f);
 }
 
@@ -111,14 +108,14 @@ void addStairSet(WorldBuildContext& ctx, float x0, float x1, float zTop, float y
     ctx.addGap({{x0 + 0.2f, yBot + 0.3f, zTop + 0.2f}, {x1 - 0.2f, yTop + 4.0f, zBot - 0.1f}, gapName, gapScore});
 }
 
-void addTree(WorldBuildContext& ctx, const Vec3& p, Rng& rng, float lo = 1.2f, float hi = 1.7f) {
+void addTree(WorldBuildContext& ctx, const Vec3& p, LotRng& rng, float lo, float hi) {
     world_props::addDeciduousTree(ctx.batcher, -1, p, rng.r(lo, hi), 1000u + (unsigned)rng.i(9000));
     ctx.addSolid({{p.x - 0.22f, p.y, p.z - 0.22f}, {p.x + 0.22f, p.y + 2.6f, p.z + 0.22f}, SURF_WOOD});
 }
 
 // Raised lawn planter with a grindable granite kerb all around and trees inside
 void addLawnPlanter(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float y, float h,
-                    int trees, Rng& rng) {
+                    int trees, LotRng& rng) {
     const float t = 0.45f;
     ctx.addCopingLedge(x0, z0, x1, z0 + t, y, y + h, MAT_MARBLE_PLAZA);
     ctx.addCopingLedge(x0, z1 - t, x1, z1, y, y + h, MAT_MARBLE_PLAZA);
@@ -137,7 +134,7 @@ void addLawnPlanter(WorldBuildContext& ctx, float x0, float z0, float x1, float 
 
 // Mid-rise with a glazed ground floor, brick upper storeys, window bays and balconies on the south face
 void addBrickGlassBlock(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float baseY,
-                        float height, const Vec3& brickTint, Rng& rng) {
+                        float height, const Vec3& brickTint, LotRng& rng) {
     const float cx = 0.5f * (x0 + x1), cz = 0.5f * (z0 + z1);
     const int cell = spatialCell(cx, cz);
     auto& brick = ctx.batcher.get(cell, MAT_BRICK, true, LOD_MACRO);
@@ -193,7 +190,7 @@ void addBrickGlassBlock(WorldBuildContext& ctx, float x0, float z0, float x1, fl
     ctx.addSolid({{x0, baseY, z0}, {x1, top + 0.6f, z1}, SURF_CONCRETE});
 }
 
-void addGlassTower(WorldBuildContext& ctx, float cx, float cz, float w, float h, Rng& rng) {
+void addGlassTower(WorldBuildContext& ctx, float cx, float cz, float w, float h, LotRng& rng) {
     static const Vec3 glassPal[] = {{0.62f, 0.80f, 0.92f}, {0.70f, 0.86f, 0.84f}, {0.58f, 0.68f, 0.84f}};
     static const Vec3 pierPal[] = {{0.90f, 0.87f, 0.80f}, {0.78f, 0.80f, 0.84f}};
     unsigned seed = 77u + (unsigned)rng.i(9000);
@@ -202,6 +199,12 @@ void addGlassTower(WorldBuildContext& ctx, float cx, float cz, float w, float h,
     float hw = w * 0.55f;
     ctx.addSolid({{cx - hw, 0.0f, cz - hw}, {cx + hw, h, cz + hw}, SURF_CONCRETE});
 }
+
+} // namespace world_lot
+
+namespace {
+
+using namespace world_lot;
 
 // Brick paving bands and dark granite strips that break up the concrete and lead toward the stairs
 void pavePlaza(WorldBuildContext& ctx) {
@@ -216,7 +219,7 @@ void pavePlaza(WorldBuildContext& ctx) {
     paveRect(ctx, -59.5f, -255.0f, 59.5f, -253.0f, kTopH + 0.014f, MAT_BRICK, brick, 0.50f);
 }
 
-void buildCentralTerraces(WorldBuildContext& ctx, Rng& rng) {
+void buildCentralTerraces(WorldBuildContext& ctx, LotRng& rng) {
     ParkBatcher& B = ctx.batcher;
     World& W = ctx.world;
 
@@ -288,7 +291,7 @@ void buildCentralTerraces(WorldBuildContext& ctx, Rng& rng) {
 }
 
 // West wing: lawn crossed by diagonal-free concrete paths, long kerb ledges, residential mid-rise
-void buildWestGreen(WorldBuildContext& ctx, Rng& rng) {
+void buildWestGreen(WorldBuildContext& ctx, LotRng& rng) {
     ParkBatcher& B = ctx.batcher;
     World& W = ctx.world;
     addBrickGlassBlock(ctx, -182.0f, -296.0f, -146.0f, -274.0f, 0.0f, 18.0f, {0.88f, 0.76f, 0.70f}, rng);
@@ -315,7 +318,7 @@ void buildWestGreen(WorldBuildContext& ctx, Rng& rng) {
 }
 
 // East wing: bank spine with a deck on top, mini ramp, loading-dock style ledges
-void buildEastBanks(WorldBuildContext& ctx, Rng& rng) {
+void buildEastBanks(WorldBuildContext& ctx, LotRng& rng) {
     ParkBatcher& B = ctx.batcher;
     World& W = ctx.world;
     addBrickGlassBlock(ctx, 108.0f, -296.0f, 142.0f, -276.0f, 0.0f, 22.0f, {0.86f, 0.72f, 0.62f}, rng);
@@ -351,7 +354,7 @@ void buildEastBanks(WorldBuildContext& ctx, Rng& rng) {
 } // namespace
 
 void buildNorthsideInfill(WorldBuildContext& ctx) {
-    Rng rng{4201u};
+    LotRng rng{4201u};
     buildCentralTerraces(ctx, rng);
     buildWestGreen(ctx, rng);
     buildEastBanks(ctx, rng);
