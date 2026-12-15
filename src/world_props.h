@@ -72,6 +72,12 @@ void addSkateShopFacade(ParkBatcher& b, World& w, int cell,
                         const Vec3& pos, float yaw,
                         float width = 14.0f, float height = 7.5f);
 
+// Visual-only tower centred on basePos (podium half-extent = 0.55 * wX/wZ); callers add collision.
+void addSkyscraperTower(ParkBatcher& b, int cell,
+                        const Vec3& basePos, float wX, float wZ, float totalH,
+                        const Vec3& glassTint, const Vec3& pierTint,
+                        int style, unsigned& seed);
+
 // ---- V3 Dense California Streetscape & Skateable City Props ----
 // All take WorldBuildContext& ctx, ground position `pos`, `yaw`, and optional `cell = -1` (auto-routed).
 // Orientation matches LocalFrame(pos, yaw): fwd = fwdFromYaw(yaw), right = rightFromYaw(yaw).

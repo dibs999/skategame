@@ -44,7 +44,6 @@ namespace WorldLayout {
     inline constexpr float MEMORIAL_WAY_Z0  = -64.0f, MEMORIAL_WAY_Z1  = -52.0f; // E-W Mid Cross St
     inline constexpr float PARKWAY_X0       =  -2.0f, PARKWAY_X1       =  10.0f; // N-S Promenade Mall
     inline constexpr float INDUSTRIAL_DR_X0 =  82.0f, INDUSTRIAL_DR_X1 =  94.0f; // N-S Quarry Road
-
     // Non-overlapping Core District Bounding Boxes (Districts 1-6 inside X[-190,+190], Z[-150,+150])
     // D1: Downtown Carverton Plaza & Civic Center
     inline constexpr float D1_X0 = -86.0f, D1_X1 =  -2.0f, D1_Z0 =  -52.0f, D1_Z1 =  76.0f;
@@ -703,3 +702,29 @@ void buildWaterfrontAndObservatoryHill(WorldBuildContext& ctx);
 // V4 Outer Districts 7-10:
 void buildDamAndSuburbs(WorldBuildContext& ctx);
 void buildHarborAndPelicanIsland(WorldBuildContext& ctx);
+// Shared building blocks for pedestrian skate lots (defined in world_northside.cpp)
+struct LotRng {
+    unsigned s;
+    float f() { s = s * 1664525u + 1013904223u; return (float)((s >> 8) & 0xFFFFu) / 65535.0f; }
+    float r(float a, float b) { return a + (b - a) * f(); }
+    int i(int n) { return std::min(n - 1, (int)(f() * (float)n)); }
+};
+namespace world_lot {
+void paveRect(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float y,
+              MatId mat, const Vec3& tint, float uv);
+void grassRect(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float y = 0.02f);
+void addTerrace(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float y0, float y1);
+void addBankZ(WorldBuildContext& ctx, float x0, float x1, float z0, float z1, float yAtZ0, float yAtZ1);
+void addBankX(WorldBuildContext& ctx, float x0, float x1, float z0, float z1, float yAtX0, float yAtX1);
+void addStairSet(WorldBuildContext& ctx, float x0, float x1, float zTop, float yTop, float yBot,
+                 const char* gapName, int gapScore);
+void addTree(WorldBuildContext& ctx, const Vec3& p, LotRng& rng, float lo = 1.2f, float hi = 1.7f);
+void addLawnPlanter(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float y, float h,
+                    int trees, LotRng& rng);
+void addBrickGlassBlock(WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float baseY,
+                        float height, const Vec3& brickTint, LotRng& rng);
+void addGlassTower(WorldBuildContext& ctx, float cx, float cz, float w, float h, LotRng& rng);
+} // namespace world_lot
+
+// Northside Terraces skate lot north of Foothill Blvd:
+void buildNorthsideInfill(WorldBuildContext& ctx);

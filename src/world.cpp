@@ -353,7 +353,9 @@ void buildBaseGroundAndArterialRoads(WorldBuildContext& ctx) {
             }
             if (cut) continue;
 
-            const bool isCoreUrban = (mx >= -190.0f && mx <= 190.0f && mz >= -150.0f && mz <= WorldLayout::SEAWALL_Z);
+            const bool isNorthside = (mx >= -190.0f && mx <= 190.0f && mz >= -300.0f && mz <= -164.0f);
+            const bool isCoreUrban = isNorthside ||
+                (mx >= -190.0f && mx <= 190.0f && mz >= -150.0f && mz <= WorldLayout::SEAWALL_Z);
             int cell = spatialCell(mx, mz);
             if (isCoreUrban) {
                 auto& gnd = ctx.batcher.get(cell, MAT_CONCRETE_PLAZA, false, LOD_MACRO);
@@ -1271,6 +1273,7 @@ void World::build(const MaterialLibrary& lib) {
     buildWaterfrontAndObservatoryHill(ctx);
     buildDamAndSuburbs(ctx);
     buildHarborAndPelicanIsland(ctx);
+    buildNorthsideInfill(ctx);
 
     // 2) Emit 64-cell base landmass ground slabs, all connecting arterial highways, crosswalks & outer border curbs
     buildBaseGroundAndArterialRoads(ctx);
