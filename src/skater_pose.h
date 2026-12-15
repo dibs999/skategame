@@ -99,6 +99,13 @@ enum LipKind {
     LIP_HANDPLANT
 };
 
+// Front foot steps off and pushes from the ground during the pop
+enum PopStyle {
+    POP_NORMAL = 0,
+    POP_NO_COMPLY,
+    POP_BONELESS    // plus a grab with the trailing hand
+};
+
 // Lying on the board, feet first
 enum LayKind {
     LAY_NONE = 0,
@@ -186,6 +193,7 @@ struct SkaterRenderState {
     bool powersliding = false;
     bool reverting = false;
     bool hippieJump = false;
+    PopStyle popStyle = POP_NORMAL;
 
     Vec3 pos{0, 0, 0};              // skater reference position (ground / board center)
     Vec3 vel{0, 0, 0};

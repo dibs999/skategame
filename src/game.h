@@ -255,6 +255,8 @@ private:
 
     // Hippie jump detached board
     bool m_hippieJump = false;
+    PopStyle m_popStyle = POP_NORMAL;
+    bool m_popGrabLock = false;     // grab key used for the no-comply must be released before it grabs
     Vec3 m_hippieBoardPos{0, 0, 0};
     Vec3 m_hippieBoardVel{0, 0, 0};
     float m_hippieBoardYaw = 0.0f;
