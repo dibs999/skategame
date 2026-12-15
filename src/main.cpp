@@ -596,8 +596,10 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             app.screenshotPath = argv[++i];
             if (app.screenshotFrame <= 0) app.screenshotFrame = 3;
+#ifndef __EMSCRIPTEN__
         } else if (std::strcmp(argv[i], "--script") == 0 && i + 1 < argc) {
             if (!loadScript(app, argv[++i])) std::fprintf(stderr, "Could not load script %s\n", argv[i]);
+#endif
         } else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
             app.screenshotFrame = std::max(1, std::atoi(argv[++i]));
         } else if (std::strcmp(argv[i], "--width") == 0 && i + 1 < argc) {
