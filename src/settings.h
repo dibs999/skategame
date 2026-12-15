@@ -92,7 +92,7 @@ struct AudioSettings {
 struct GameplaySettings {
     int   defaultStance     = 0;     // 0=Regular, 1=Goofy
     int   defaultCamera     = 0;     // 0=Low Filmer, 1=High Tactical, 2=Free Orbit
-    int   timeOfDay         = 1;     // 0=Noon, 1=Golden Hour, 2=Sunset Floodlights
+    int   timeOfDay         = 0;     // 0=Noon, 1=Golden Hour, 2=Sunset Floodlights
     float fovOffsetDeg      = 0.0f;  // -10 .. +15 deg
     float cameraShakeScale  = 1.0f;  // 0.0 .. 1.5
     float mouseSensitivity  = 1.0f;  // 0.3 .. 2.5

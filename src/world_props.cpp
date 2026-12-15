@@ -2745,24 +2745,32 @@ void addDeciduousTree(ParkBatcher& b, int cell,
         outN = (outN.len2() > 1e-4f) ? (outN.normalized() * 0.68f + Vec3(0.0f, 0.74f, 0.0f)).normalized()
                                      : Vec3(0.0f, 1.0f, 0.0f);
 
-        float aOff = randf(seed) * TAU;
-        // 3 crossed volumetric cards per sub-crown (2 angled upright + 1 dome-capping tilted card)
-        for (int p = 0; p < 3; p++) {
-            float ang  = aOff + p * (PI / 3.0f);
-            float tilt = (p == 2) ? 0.95f : (0.28f + 0.16f * p);
-            float cardR = cn.radius * ((p == 2) ? 0.92f : 1.0f);
+        // Many small cards scattered through the sub-crown: reads as a dense rounded canopy
+        // instead of a few oversized leaf planes
+        const int nCards = 16;
+        for (int p = 0; p < nCards; p++) {
+            float ang  = randf(seed) * TAU;
+            float tilt = 0.15f + randf(seed) * 1.10f;
+            float cardR = cn.radius * (0.56f + randf(seed) * 0.18f);
             Vec3 rAxis(std::cos(ang), 0.0f, std::sin(ang));
             Vec3 fAxis(-std::sin(ang), 0.0f, std::cos(ang));
             Vec3 uAxis = (Vec3(0.0f, 1.0f, 0.0f) * std::cos(tilt) + fAxis * std::sin(tilt)).normalized();
 
-            Vec3 p0 = cn.pos - rAxis * cardR - uAxis * cardR;
-            Vec3 p1 = cn.pos + rAxis * cardR - uAxis * cardR;
-            Vec3 p2 = cn.pos + rAxis * cardR + uAxis * cardR;
-            Vec3 p3 = cn.pos - rAxis * cardR + uAxis * cardR;
+            float oy = randf(seed) * 2.0f - 1.0f;
+            float oa = randf(seed) * TAU;
+            float orad = std::sqrt(std::max(0.0f, 1.0f - oy * oy)) * 0.80f * cn.radius;
+            Vec3 cpos = cn.pos + Vec3(std::cos(oa) * orad, oy * 0.62f * cn.radius, std::sin(oa) * orad);
 
-            float aoBot = lerpf(0.68f, 0.88f, t);
-            float aoTop = lerpf(0.86f, 1.00f, t);
-            leaf.quadUV(p0, p1, p2, p3, outN, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
+            Vec3 p0 = cpos - rAxis * cardR - uAxis * cardR;
+            Vec3 p1 = cpos + rAxis * cardR - uAxis * cardR;
+            Vec3 p2 = cpos + rAxis * cardR + uAxis * cardR;
+            Vec3 p3 = cpos - rAxis * cardR + uAxis * cardR;
+
+            // Cards deep inside or low in the crown sit in shade
+            float depth = clampf(0.5f + 0.5f * oy, 0.0f, 1.0f);
+            float aoBot = lerpf(0.72f, 0.92f, t) * lerpf(0.86f, 1.0f, depth);
+            float aoTop = lerpf(0.86f, 1.00f, t) * lerpf(0.90f, 1.0f, depth);
+            leaf.quadUV(p0, p1, p2, p3, outN, {0.0f, 0.0f}, {2.0f, 0.0f}, {2.0f, 2.0f}, {0.0f, 2.0f},
                         aoBot, aoBot, aoTop, aoTop);
         }
     }
