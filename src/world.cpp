@@ -177,14 +177,6 @@ inline bool isAsphaltSurface(float x, float z) {
     if (x >= 202.0f && x <= 214.0f && z >= -140.0f && z <= 58.0f) return true;
     if (z >= 46.0f && z <= 58.0f && x >= 186.0f && x <= 214.0f) return true;
     if (x >= 186.0f && x <= 190.0f && z >= 46.0f && z <= 92.0f) return true;
-    // Northside street grid (Northside Ave, North Ring Rd and the three avenues continued north)
-    if (x >= WorldLayout::NORTHSIDE_X0 && x <= WorldLayout::NORTHSIDE_X1 &&
-        ((z >= WorldLayout::NORTHSIDE_AVE_Z0 && z <= WorldLayout::NORTHSIDE_AVE_Z1) ||
-         (z >= WorldLayout::NORTH_RING_Z0 && z <= WorldLayout::NORTH_RING_Z1))) return true;
-    if (z >= WorldLayout::NORTH_RING_Z0 && z <= -164.0f &&
-        ((x >= WorldLayout::CARVERTON_AVE_X0 && x <= WorldLayout::CARVERTON_AVE_X1) ||
-         (x >= WorldLayout::PARKWAY_X0 && x <= WorldLayout::PARKWAY_X1) ||
-         (x >= WorldLayout::INDUSTRIAL_DR_X0 && x <= WorldLayout::INDUSTRIAL_DR_X1))) return true;
     return false;
 }
 
@@ -361,7 +353,7 @@ void buildBaseGroundAndArterialRoads(WorldBuildContext& ctx) {
             }
             if (cut) continue;
 
-            const bool isNorthside = (mx >= -190.0f && mx <= 190.0f && mz >= -316.0f && mz <= -164.0f);
+            const bool isNorthside = (mx >= -190.0f && mx <= 190.0f && mz >= -300.0f && mz <= -164.0f);
             const bool isCoreUrban = isNorthside ||
                 (mx >= -190.0f && mx <= 190.0f && mz >= -150.0f && mz <= WorldLayout::SEAWALL_Z);
             int cell = spatialCell(mx, mz);
@@ -387,27 +379,6 @@ void buildBaseGroundAndArterialRoads(WorldBuildContext& ctx) {
 
     // 2) Core & V4 Connecting Arterial Highways linking ALL 10 Port Carverton Districts seamlessly!
     //    Nano Banana MAT_ROAD_MARKED split cleanly around plain MAT_ASPHALT intersection boxes!
-
-    // Northside grid: two E-W streets and three N-S avenues, split around plain intersection boxes
-    {
-        using namespace WorldLayout;
-        const float xs[3][2] = {{CARVERTON_AVE_X0, CARVERTON_AVE_X1}, {PARKWAY_X0, PARKWAY_X1},
-                                {INDUSTRIAL_DR_X0, INDUSTRIAL_DR_X1}};
-        const float zs[2][2] = {{NORTHSIDE_AVE_Z0, NORTHSIDE_AVE_Z1}, {NORTH_RING_Z0, NORTH_RING_Z1}};
-        for (const auto& z : zs) {
-            float x = NORTHSIDE_X0;
-            for (const auto& xr : xs) {
-                emitMarkedRoadSegment(ctx.batcher, x, z[0], xr[0], z[1], true);
-                emitIntersectionBox(ctx.batcher, xr[0], z[0], xr[1], z[1]);
-                x = xr[1];
-            }
-            emitMarkedRoadSegment(ctx.batcher, x, z[0], NORTHSIDE_X1, z[1], true);
-        }
-        for (const auto& xr : xs) {
-            emitMarkedRoadSegment(ctx.batcher, xr[0], NORTH_RING_Z1, xr[1], NORTHSIDE_AVE_Z0, false);
-            emitMarkedRoadSegment(ctx.batcher, xr[0], NORTHSIDE_AVE_Z1, xr[1], -164.0f, false);
-        }
-    }
 
     // Oceanview Blvd (E-W Coastal Boulevard, Z = 78..92, extended flush to X = -190..+190 for D10 & D8!)
     emitMarkedRoadSegment(ctx.batcher, -190.0f, WorldLayout::OCEANVIEW_Z0,
