@@ -1148,6 +1148,8 @@ void Game::doOllie(float power, bool nollie, FlipKind immediateFlip, const World
     else m_vel += popVec;
 
     m_state = S_AIR;
+    m_popStyle = POP_NORMAL;
+    m_popGrabLock = false;
     m_airTime = 0.0f;
     m_fallStartY = m_pos.y;
     m_totalAirSpin = 0.0f;
@@ -1201,6 +1203,7 @@ void Game::doOllie(float power, bool nollie, FlipKind immediateFlip, const World
 void Game::doHippieJump(const World& world) {
     (void)world;
     m_state = S_AIR;
+    m_popStyle = POP_NORMAL;
     m_hippieJump = true;
     m_airTime = 0.0f;
     m_fallStartY = m_pos.y;
@@ -1592,7 +1595,13 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
         }
         m_isFakie = false;
     }
-    if (spinDeg >= 180 && !m_flipScored && m_scoredGrab == GRAB_NONE) {
+    if (m_popStyle != POP_NORMAL && !m_flipScored) {
+        const bool boneless = (m_popStyle == POP_BONELESS);
+        std::string nm = boneless ? "BONELESS" : "NO COMPLY";
+        if (spinDeg >= 180) nm = (m_airSpinFrontside ? "FS " : "BS ") + std::to_string(spinDeg) + " " + nm;
+        if (m_line.recordTrick(nm, boneless ? "BONELESS" : "NO_COMPLY", (boneless ? 220 : 200) + spin180 * 120))
+            emitAudio(AUD_MULT_UP, 0.8f);
+    } else if (spinDeg >= 180 && !m_flipScored && m_scoredGrab == GRAB_NONE) {
         std::string nm = (m_airSpinFrontside ? "FS " : "BS ") + std::to_string(spinDeg) + " OLLIE";
         if (m_line.recordTrick(nm, "SPIN_OLLIE", 140 + spin180 * 140)) emitAudio(AUD_MULT_UP, 0.9f);
     } else if (m_activeFlip == FLIP_OLLIE || m_activeFlip == FLIP_NOLLIE) {
@@ -2120,18 +2129,33 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
         return;
     }
 
+    // No-Comply (left grab + pop) / Boneless (right grab + pop): front foot pushes off the ground
+    auto applyPopStyle = [&]() {
+        if (m_onTransition || in.grabLeftHeld == in.grabRightHeld) return;
+        if (m_activeFlip != FLIP_OLLIE && m_activeFlip != FLIP_NOLLIE) return;
+        m_popStyle = in.grabLeftHeld ? POP_NO_COMPLY : POP_BONELESS;
+        m_popGrabLock = (m_popStyle == POP_NO_COMPLY);
+        m_activeFlip = FLIP_OLLIE;
+        m_flipWasNollie = false;
+        m_vel.y += (m_popStyle == POP_BONELESS ? 0.75f : 0.35f);
+        m_line.setNotice(m_popStyle == POP_BONELESS ? "BONELESS" : "NO COMPLY", 1.1f);
+    };
+
     // Flick-It pop!
     if (fr.triggered && !lying) {
         doOllie(fr.popPower, fr.isNollie || in.nollieMod, fr.flip, world);
+        applyPopStyle();
         return;
     }
     // Keyboard crouch-release (even 1-frame Space tap!) or Space press while already crouched!
     if (!lying && in.crouchReleased && m_crouch > 0.01f) {
         doOllie(clampf(0.56f + m_crouch * 0.44f, 0.56f, 1.0f), in.nollieMod, FLIP_NONE, world);
+        applyPopStyle();
         return;
     }
     if (!lying && in.popPressed && (!in.crouchHeld || m_crouch > 0.25f)) {
         doOllie(clampf(0.64f + m_crouch * 0.36f, 0.64f, 1.0f), in.nollieMod, FLIP_NONE, world);
+        applyPopStyle();
         return;
     }
 
@@ -2683,6 +2707,10 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
 
     // 4. Grabs (15 Skate 3 grabs with float score accumulator!)
     GrabKind wantGrab = m_dropperActive ? GRAB_NONE : classifyGrab(in.grabLeftHeld, in.grabRightHeld, in.grabDir);
+    if (m_popGrabLock) {
+        if (!in.grabLeftHeld && !in.grabRightHeld) m_popGrabLock = false;
+        else wantGrab = GRAB_NONE;
+    }
     if (!m_hippieJump && (m_activeFlip == FLIP_NONE || m_flipCaught || !getFlipSpec(m_activeFlip).isFlip)) {
         if (wantGrab != GRAB_NONE && m_grab == GRAB_NONE) {
             const GrabSpec& gs = getGrabSpec(wantGrab);
@@ -3368,6 +3396,7 @@ void Game::stepSubstep(float dt, World& world, LivingWorld* living) {
         m_carveLean = dampf(m_carveLean, m_lean, 7.0f, dt);
     }
     if (m_state != S_GROUND || m_skitching || m_dropperActive) m_lay = LAY_NONE;
+    if (m_state != S_AIR) { m_popStyle = POP_NORMAL; m_popGrabLock = false; }
 
     m_crouchVis = dampf(m_crouchVis, std::max(m_crouch, m_pumpSquat), 16.0f, dt);
 
@@ -3515,6 +3544,7 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     m_render.powersliding = m_powersliding;
     m_render.reverting = m_reverting;
     m_render.hippieJump = m_hippieJump;
+    m_render.popStyle = (m_state == S_AIR) ? m_popStyle : POP_NORMAL;
 
     m_render.pos = m_pos;
     m_render.vel = m_vel;

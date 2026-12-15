@@ -4701,6 +4701,20 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
         }
     }
 
+    // No-Comply / Boneless: front foot stays planted heel-side on the ground, then swings back on
+    if (inAir && s.popStyle != POP_NORMAL && !s.hippieJump) {
+        float plantW = 1.0f - smoothstep(0.14f, 0.42f, s.pos.y - s.groundHeight);
+        if (plantW > 0.001f) {
+            Vec3 onBoard = frontShoeM.transformPoint({0.0f, 0.0f, 0.0f});
+            Vec3 plant = s.pos + skFwd * 0.16f - skRight * (chestSign * 0.30f);
+            plant.y = s.groundHeight;
+            Vec3 p = onBoard.lerp(plant, plantW);
+            p.y += std::sin(plantW * PI) * 0.05f;
+            frontShoeM = frameFromFwdUp(safeNorm(skRight * (chestSign * 0.80f) + skFwd * 0.55f, skRight),
+                                        Vec3(0.0f, 1.0f, 0.0f).lerp(skUp, 1.0f - plantW).normalized(), p);
+        }
+    }
+
     Mat4 shoeMatL = goofy ? backShoeM : frontShoeM;
     Mat4 shoeMatR = goofy ? frontShoeM : backShoeM;
     Vec3 ankL = shoeMatL.transformPoint({ANKLE_X_OFF, ANKLE_HEIGHT, 0.0f});
