@@ -357,9 +357,13 @@ void buildBaseGroundAndArterialRoads(WorldBuildContext& ctx) {
             const bool isCoreUrban = isNorthside ||
                 (mx >= -190.0f && mx <= 190.0f && mz >= -150.0f && mz <= WorldLayout::SEAWALL_Z);
             int cell = spatialCell(mx, mz);
+            // Quarry yard: worn, dusty asphalt instead of clean plaza concrete
+            const bool isIndustrial =
+                (mx >= WorldLayout::D4_QUARRY_X0 && mx <= WorldLayout::D4_QUARRY_X1 &&
+                 mz >= WorldLayout::D4_QUARRY_Z0 && mz <= WorldLayout::D4_QUARRY_Z1);
             if (isCoreUrban) {
-                auto& gnd = ctx.batcher.get(cell, MAT_CONCRETE_PLAZA, false, LOD_MACRO);
-                gnd.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+                auto& gnd = ctx.batcher.get(cell, isIndustrial ? MAT_ASPHALT : MAT_CONCRETE_PLAZA, false, LOD_MACRO);
+                gnd.setColor(isIndustrial ? Vec3{1.45f, 1.36f, 1.22f} : Vec3{1.0f, 1.0f, 1.0f}, 1.0f);
                 gnd.setUVScale(PLAZA_UV);
                 Vec3 p0(x, 0.0f, z), p1(xNext, 0.0f, z), p2(xNext, 0.0f, zNext), p3(x, 0.0f, zNext);
                 gnd.quadUV(p0, p3, p2, p1, {0, 1, 0},

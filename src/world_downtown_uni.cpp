@@ -342,6 +342,74 @@ void addChainedHandrail(WorldBuildContext& ctx,
     ctx.addEdgeChain(edgePts, {0.0f, 1.0f, 0.0f}, edgeType, false);
 }
 
+// True when a plaza rectangle (plus margin) is flat, empty ground: no solids, heightfields,
+// grind edges or gap zones reach into it. Used to drop lot dressing between existing lines.
+bool lotAreaFree(const WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float margin) {
+    x0 -= margin; z0 -= margin; x1 += margin; z1 += margin;
+    auto hit = [&](float ax0, float az0, float ax1, float az1) {
+        return ax0 < x1 && ax1 > x0 && az0 < z1 && az1 > z0;
+    };
+    if (hit(WorldLayout::AMPHI_CUT_X0, WorldLayout::AMPHI_CUT_Z0, WorldLayout::AMPHI_CUT_X1, WorldLayout::AMPHI_CUT_Z1))
+        return false;
+    for (const auto& sb : ctx.world.solids())
+        if (sb.mn.y < 4.0f && sb.mx.y > 0.03f && hit(sb.mn.x, sb.mn.z, sb.mx.x, sb.mx.z)) return false;
+    for (const auto& hf : ctx.fields)
+        if (hit(hf.x0, hf.z0, hf.x1, hf.z1)) return false;
+    for (const auto& e : ctx.world.edges())
+        if (std::min(e.a.y, e.b.y) < 4.0f &&
+            hit(std::min(e.a.x, e.b.x), std::min(e.a.z, e.b.z), std::max(e.a.x, e.b.x), std::max(e.a.z, e.b.z)))
+            return false;
+    for (const auto& g : ctx.world.gaps())
+        if (g.mn.y < 4.0f && hit(g.mn.x, g.mn.z, g.mx.x, g.mx.z)) return false;
+    return true;
+}
+
+// Lot dressing for an existing plaza: brick paving bands across the paving and lawn planters with
+// trees in the open patches between the existing obstacle lines. `keepClear` (x, z, radius) stays empty.
+void dressPlazaLot(WorldBuildContext& ctx, float x0, float z0, float x1, float z1,
+                   std::initializer_list<float> bandZs, std::initializer_list<float> bandXs,
+                   const Vec3& keepClear, unsigned seed, int maxPlanters) {
+    using namespace WorldLayout;
+    const Vec3 brickTint{0.92f, 0.62f, 0.52f};
+    auto band = [&](float bx0, float bz0, float bx1, float bz1) {
+        // Split around the sunken amphitheater so no band floats over the pit
+        const float step = 2.0f;
+        const bool alongX = (bx1 - bx0) >= (bz1 - bz0);
+        float a0 = alongX ? bx0 : bz0, a1 = alongX ? bx1 : bz1, run = a0;
+        auto inPit = [&](float a) {
+            float px0 = alongX ? a : bx0, px1 = alongX ? a + step : bx1;
+            float pz0 = alongX ? bz0 : a, pz1 = alongX ? bz1 : a + step;
+            return px0 < AMPHI_CUT_X1 + 0.6f && px1 > AMPHI_CUT_X0 - 0.6f &&
+                   pz0 < AMPHI_CUT_Z1 + 0.6f && pz1 > AMPHI_CUT_Z0 - 0.6f;
+        };
+        auto flush = [&](float a, float b) {
+            if (b - a < 0.5f) return;
+            if (alongX) world_lot::paveRect(ctx, a, bz0, b, bz1, 0.035f, MAT_BRICK, brickTint, 0.42f);
+            else        world_lot::paveRect(ctx, bx0, a, bx1, b, 0.035f, MAT_BRICK, brickTint, 0.42f);
+        };
+        for (float a = a0; a < a1; a += step) {
+            if (inPit(a)) { flush(run, a); run = a + step; }
+        }
+        flush(run, a1);
+    };
+    for (float z : bandZs) band(x0 + 2.2f, z - 0.8f, x1 - 1.5f, z + 0.8f);
+    for (float x : bandXs) band(x - 0.8f, z0 + 0.2f, x + 0.8f, z1 - 0.2f);
+
+    LotRng rng{seed};
+    int placed = 0;
+    for (float z = z0 + 6.0f; z < z1 - 8.0f && placed < maxPlanters; z += 8.0f) {
+        for (float x = x0 + 8.0f; x < x1 - 12.0f && placed < maxPlanters; x += 9.0f) {
+            const bool alongX = rng.f() < 0.6f;
+            const float w = alongX ? 6.5f : 3.2f, d = alongX ? 3.2f : 6.5f;
+            const float px = x + rng.r(-2.0f, 2.0f), pz = z + rng.r(-2.0f, 2.0f);
+            if (std::hypot(px + 0.5f * w - keepClear.x, pz + 0.5f * d - keepClear.y) < keepClear.z) continue;
+            if (!lotAreaFree(ctx, px, pz, px + w, pz + d, 2.4f)) continue;
+            world_lot::addLawnPlanter(ctx, px, pz, px + w, pz + d, 0.0f, 0.45f, 2, rng);
+            placed++;
+        }
+    }
+}
+
 // ============================================================================
 // DISTRICT 1: DOWNTOWN CARVERTON PLAZA & CIVIC CENTER (X[-86, -2], Z[-52, +76])
 // ============================================================================
@@ -1462,6 +1530,9 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
                               0, 5000);
         }
     }
+
+    dressPlazaLot(ctx, WorldLayout::D1_X0, WorldLayout::D1_Z0, WorldLayout::D1_X1, WorldLayout::D1_Z1,
+                  {-30.0f, -6.0f, 24.0f, 70.0f}, {-70.0f, -34.0f, -18.0f}, {-58.0f, 24.0f, 14.0f}, 9107u, 8);
 }
 
 // ============================================================================
@@ -1814,6 +1885,20 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
         world_props::addCrosswalk(ctx, {-33.0f, 0.014f, -65.5f},  0.0f,      8.2f, 2.6f);
         world_props::addCrosswalk(ctx, {-82.5f, 0.014f, -71.5f}, -PI * 0.5f, 6.4f, 2.6f);
     }
+
+    // Campus quad dressing: brick bands and planters in the free patches (campus has no warp to keep clear)
+    {
+        const Vec3 brickTint{0.92f, 0.62f, 0.52f};
+        const float lv[2][3] = {{-112.0f, -84.0f, 1.80f}, {-138.0f, -112.0f, 3.60f}}; // z0, z1, terrace top
+        for (const auto& t : lv) {
+            const float zc = 0.5f * (t[0] + t[1]);
+            world_lot::paveRect(ctx, -77.0f, zc - 0.8f, -15.0f, zc + 0.8f, t[2] + 0.03f, MAT_BRICK, brickTint, 0.42f);
+            for (float x : {-62.0f, -34.0f})
+                world_lot::paveRect(ctx, x - 0.8f, t[0] + 0.6f, x + 0.8f, t[1] - 0.6f, t[2] + 0.03f, MAT_BRICK, brickTint, 0.42f);
+        }
+    }
+    dressPlazaLot(ctx, -86.0f, -146.0f, -8.0f, -64.0f,
+                  {-134.0f, -112.0f, -90.0f, -70.0f}, {-72.0f, -47.0f, -22.0f}, {0.0f, 0.0f, 0.0f}, 5521u, 6);
 
     // ------------------------------------------------------------------------
     // 2B. EAST SPILLWAY CONCRETE DITCH (X[-4, +82], Z[-146, -64])
