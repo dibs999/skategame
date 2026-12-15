@@ -85,6 +85,8 @@ struct LocalFrame {
     }
 };
 
+} // namespace
+
 // Detailed Port Carverton California coastal skyscraper:
 // ground-floor retail podium (MAT_STOREFRONT_1) + striped awnings (MAT_AWNING) +
 // glass/stucco/terracotta curtain-wall shaft + structural piers + recessed cornice setbacks +
@@ -289,7 +291,6 @@ void addSkyscraperTower(ParkBatcher& b, int cell,
     }
 }
 
-} // namespace
 
 // ============================================================================
 // SKATEABLE STREET & PLAZA PROPS

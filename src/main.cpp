@@ -90,13 +90,16 @@ struct App {
     bool lastMuted = false;
 
     // Optional headless verification flags (native):
-    // --screenshot <file.ppm> --frames <N> --width <W> --height <H> --preset <0..3> --warp <1..10> --tod <0..2>
+    // --screenshot <file.ppm> --frames <N> --width <W> --height <H> --preset <0..3> --warp <1..10> --tod <0..2> --cam <x y z tx ty tz>
     std::string screenshotPath;
     int screenshotFrame = 0;
     int frameCount = 0;
     int cliPreset = -1;
     int cliWarp = 0;
     int cliTod = -1;
+    // --cam <x> <y> <z> <tx> <ty> <tz>: fixed overview camera for map screenshots
+    bool cliCam = false;
+    Vec3 cliCamPos, cliCamTarget;
 };
 
 App* g_app = nullptr;
@@ -397,11 +400,18 @@ void tickFrame(void* arg) {
     }
 
     // 3D PBR scene + CSM shadows + Half-Res SSAO + decals/puddles + LUT sky + ocean + bloom + Post-FX
+    CameraRenderState camState = app.game.cameraState();
+    if (app.cliCam) {
+        camState.pos = app.cliCamPos;
+        camState.target = app.cliCamTarget;
+        camState.fovDeg = 70.0f;
+        camState.roll = 0.0f;
+    }
     app.renderer.renderFrame(
         app.world,
         app.dynItems,
         app.game.renderState(),
-        app.game.cameraState(),
+        camState,
         app.game.timeOfDay(),
         app.totalTime,
         app.particles,
@@ -474,6 +484,12 @@ int main(int argc, char** argv) {
             app.cliWarp = std::atoi(argv[++i]);
         } else if (std::strcmp(argv[i], "--tod") == 0 && i + 1 < argc) {
             app.cliTod = std::atoi(argv[++i]);
+        } else if (std::strcmp(argv[i], "--cam") == 0 && i + 6 < argc) {
+            float v[6];
+            for (float& f : v) f = (float)std::atof(argv[++i]);
+            app.cliCam = true;
+            app.cliCamPos = {v[0], v[1], v[2]};
+            app.cliCamTarget = {v[3], v[4], v[5]};
         }
     }
 

@@ -44,6 +44,10 @@ namespace WorldLayout {
     inline constexpr float MEMORIAL_WAY_Z0  = -64.0f, MEMORIAL_WAY_Z1  = -52.0f; // E-W Mid Cross St
     inline constexpr float PARKWAY_X0       =  -2.0f, PARKWAY_X1       =  10.0f; // N-S Promenade Mall
     inline constexpr float INDUSTRIAL_DR_X0 =  82.0f, INDUSTRIAL_DR_X1 =  94.0f; // N-S Quarry Road
+    // Northside street grid north of Foothill Blvd (Carverton Ave, Parkway & Industrial Dr continue to the ring)
+    inline constexpr float NORTHSIDE_AVE_Z0 = -246.0f, NORTHSIDE_AVE_Z1 = -234.0f; // E-W Northside Ave
+    inline constexpr float NORTH_RING_Z0    = -312.0f, NORTH_RING_Z1    = -300.0f; // E-W North Ring Rd
+    inline constexpr float NORTHSIDE_X0     = -186.0f, NORTHSIDE_X1     =  186.0f;
 
     // Non-overlapping Core District Bounding Boxes (Districts 1-6 inside X[-190,+190], Z[-150,+150])
     // D1: Downtown Carverton Plaza & Civic Center
@@ -703,3 +707,5 @@ void buildWaterfrontAndObservatoryHill(WorldBuildContext& ctx);
 // V4 Outer Districts 7-10:
 void buildDamAndSuburbs(WorldBuildContext& ctx);
 void buildHarborAndPelicanIsland(WorldBuildContext& ctx);
+// Northside city blocks north of Foothill Blvd:
+void buildNorthsideInfill(WorldBuildContext& ctx);
