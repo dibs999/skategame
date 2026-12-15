@@ -4268,6 +4268,69 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
     }
 
     // ========================================================================
+    //  MODE B2: Coffin / Luge (lying on the board, feet first)
+    // ========================================================================
+    if (s.lay != LAY_NONE && s.state == S_GROUND) {
+        appendBoard(bm, s, mats, outItems);
+        const bool luge = (s.lay == LAY_LUGE);
+        Vec3 dir = skFwd;
+        Vec3 up  = bUp;
+
+        Vec3 pelvisPos = boardPos + up * 0.115f - dir * 0.10f;
+        Vec3 chestPos  = pelvisPos - dir * (SPINE_LEN * (luge ? 0.94f : 0.99f)) + up * (luge ? 0.16f : 0.03f);
+        Vec3 torsoUp   = safeNorm(chestPos - pelvisPos, -dir);
+        Vec3 torsoFwd  = safeNorm(up - torsoUp * up.dot(torsoUp), up);
+        Vec3 torsoRgt  = safeNorm(torsoFwd.cross(torsoUp), skRight);
+
+        Vec3 headPos = chestPos + torsoUp * 0.165f + torsoFwd * (luge ? 0.07f : 0.02f);
+        Vec3 headFwd = luge ? safeNorm(dir * 0.85f + up * 0.5f, up) : safeNorm(up + dir * 0.15f, up);
+        Vec3 headUp  = luge ? safeNorm(up * 0.85f - dir * 0.5f, up) : safeNorm(-dir + up * 0.15f, -dir);
+
+        Vec3 hipL = pelvisPos - torsoRgt * 0.102f;
+        Vec3 hipR = pelvisPos + torsoRgt * 0.102f;
+        Vec3 toeDir  = safeNorm(up * 0.9f + dir * 0.42f, up);
+        Vec3 soleOut = -dir;
+        float reach = THIGH_LEN + SHIN_LEN - 0.035f;
+        Mat4 shoeMatL = frameFromFwdUp(toeDir, soleOut, hipL + dir * (reach + ANKLE_HEIGHT) - torsoRgt * 0.015f + up * 0.005f);
+        Mat4 shoeMatR = frameFromFwdUp(toeDir, soleOut, hipR + dir * (reach + ANKLE_HEIGHT - 0.03f) + torsoRgt * 0.015f + up * 0.03f);
+        Vec3 ankL = shoeMatL.transformPoint({ANKLE_X_OFF, ANKLE_HEIGHT, 0.0f});
+        Vec3 ankR = shoeMatR.transformPoint({ANKLE_X_OFF, ANKLE_HEIGHT, 0.0f});
+        IKResult legL = solveTwoBoneIK(hipL, ankL, THIGH_LEN, SHIN_LEN, up);
+        IKResult legR = solveTwoBoneIK(hipR, ankR, THIGH_LEN, SHIN_LEN, up);
+
+        Vec3 shoL = chestPos - torsoRgt * 0.195f - torsoUp * 0.065f;
+        Vec3 shoR = chestPos + torsoRgt * 0.195f - torsoUp * 0.065f;
+        Vec3 wL, wR, elbPoleL, elbPoleR;
+        if (luge) {
+            // Hands on the rails beside the hips
+            wL = pelvisPos - torsoRgt * (DECK_HALF_W + 0.05f) - up * 0.09f - dir * 0.02f;
+            wR = pelvisPos + torsoRgt * (DECK_HALF_W + 0.05f) - up * 0.09f - dir * 0.02f;
+            elbPoleL = safeNorm(-torsoRgt - dir * 0.4f, -torsoRgt);
+            elbPoleR = safeNorm( torsoRgt - dir * 0.4f,  torsoRgt);
+        } else {
+            // Arms crossed on the chest
+            Vec3 c = chestPos - torsoUp * 0.13f + torsoFwd * 0.155f;
+            wL = c + torsoRgt * 0.085f + torsoUp * 0.03f;
+            wR = c - torsoRgt * 0.085f - torsoUp * 0.03f;
+            elbPoleL = safeNorm(-torsoRgt - torsoUp * 0.5f, -torsoRgt);
+            elbPoleR = safeNorm( torsoRgt - torsoUp * 0.5f,  torsoRgt);
+        }
+        IKResult armL = solveTwoBoneIK(shoL, wL, UARM_LEN, FARM_LEN, elbPoleL);
+        IKResult armR = solveTwoBoneIK(shoR, wR, UARM_LEN, FARM_LEN, elbPoleR);
+        Mat4 handMatL = frameFromFwdUp(-torsoRgt, safeNorm(armL.end - armL.mid, torsoUp), armL.end);
+        Mat4 handMatR = frameFromFwdUp( torsoRgt, safeNorm(armR.end - armR.mid, torsoUp), armR.end);
+
+        submitFromAnimPose(pelvisPos, chestPos, torsoFwd, torsoUp, torsoRgt,
+                           headPos, headFwd, headUp,
+                           hipL, legL.mid, legL.end, shoeMatL,
+                           hipR, legR.mid, legR.end, shoeMatR,
+                           shoL, armL.mid, armL.end, handMatL,
+                           shoR, armR.mid, armR.end, handMatR,
+                           elbPoleL, elbPoleR, 0.0f, 0.0f);
+        return;
+    }
+
+    // ========================================================================
     //  MODE C: Full EA Skate 3 Skateboarding (+ Caveman, Fakie Rollback, Wallride & Skitching!)
     // ========================================================================
     const bool inAir      = (s.state == S_AIR) && !wallriding;

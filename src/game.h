@@ -178,6 +178,7 @@ private:
     float m_boardFlexVel = 0.0f;
     float m_pumpSquat = 0.0f;
     float m_speedTuck = 0.0f;
+    LayKind m_lay = LAY_NONE;
     float m_windmilling = 0.0f;
     float m_pushImpulse = 0.0f;
     float m_flickAnkle = 0.0f;

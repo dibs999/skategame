@@ -2070,6 +2070,28 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
         m_skitchCarIdx = -1;
     }
 
+    // Coffin / Luge: hold both grabs while rolling to lie down, add push (W / A) for the luge
+    {
+        bool wantLay = in.grabLeftHeld && in.grabRightHeld && !m_reverting && !m_powersliding;
+        if (m_lay == LAY_NONE) {
+            if (wantLay && m_horizSpeed > 2.2f) {
+                m_lay = LAY_COFFIN;
+                m_pushTimer = 0.0f;
+                if (m_line.recordTrick("COFFIN", "COFFIN", 150)) emitAudio(AUD_MULT_UP, 0.9f);
+            }
+        } else if (!wantLay || m_horizSpeed < 0.9f) {
+            m_lay = LAY_NONE;
+            m_footShuffle = std::max(m_footShuffle, 0.6f);
+        } else if (in.pushHeld && m_lay != LAY_LUGE) {
+            m_lay = LAY_LUGE;
+            if (m_line.recordTrick("LUGE", "LUGE", 200)) emitAudio(AUD_MULT_UP, 0.9f);
+        } else if (!in.pushHeld && m_lay != LAY_COFFIN) {
+            m_lay = LAY_COFFIN;
+        }
+    }
+    const bool lying = (m_lay != LAY_NONE);
+    if (lying) m_line.addLivePoints((m_lay == LAY_LUGE ? 60.0f : 40.0f) * clampf(m_horizSpeed / 8.0f, 0.0f, 1.5f) * dt);
+
     // Pre-pop keyboard trick buffer (if player taps Arrow while holding crouch)
     if (in.kbTrickPressed && !in.deckCyclePressed && !in.todCyclePressed) {
         m_bufferedFlip = FlickIt::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, in.kbTrickDoubleTap,
@@ -2078,7 +2100,7 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
     }
 
     // Snappier Skate 3 crouch-to-pop anticipation (keyboard crouch OR Flick-It load)
-    float targetCrouch = std::max(in.crouchHeld ? 1.0f : 0.0f, m_flick.crouchLoad());
+    float targetCrouch = lying ? 0.0f : std::max(in.crouchHeld ? 1.0f : 0.0f, m_flick.crouchLoad());
     m_crouch = dampf(m_crouch, targetCrouch, targetCrouch > m_crouch ? 12.5f : 18.0f, dt);
 
     // Pre-pop spin windup while crouched (hold A/D before pop for fast 360/540/720!)
@@ -2089,7 +2111,7 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
     }
 
     // Hippie Jump on flat ground only; on ramps/bowls, Shift(pump)+Space pops a clean ollie!
-    if (in.hippieJumpPressed) {
+    if (in.hippieJumpPressed && !lying) {
         if (m_onTransition || m_supNormal.y < 0.92f) {
             doOllie(clampf(0.80f + m_crouch * 0.20f, 0.80f, 1.0f), in.nollieMod, FLIP_NONE, world);
         } else {
@@ -2099,30 +2121,30 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
     }
 
     // Flick-It pop!
-    if (fr.triggered) {
+    if (fr.triggered && !lying) {
         doOllie(fr.popPower, fr.isNollie || in.nollieMod, fr.flip, world);
         return;
     }
     // Keyboard crouch-release (even 1-frame Space tap!) or Space press while already crouched!
-    if (in.crouchReleased && m_crouch > 0.01f) {
+    if (!lying && in.crouchReleased && m_crouch > 0.01f) {
         doOllie(clampf(0.56f + m_crouch * 0.44f, 0.56f, 1.0f), in.nollieMod, FLIP_NONE, world);
         return;
     }
-    if (in.popPressed && (!in.crouchHeld || m_crouch > 0.25f)) {
+    if (!lying && in.popPressed && (!in.crouchHeld || m_crouch > 0.25f)) {
         doOllie(clampf(0.64f + m_crouch * 0.36f, 0.64f, 1.0f), in.nollieMod, FLIP_NONE, world);
         return;
     }
 
     // Enter Manual / Nose Manual from ground
     int manIntent = m_flick.manualIntent();
-    if ((in.manualBackHeld || in.manualFrontHeld || manIntent != 0) && m_horizSpeed > 1.6f) {
+    if (!lying && (in.manualBackHeld || in.manualFrontHeld || manIntent != 0) && m_horizSpeed > 1.6f) {
         bool nose = in.manualFrontHeld || (manIntent < 0);
         enterManual(nose);
         return;
     }
 
     // Revert on ground (or landing save!)
-    if (in.revertPressed && !m_powersliding && (m_revertSaveWindow > 0.0f || std::fabs(in.steer) < 0.45f)) {
+    if (!lying && in.revertPressed && !m_powersliding && (m_revertSaveWindow > 0.0f || std::fabs(in.steer) < 0.45f)) {
         tryRevert();
     }
     if (m_reverting) {
@@ -2209,7 +2231,7 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
 
     float cap = in.sprintHeld ? SPRINT_PUSH_CAP : PUSH_CAP;
     if ((in.pushTap || in.mongoPushTap || (in.pushHeld && m_pushTimer <= 0.0f)) &&
-        curHorizSpd < cap && !m_powersliding && uphillPushScale > 0.05f) {
+        curHorizSpd < cap && !m_powersliding && !lying && uphillPushScale > 0.05f) {
         if (m_pushTimer <= 0.0f) {
             m_pushTimer = m_pushDur;
             m_mongoPush = in.mongoPushTap || m_isSwitch;
@@ -2257,7 +2279,7 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
 
     // 6. Carving & Wheel-Aligned Lateral Grip along the NEW m_yaw!
     curHorizSpd = std::hypot(m_vel.x, m_vel.z);
-    bool wantPowerslide = in.powerslideHeld && curHorizSpd > 3.6f && !m_reverting;
+    bool wantPowerslide = in.powerslideHeld && curHorizSpd > 3.6f && !m_reverting && !lying;
     if (wantPowerslide && !m_powersliding) {
         emitAudio(AUD_POWERSLIDE_BURST, clampf(curHorizSpd / 12.0f, 0.4f, 1.0f));
         m_powerslideScoreTimer = 0.0f;
@@ -2267,6 +2289,7 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
     float steer = in.steer;
     float yawRate = steer * (2.35f - clampf(curHorizSpd * 0.042f, 0.0f, 0.92f));
     if (m_powersliding) yawRate *= 0.45f;
+    if (lying) yawRate *= 0.5f;
     if (!m_reverting) m_yaw = wrapAngle(m_yaw + yawRate * dt);
     m_bodyYaw = m_yaw;
 
@@ -2343,6 +2366,8 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
     else if (sup.surf == SURF_WOOD) rollFric = 0.13f; // fast Skatelite mega-ramp!
     else if (sup.surf == SURF_GRASS) rollFric = 2.60f;
     rollFric *= lerpf(1.0f, 0.36f, m_speedTuck); // aerodynamic speed tuck cuts drag sharply!
+    if (m_lay == LAY_LUGE) rollFric *= 0.45f;
+    else if (m_lay == LAY_COFFIN) rollFric *= 0.7f;
     if (in.brakeHeld && !m_powersliding) rollFric += 3.2f;
     m_vel -= m_vel * (rollFric * dt);
 
@@ -3342,6 +3367,7 @@ void Game::stepSubstep(float dt, World& world, LivingWorld* living) {
     if (m_state != S_GROUND && m_state != S_MANUAL) {
         m_carveLean = dampf(m_carveLean, m_lean, 7.0f, dt);
     }
+    if (m_state != S_GROUND || m_skitching || m_dropperActive) m_lay = LAY_NONE;
 
     m_crouchVis = dampf(m_crouchVis, std::max(m_crouch, m_pumpSquat), 16.0f, dt);
 
@@ -3388,7 +3414,7 @@ void Game::stepSubstep(float dt, World& world, LivingWorld* living) {
     }
 
     // Update live Own-The-Spot challenge score & Board Sales on clean bank
-    bool keepLineAlive = (m_state == S_AIR || m_state == S_GRIND || m_state == S_MANUAL || m_state == S_LIP || m_skitching);
+    bool keepLineAlive = (m_state == S_AIR || m_state == S_GRIND || m_state == S_MANUAL || m_state == S_LIP || m_skitching || m_lay != LAY_NONE);
     if (m_line.update(dt, keepLineAlive)) {
         int banked = m_line.lastBankedScore();
         evaluateSpotScore(banked);
@@ -3550,6 +3576,7 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
 
     // V3 AAA gameplay & animation extensions
     m_render.skitching    = m_skitching;
+    m_render.lay          = m_lay;
     m_render.wallriding   = m_wallriding;
     m_render.wallrideSide = m_wallrideSide;
     m_render.slowMo       = m_manualSlowMo || (m_slowMoTimer > 0.0f);
