@@ -364,44 +364,45 @@ bool lotAreaFree(const WorldBuildContext& ctx, float x0, float z0, float x1, flo
     return true;
 }
 
-// Downtown lot dressing: brick paving bands across the travertine and lawn planters with trees
-// in the open patches between the existing obstacle lines.
-void dressDowntownLot(WorldBuildContext& ctx) {
+// Lot dressing for an existing plaza: brick paving bands across the paving and lawn planters with
+// trees in the open patches between the existing obstacle lines. `keepClear` (x, z, radius) stays empty.
+void dressPlazaLot(WorldBuildContext& ctx, float x0, float z0, float x1, float z1,
+                   std::initializer_list<float> bandZs, std::initializer_list<float> bandXs,
+                   const Vec3& keepClear, unsigned seed, int maxPlanters) {
     using namespace WorldLayout;
     const Vec3 brickTint{0.92f, 0.62f, 0.52f};
-    auto band = [&](float x0, float z0, float x1, float z1) {
+    auto band = [&](float bx0, float bz0, float bx1, float bz1) {
         // Split around the sunken amphitheater so no band floats over the pit
         const float step = 2.0f;
-        const bool alongX = (x1 - x0) >= (z1 - z0);
-        float a0 = alongX ? x0 : z0, a1 = alongX ? x1 : z1, run = a0;
+        const bool alongX = (bx1 - bx0) >= (bz1 - bz0);
+        float a0 = alongX ? bx0 : bz0, a1 = alongX ? bx1 : bz1, run = a0;
         auto inPit = [&](float a) {
-            float bx0 = alongX ? a : x0, bx1 = alongX ? a + step : x1;
-            float bz0 = alongX ? z0 : a, bz1 = alongX ? z1 : a + step;
-            return bx0 < AMPHI_CUT_X1 + 0.6f && bx1 > AMPHI_CUT_X0 - 0.6f &&
-                   bz0 < AMPHI_CUT_Z1 + 0.6f && bz1 > AMPHI_CUT_Z0 - 0.6f;
+            float px0 = alongX ? a : bx0, px1 = alongX ? a + step : bx1;
+            float pz0 = alongX ? bz0 : a, pz1 = alongX ? bz1 : a + step;
+            return px0 < AMPHI_CUT_X1 + 0.6f && px1 > AMPHI_CUT_X0 - 0.6f &&
+                   pz0 < AMPHI_CUT_Z1 + 0.6f && pz1 > AMPHI_CUT_Z0 - 0.6f;
         };
         auto flush = [&](float a, float b) {
             if (b - a < 0.5f) return;
-            if (alongX) world_lot::paveRect(ctx, a, z0, b, z1, 0.035f, MAT_BRICK, brickTint, 0.42f);
-            else        world_lot::paveRect(ctx, x0, a, x1, b, 0.035f, MAT_BRICK, brickTint, 0.42f);
+            if (alongX) world_lot::paveRect(ctx, a, bz0, b, bz1, 0.035f, MAT_BRICK, brickTint, 0.42f);
+            else        world_lot::paveRect(ctx, bx0, a, bx1, b, 0.035f, MAT_BRICK, brickTint, 0.42f);
         };
         for (float a = a0; a < a1; a += step) {
             if (inPit(a)) { flush(run, a); run = a + step; }
         }
         flush(run, a1);
     };
-    for (float z : {-30.0f, -6.0f, 24.0f, 70.0f}) band(D1_X0 + 2.2f, z - 0.8f, D1_X1 - 1.5f, z + 0.8f);
-    for (float x : {-70.0f, -34.0f, -18.0f})      band(x - 0.8f, D1_Z0 + 0.2f, x + 0.8f, D1_Z1 - 0.2f);
+    for (float z : bandZs) band(x0 + 2.2f, z - 0.8f, x1 - 1.5f, z + 0.8f);
+    for (float x : bandXs) band(x - 0.8f, z0 + 0.2f, x + 0.8f, z1 - 0.2f);
 
-    // Planters: scan a coarse grid, keep the spawn runway and warp point clear
-    LotRng rng{9107u};
+    LotRng rng{seed};
     int placed = 0;
-    for (float z = D1_Z0 + 6.0f; z < D1_Z1 - 8.0f && placed < 8; z += 8.0f) {
-        for (float x = D1_X0 + 8.0f; x < D1_X1 - 12.0f && placed < 8; x += 9.0f) {
+    for (float z = z0 + 6.0f; z < z1 - 8.0f && placed < maxPlanters; z += 8.0f) {
+        for (float x = x0 + 8.0f; x < x1 - 12.0f && placed < maxPlanters; x += 9.0f) {
             const bool alongX = rng.f() < 0.6f;
             const float w = alongX ? 6.5f : 3.2f, d = alongX ? 3.2f : 6.5f;
             const float px = x + rng.r(-2.0f, 2.0f), pz = z + rng.r(-2.0f, 2.0f);
-            if (std::hypot(px + 0.5f * w + 58.0f, pz + 0.5f * d - 24.0f) < 14.0f) continue;
+            if (std::hypot(px + 0.5f * w - keepClear.x, pz + 0.5f * d - keepClear.y) < keepClear.z) continue;
             if (!lotAreaFree(ctx, px, pz, px + w, pz + d, 2.4f)) continue;
             world_lot::addLawnPlanter(ctx, px, pz, px + w, pz + d, 0.0f, 0.45f, 2, rng);
             placed++;
@@ -1530,7 +1531,8 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         }
     }
 
-    dressDowntownLot(ctx);
+    dressPlazaLot(ctx, WorldLayout::D1_X0, WorldLayout::D1_Z0, WorldLayout::D1_X1, WorldLayout::D1_Z1,
+                  {-30.0f, -6.0f, 24.0f, 70.0f}, {-70.0f, -34.0f, -18.0f}, {-58.0f, 24.0f, 14.0f}, 9107u, 8);
 }
 
 // ============================================================================
