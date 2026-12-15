@@ -361,7 +361,7 @@ private:
     // Cosmetics, settings reflection & menu/pause toggles
     int m_outfitIdx = 0;
     int m_deckIdx = 0;
-    TimeOfDay m_tod = TOD_GOLDEN;
+    TimeOfDay m_tod = TOD_NOON;
     bool m_muted = false;
     bool m_showGuide = false;
     bool m_paused = false;

@@ -2442,7 +2442,7 @@ static Material buildGrass(Scratch& s) {
             float blades = s.n1[idx];
             float tufts = hash2f(x >> 1, y >> 1, 4783u);
 
-            Vec3 c = rgb(72, 134, 48).lerp(rgb(108, 156, 56), patch) * stripeU[x];
+            Vec3 c = rgb(58, 98, 42).lerp(rgb(88, 118, 50), patch) * stripeU[x];
             c = c.lerp(rgb(76, 62, 42), smoothstep(0.32f, 0.06f, blades) * 0.55f);
             c = c * (0.82f + tufts * 0.34f);
 
@@ -2452,9 +2452,9 @@ static Material buildGrass(Scratch& s) {
                      clampf(0.80f + (1.0f - tufts) * 0.14f, 0.72f, 0.95f), 0.0f);
         }
     }
-    buildNormalMap(s, W, W, 2.4f, true);
+    buildNormalMap(s, W, W, 1.3f, true);
     return makeMat(uploadAlbedo(s.albedo, W, W), uploadTex(s.normal, W, W), uploadTex(s.orm, W, W),
-                   0.82f, 0.0f, 0.95f);
+                   0.82f, 0.0f, 0.55f);
 }
 
 static Material buildOceanWater(Scratch& s) {

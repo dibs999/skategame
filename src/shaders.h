@@ -364,7 +364,8 @@ void main() {
     }
 
     vec3 geoN = safeNorm(vNormal, vec3(0.0, 1.0, 0.0));
-    if (!gl_FrontFacing) geoN = -geoN;
+    // Cutout cards (foliage) carry transferred canopy normals: keep them on back faces too
+    if (!gl_FrontFacing && uAlphaCutout == 0) geoN = -geoN;
     vec3 N = perturbNormal(geoN, vUV);
 
     float ao = clamp(vColor.a, 0.0, 1.0);
