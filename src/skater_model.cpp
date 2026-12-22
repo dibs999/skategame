@@ -266,14 +266,9 @@ inline float deckCenterY(float x, float z) {
     float tipFade = 1.0f - 0.45f * smoothstep(0.24f, 0.395f, std::fabs(x));
     float concave = 0.0095f * std::pow(zn, 2.15f) * tipFade;
 
-    float kick = 0.0f;
-    if (x > 0.215f) {
-        float nt = clampf((x - 0.215f) / (DECK_NOSE_X - 0.215f), 0.0f, 1.0f);
-        kick = 0.046f * (nt * nt * (1.35f - 0.35f * nt));
-    } else if (x < -0.212f) {
-        float tt = clampf((-0.212f - x) / (-0.212f - DECK_TAIL_X), 0.0f, 1.0f);
-        kick = 0.039f * (tt * tt * (1.35f - 0.35f * tt));
-    }
+    // Short bend behind the bolts, then straight up (same numbers as tools/blender/board.py)
+    auto ramp = [](float d, float slope) { return d <= 0.0f ? 0.0f : (d < 0.055f ? slope * d * d / 0.110f : slope * (d - 0.0275f)); };
+    const float kick = ramp(x - 0.250f, 0.38386f) + ramp(-0.245f - x, 0.35412f);
     return concave + kick;
 }
 
@@ -848,363 +843,6 @@ inline void emitDraw(std::vector<DrawItem>& out, const Mesh& mesh,
     out.push_back(d);
 }
 
-// ============================================================================
-//  1. Pro Skateboard Mesh Builders (Dynamic Flex + Boardslide Wear Ready)
-// ============================================================================
-
-void buildDeckGeometry(LocalMeshBuilder& outGripMb,
-                       LocalMeshBuilder& outPlyMb,
-                       LocalMeshBuilder& outBottomMb,
-                       Mesh& outBolts, int& trisAcc) {
-    std::vector<float> xs;
-    xs.reserve(27);
-    const int kTailN = 6;
-    const int kMidN  = 10;
-    const int kNoseN = 6;
-    for (int i = 0; i < kTailN; i++) {
-        float t = (float)i / (float)kTailN;
-        float e = 1.0f - std::cos(t * PI * 0.5f);
-        xs.push_back(lerpf(DECK_TAIL_X + 0.004f, -0.225f, e));
-    }
-    for (int i = 0; i <= kMidN; i++) {
-        float t = (float)i / (float)kMidN;
-        xs.push_back(lerpf(-0.225f, 0.230f, t));
-    }
-    for (int i = 1; i <= kNoseN; i++) {
-        float t = (float)i / (float)kNoseN;
-        float e = std::sin(t * PI * 0.5f);
-        xs.push_back(lerpf(0.230f, DECK_NOSE_X - 0.004f, e));
-    }
-
-    const int nx = (int)xs.size();
-    const int nz = 10;
-    const float insetScale = 0.986f;
-
-    // (a) Top Grip-Tape Mesh
-    {
-        LocalMeshBuilder& mb = outGripMb;
-        for (int ix = 0; ix < nx; ix++) {
-            float x = xs[ix];
-            float hw = deckHalfWidth(x) * insetScale;
-            for (int iz = 0; iz <= nz; iz++) {
-                float tz = (float)iz / (float)nz;
-                float z = lerpf(-hw, hw, tz);
-                Vec3 pos(x, deckTopY(x, z), z);
-                Vec3 n = deckTopNormal(x, z);
-                Vec2 uv((x - DECK_TAIL_X) / (DECK_NOSE_X - DECK_TAIL_X) * 2.2f,
-                        (z / DECK_HALF_W * 0.5f + 0.5f) * 0.7f);
-                float dF = std::hypot(x - TRUCK_X, z);
-                float dR = std::hypot(x + TRUCK_X, z);
-                float boltAO = 1.0f - 0.14f * std::exp(-std::min(dF, dR) * 18.0f);
-                float edgeAO = 1.0f - 0.10f * std::pow(std::fabs(tz * 2.0f - 1.0f), 3.0f);
-                mb.addVert(pos, n, uv, {1.0f, 1.0f, 1.0f}, boltAO * edgeAO);
-            }
-        }
-        int stride = nz + 1;
-        for (int ix = 0; ix < nx - 1; ix++) {
-            for (int iz = 0; iz < nz; iz++) {
-                unsigned a = (unsigned)(ix * stride + iz);
-                unsigned b = (unsigned)(ix * stride + iz + 1);
-                unsigned c = (unsigned)((ix + 1) * stride + iz + 1);
-                unsigned d = (unsigned)((ix + 1) * stride + iz);
-                mb.addQuad(a, b, c, d);
-            }
-        }
-        unsigned tailTip = mb.addVert({DECK_TAIL_X + 0.001f, deckTopY(DECK_TAIL_X, 0.0f), 0.0f},
-                                      deckTopNormal(DECK_TAIL_X + 0.01f, 0.0f),
-                                      {0.0f, 0.35f}, {1, 1, 1}, 0.90f);
-        for (int iz = 0; iz < nz; iz++) mb.addTri(tailTip, (unsigned)(iz + 1), (unsigned)iz);
-        unsigned noseTip = mb.addVert({DECK_NOSE_X - 0.001f, deckTopY(DECK_NOSE_X, 0.0f), 0.0f},
-                                      deckTopNormal(DECK_NOSE_X - 0.01f, 0.0f),
-                                      {2.2f, 0.35f}, {1, 1, 1}, 0.90f);
-        unsigned lastRow = (unsigned)((nx - 1) * stride);
-        for (int iz = 0; iz < nz; iz++) mb.addTri(noseTip, lastRow + (unsigned)iz, lastRow + (unsigned)(iz + 1));
-        mb.recomputeSmoothNormals(0, mb.verts.size());
-        mb.computeTangents();
-    }
-
-    // (b) Bottom Pro Graphic Mesh
-    {
-        LocalMeshBuilder& mb = outBottomMb;
-        for (int ix = 0; ix < nx; ix++) {
-            float x = xs[ix];
-            float hw = deckHalfWidth(x) * insetScale;
-            for (int iz = 0; iz <= nz; iz++) {
-                float tz = (float)iz / (float)nz;
-                float z = lerpf(-hw, hw, tz);
-                Vec3 pos(x, deckBotY(x, z), z);
-                Vec3 n = -deckTopNormal(x, z);
-                Vec2 uv(0.5f - (z / DECK_HALF_W) * 0.5f,
-                        (x - DECK_TAIL_X) / (DECK_NOSE_X - DECK_TAIL_X));
-                float dF = std::max(std::fabs(x - TRUCK_X) / 0.040f, std::fabs(z) / 0.032f);
-                float dR = std::max(std::fabs(x + TRUCK_X) / 0.040f, std::fabs(z) / 0.032f);
-                float truckAO = 1.0f - 0.42f * (1.0f - smoothstep(0.85f, 1.45f, std::min(dF, dR)));
-                mb.addVert(pos, n, uv, {1.0f, 1.0f, 1.0f}, truckAO);
-            }
-        }
-        int stride = nz + 1;
-        for (int ix = 0; ix < nx - 1; ix++) {
-            for (int iz = 0; iz < nz; iz++) {
-                unsigned a = (unsigned)(ix * stride + iz);
-                unsigned b = (unsigned)(ix * stride + iz + 1);
-                unsigned c = (unsigned)((ix + 1) * stride + iz + 1);
-                unsigned d = (unsigned)((ix + 1) * stride + iz);
-                mb.addQuad(a, d, c, b);
-            }
-        }
-        unsigned tailTip = mb.addVert({DECK_TAIL_X + 0.001f, deckBotY(DECK_TAIL_X, 0.0f), 0.0f},
-                                      -deckTopNormal(DECK_TAIL_X + 0.01f, 0.0f),
-                                      {0.5f, 0.0f}, {1, 1, 1}, 0.90f);
-        for (int iz = 0; iz < nz; iz++) mb.addTri(tailTip, (unsigned)iz, (unsigned)(iz + 1));
-        unsigned noseTip = mb.addVert({DECK_NOSE_X - 0.001f, deckBotY(DECK_NOSE_X, 0.0f), 0.0f},
-                                      -deckTopNormal(DECK_NOSE_X - 0.01f, 0.0f),
-                                      {0.5f, 1.0f}, {1, 1, 1}, 0.90f);
-        unsigned lastRow = (unsigned)((nx - 1) * stride);
-        for (int iz = 0; iz < nz; iz++) mb.addTri(noseTip, lastRow + (unsigned)(iz + 1), lastRow + (unsigned)iz);
-        mb.recomputeSmoothNormals(0, mb.verts.size());
-        mb.computeTangents();
-    }
-
-    // (c) 7-Ply Laminated Stained Maple Beveled Perimeter Rim
-    {
-        std::vector<Vec2> loop;
-        loop.reserve(72);
-        for (int ix = 0; ix < nx; ix++) loop.push_back({xs[ix], deckHalfWidth(xs[ix])});
-        loop.push_back({DECK_NOSE_X, 0.0f});
-        for (int ix = nx - 1; ix >= 0; ix--) loop.push_back({xs[ix], -deckHalfWidth(xs[ix])});
-        loop.push_back({DECK_TAIL_X, 0.0f});
-
-        const int nP = (int)loop.size();
-        struct RimLevel { float s; float yFrac; float v; float ao; };
-        const RimLevel levels[4] = {
-            {insetScale, -0.50f, 0.00f, 0.84f},
-            {1.000f,     -0.28f, 0.25f, 0.95f},
-            {1.000f,      0.28f, 0.75f, 1.00f},
-            {insetScale,  0.50f, 1.00f, 0.92f}
-        };
-
-        LocalMeshBuilder& mb = outPlyMb;
-        float arcLen = 0.0f;
-        std::vector<float> arc(nP + 1, 0.0f);
-        for (int i = 0; i < nP; i++) {
-            Vec2 d = loop[(i + 1) % nP] - loop[i];
-            arcLen += d.len();
-            arc[i + 1] = arcLen;
-        }
-
-        for (int lv = 0; lv < 4; lv++) {
-            for (int i = 0; i <= nP; i++) {
-                Vec2 p = loop[i % nP];
-                float x = p.x * (levels[lv].s < 1.0f ? 0.996f : 1.0f);
-                float z = p.y * levels[lv].s;
-                float cy = deckCenterY(p.x, p.y);
-                Vec3 pos(x, cy + levels[lv].yFrac * DECK_THICK, z);
-                Vec2 prev = loop[(i - 1 + nP) % nP];
-                Vec2 next = loop[(i + 1) % nP];
-                Vec2 tang = (next - prev).normalized();
-                Vec3 outN = Vec3(-tang.y, levels[lv].yFrac * 0.45f, tang.x).normalized();
-                mb.addVert(pos, outN, {arc[i] * 2.2f, levels[lv].v}, {1, 1, 1}, levels[lv].ao);
-            }
-        }
-
-        int stride = nP + 1;
-        for (int lv = 0; lv < 3; lv++) {
-            unsigned r0 = (unsigned)(lv * stride);
-            unsigned r1 = (unsigned)((lv + 1) * stride);
-            for (int i = 0; i < nP; i++) {
-                mb.addQuad(r0 + (unsigned)i, r0 + (unsigned)(i + 1),
-                           r1 + (unsigned)(i + 1), r1 + (unsigned)i);
-            }
-        }
-        mb.recomputeSmoothNormals(0, mb.verts.size(), 4, stride);
-        mb.computeTangents();
-    }
-
-    // (d) 8 Countersunk Phillips Hardware Bolts (Front 2 gold-tinted nose markers)
-    {
-        LocalMeshBuilder mb;
-        const float truckXs[2] = {TRUCK_X, -TRUCK_X};
-        const float boltDx[2]  = {0.027f, -0.027f};
-        const float boltDz[2]  = {-0.021f, 0.021f};
-        for (int ti = 0; ti < 2; ti++) {
-            for (int bx = 0; bx < 2; bx++) {
-                for (int bz = 0; bz < 2; bz++) {
-                    float x = truckXs[ti] + boltDx[bx];
-                    float z = boltDz[bz];
-                    float y = deckTopY(x, z);
-                    Vec3 n = deckTopNormal(x, z);
-                    Vec3 u = (Vec3(0.0f, 0.0f, 1.0f) - n * n.z).normalized();
-                    Vec3 v = n.cross(u).normalized();
-                    bool noseMarker = (ti == 0 && bx == 0);
-                    Vec3 col = noseMarker ? Vec3(1.0f, 0.80f, 0.28f) : Vec3(0.86f, 0.88f, 0.92f);
-                    std::vector<LocalMeshBuilder::LathePt> prof = {
-                        {0.0048f, -0.0004f, 0.0f, 0.74f, col},
-                        {0.0046f,  0.0014f, 0.6f, 0.96f, col},
-                        {0.0004f,  0.0012f, 1.0f, 0.60f, col * 0.55f}
-                    };
-                    mb.addLathe({x, y, z}, u, v, n, prof, 6);
-                }
-            }
-        }
-        int t = 0;
-        outBolts = mb.upload(&t);
-        trisAcc += t;
-    }
-}
-
-void buildTruckMeshes(Mesh& outBase, Mesh& outBushing, Mesh& outHanger, int& trisAcc) {
-    // (a) Static Truck Baseplate + 4 Locknuts + Pivot Cup + Kingpin + Washers
-    {
-        LocalMeshBuilder mb;
-        mb.addBevelBox({0.0f, -0.0105f, 0.0f}, {0.036f, 0.0048f, 0.028f}, 0.0018f,
-                       {0.92f, 0.93f, 0.96f}, 0.95f);
-        const float dx[2] = {0.027f, -0.027f};
-        const float dz[2] = {-0.021f, 0.021f};
-        for (int i = 0; i < 2; i++) {
-            for (int j = 0; j < 2; j++) {
-                mb.addCylinder({dx[i], -0.015f, dz[j]}, {dx[i], -0.0205f, dz[j]},
-                               0.0042f, 0.0040f, 6, false, true, {0.75f, 0.77f, 0.80f}, 0.78f, 0.92f);
-            }
-        }
-        mb.addCylinder({0.022f, -0.014f, 0.0f}, {0.027f, -0.031f, 0.0f},
-                       0.0105f, 0.0085f, 8, false, true, {0.86f, 0.88f, 0.92f}, 0.75f, 0.90f);
-        mb.addCylinder({0.026f, -0.028f, 0.0f}, {0.028f, -0.033f, 0.0f},
-                       0.0068f, 0.0062f, 8, false, true, {0.18f, 0.18f, 0.20f}, 0.65f, 0.80f);
-
-        Vec3 kpBase(-0.005f, -0.014f, 0.0f);
-        Vec3 kpDir = Vec3(-0.34f, -0.94f, 0.0f).normalized();
-        Vec3 kpTip = kpBase + kpDir * 0.044f;
-
-        mb.addCylinder(kpBase, kpTip, 0.0048f, 0.0048f, 6, false, true,
-                       {0.78f, 0.80f, 0.84f}, 0.75f, 0.95f);
-        Vec3 w0 = kpBase + kpDir * 0.004f;
-        Vec3 w1 = kpBase + kpDir * 0.032f;
-        mb.addCylinder(w0, w0 + kpDir * 0.0028f, 0.0128f, 0.0128f, 8, true, true,
-                       {0.92f, 0.94f, 0.98f}, 0.85f, 0.96f);
-        mb.addCylinder(w1, w1 + kpDir * 0.0028f, 0.0112f, 0.0112f, 8, true, true,
-                       {0.92f, 0.94f, 0.98f}, 0.85f, 0.96f);
-        Vec3 kn0 = kpBase + kpDir * 0.0348f;
-        mb.addCylinder(kn0, kn0 + kpDir * 0.0072f, 0.0085f, 0.0082f, 6, true, true,
-                       {0.94f, 0.95f, 0.98f}, 0.88f, 1.0f);
-
-        int t = 0;
-        outBase = mb.upload(&t);
-        trisAcc += t * 2;
-    }
-
-    // (b) Colored Polyurethane Bottom Barrel & Top Cone Bushings (squished around kingpin center!)
-    {
-        LocalMeshBuilder mb;
-        Vec3 kpBase(-0.005f, -0.014f, 0.0f);
-        Vec3 kpDir = Vec3(-0.34f, -0.94f, 0.0f).normalized();
-        Vec3 b0 = kpBase + kpDir * 0.0068f;
-        Vec3 b1 = kpBase + kpDir * 0.0175f;
-        mb.addCylinder(b0, b1, 0.0124f, 0.0120f, 10, true, true, {1.0f, 1.0f, 1.0f}, 0.82f, 0.95f);
-        Vec3 c0 = kpBase + kpDir * 0.0225f;
-        Vec3 c1 = kpBase + kpDir * 0.0320f;
-        mb.addCylinder(c0, c1, 0.0120f, 0.0094f, 10, true, true, {1.0f, 1.0f, 1.0f}, 0.92f, 0.98f);
-        int t = 0;
-        outBushing = mb.upload(&t);
-        trisAcc += t * 2;
-    }
-
-    // (c) Dynamic Tapered Wing Hanger + Pivot Pin + Full Axle + Hex Locknuts
-    {
-        LocalMeshBuilder mb;
-        const int nStations = 9;
-        std::vector<LocalMeshBuilder::LoftRing> rings;
-        rings.reserve(nStations);
-        for (int i = 0; i < nStations; i++) {
-            float tz = lerpf(-1.0f, 1.0f, (float)i / (float)(nStations - 1));
-            float az = std::fabs(tz);
-            float wing = 1.0f - 0.58f * smoothstep(0.18f, 0.92f, az);
-            float z = tz * 0.068f;
-            float cy = lerpf(-0.0445f, AXLE_Y, smoothstep(0.20f, 0.78f, az));
-            float cx = lerpf(0.002f, 0.0f, smoothstep(0.15f, 0.75f, az));
-
-            LocalMeshBuilder::LoftRing rg;
-            rg.center = {cx, cy, z};
-            rg.axisU = {1.0f, 0.0f, 0.0f};
-            rg.axisV = {0.0f, 1.0f, 0.0f};
-            rg.rx = 0.0135f * wing + 0.0045f;
-            rg.rz = 0.0125f * wing + 0.0045f;
-            rg.vCoord = tz * 0.5f + 0.5f;
-            rg.ao = lerpf(0.84f, 0.98f, az);
-            rg.rgb = {0.93f, 0.94f, 0.97f};
-            rings.push_back(rg);
-        }
-        mb.addLoft(rings, 8, true, true);
-        mb.addCylinder({-0.011f, -0.036f, 0.0f}, {0.025f, -0.029f, 0.0f},
-                       0.0115f, 0.0052f, 8, true, true, {0.88f, 0.90f, 0.93f}, 0.78f, 0.88f);
-        mb.addCylinder({0.0f, AXLE_Y, -0.105f}, {0.0f, AXLE_Y, 0.105f},
-                       0.0054f, 0.0054f, 8, true, true, {0.80f, 0.82f, 0.86f}, 0.85f, 0.85f);
-
-        for (int s = -1; s <= 1; s += 2) {
-            float zInner = s * (WHEEL_Z + WHEEL_WIDTH * 0.5f + 0.001f);
-            float zOuter = s * (WHEEL_Z + WHEEL_WIDTH * 0.5f + 0.0068f);
-            mb.addCylinder({0.0f, AXLE_Y, std::min(zInner, zOuter)},
-                           {0.0f, AXLE_Y, std::max(zInner, zOuter)},
-                           0.0076f, 0.0076f, 6, true, true,
-                           {0.94f, 0.95f, 0.98f}, 0.92f, 0.98f);
-        }
-        int t = 0;
-        outHanger = mb.upload(&t);
-        trisAcc += t * 2;
-    }
-}
-
-void buildWheelMeshes(Mesh& outTire, Mesh& outBearingMetal, Mesh& outBearingShield, int& trisAcc) {
-    const Vec3 axU(1.0f, 0.0f, 0.0f);
-    const Vec3 axV(0.0f, 1.0f, 0.0f);
-    const Vec3 axZ(0.0f, 0.0f, 1.0f);
-    const float hw = WHEEL_WIDTH * 0.5f;
-    const float R  = WHEEL_RADIUS;
-
-    {
-        LocalMeshBuilder mb;
-        std::vector<LocalMeshBuilder::LathePt> prof = {
-            {0.0108f, -hw * 0.62f, 0.02f, 0.55f},
-            {0.0112f, -hw * 0.86f, 0.10f, 0.74f},
-            {0.0225f, -hw * 0.98f, 0.20f, 0.98f},
-            {R * 0.97f, -hw * 0.74f, 0.30f, 1.00f},
-            {R,        -hw * 0.48f, 0.42f, 0.94f},
-            {R,         hw * 0.48f, 0.58f, 0.94f},
-            {R * 0.97f, hw * 0.74f, 0.70f, 1.00f},
-            {0.0225f,   hw * 0.98f, 0.80f, 0.98f},
-            {0.0112f,   hw * 0.86f, 0.90f, 0.74f},
-            {0.0108f,   hw * 0.62f, 0.98f, 0.55f}
-        };
-        mb.addLathe({0, 0, 0}, axU, axV, axZ, prof, 14, 1.0f);
-        int t = 0;
-        outTire = mb.upload(&t);
-        trisAcc += t * 4;
-    }
-    {
-        LocalMeshBuilder mb;
-        for (int side = -1; side <= 1; side += 2) {
-            float z0 = side * (hw * 0.58f);
-            float z1 = side * (hw * 0.82f);
-            mb.addCylinder({0, 0, std::min(z0, z1)}, {0, 0, std::max(z0, z1)},
-                           0.0110f, 0.0110f, 10, true, true, {0.92f, 0.94f, 0.98f}, 0.85f, 0.95f);
-        }
-        int t = 0;
-        outBearingMetal = mb.upload(&t);
-        trisAcc += t * 4;
-    }
-    {
-        LocalMeshBuilder mb;
-        for (int side = -1; side <= 1; side += 2) {
-            float z0 = side * (hw * 0.64f);
-            float z1 = side * (hw * 0.85f);
-            mb.addCylinder({0, 0, std::min(z0, z1)}, {0, 0, std::max(z0, z1)},
-                           0.0094f, 0.0094f, 10, true, true, {1.0f, 1.0f, 1.0f}, 0.88f, 0.96f);
-        }
-        int t = 0;
-        outBearingShield = mb.upload(&t);
-        trisAcc += t * 4;
-    }
-}
-
 void buildSessionMarker(Mesh& outBase, Mesh& outGlow) {
     {
         LocalMeshBuilder mb;
@@ -1364,24 +1002,6 @@ void SkaterModel::init(const MaterialLibrary& mats) {
         mInvBind[b] = bindPose[b].inverse();
     }
 
-    // 2. Pro Skateboard (Dynamic Flex/Wear Deck + Trucks + Wheels)
-    auto uploadFlexDeck = [&](LocalMeshBuilder& mb, FlexDeckPart& dst) {
-        dst.baseVerts = mb.verts;
-        dst.scratchVerts = mb.verts;
-        dst.mesh.upload(dst.scratchVerts, mb.idx, /*dynamic=*/true);
-        dst.triCount = (int)(mb.idx.size() / 3);
-        mBoardTriCount += dst.triCount;
-    };
-    {
-        LocalMeshBuilder gripMb, plyMb, botMb;
-        buildDeckGeometry(gripMb, plyMb, botMb, mDeckBolts, mBoardTriCount);
-        uploadFlexDeck(gripMb, mDeckGrip);
-        uploadFlexDeck(plyMb,  mDeckPly);
-        uploadFlexDeck(botMb,  mDeckBottom);
-    }
-    buildTruckMeshes(mTruckBase, mTruckBushing, mTruckHanger, mBoardTriCount);
-    buildWheelMeshes(mWheelTire, mWheelBearingMetal, mWheelBearingShield, mBoardTriCount);
-
     // 3. The rider (modelled in Blender, see tools/blender)
     std::vector<ModelPart> parts;
     models::load("rider", parts);
@@ -1406,6 +1026,24 @@ void SkaterModel::init(const MaterialLibrary& mats) {
         models::toMesh(*p, mesh);
         mSkaterTriCount += (int)(p->idx.size() / 3);
     };
+    std::vector<ModelPart> board;
+    models::load("board", board);
+    if (const ModelPart* p = models::find(board, "deck")) {
+        models::toMesh(*p, mDeck.mesh, true);
+        mDeck.baseVerts.resize(p->verts.size());
+        for (size_t i = 0; i < p->verts.size(); i++) {
+            mDeck.baseVerts[i].pos = p->verts[i].pos;
+            mDeck.baseVerts[i].norm = p->verts[i].norm;
+            mDeck.baseVerts[i].uv = p->verts[i].uv;
+            mDeck.baseVerts[i].tangent = p->verts[i].tangent;
+        }
+        mDeck.scratchVerts = mDeck.baseVerts;
+        mDeck.triCount = (int)(p->idx.size() / 3);
+        mBoardTriCount += mDeck.triCount;
+    }
+    for (auto& m : {std::make_pair("truck_base", &mTruckBase), std::make_pair("truck_hanger", &mTruckHanger), std::make_pair("truck_bush", &mTruckBushing), std::make_pair("wheel", &mWheel)})
+        if (const ModelPart* p = models::find(board, m.first)) { models::toMesh(*p, *m.second); mBoardTriCount += (int)(p->idx.size() / 3); }
+
     skinned("skin", mSkin);
     skinned("hoodie", mHoodie);
     skinned("jeans", mJeans);
@@ -1423,16 +1061,6 @@ void SkaterModel::init(const MaterialLibrary& mats) {
 }
 
 void SkaterModel::destroy() {
-    mDeckGrip.destroy();
-    mDeckPly.destroy();
-    mDeckBottom.destroy();
-    mDeckBolts.destroy();
-    mTruckBase.destroy();
-    mTruckBushing.destroy();
-    mTruckHanger.destroy();
-    mWheelTire.destroy();
-    mWheelBearingMetal.destroy();
-    mWheelBearingShield.destroy();
     mLastBoardFlex = 0.0f;
     mLastDeckWear  = -1.0f;
 
@@ -1442,6 +1070,8 @@ void SkaterModel::destroy() {
     for (SkinnedPart* p : {&mSkin, &mHoodie, &mJeans}) p->destroy();
     for (Mesh* m : {&mEyes, &mCap, &mBeanie, &mShoeL, &mShoeR}) m->destroy();
     for (Mesh& m : mHair) m.destroy();
+    mDeck.destroy();
+    for (Mesh* m : {&mTruckBase, &mTruckBushing, &mTruckHanger, &mWheel}) m->destroy();
     mMarkerBase.destroy();
     mMarkerGlow.destroy();
 
@@ -1492,79 +1122,23 @@ void SkaterModel::skinPart(const SkinnedPart& part, const Mat4 skinMats[BONE_COU
 // ============================================================================
 
 void SkaterModel::updateDeckFlexAndWear(float flex, float wear) const {
-    const bool flexChanged = (std::fabs(flex - mLastBoardFlex) > 0.002f);
-    const bool wearChanged = (std::fabs(wear - mLastDeckWear)  > 0.008f);
-    if (!flexChanged && !wearChanged) return;
-
-    auto applyFlexOnly = [&](const FlexDeckPart& part) {
-        const size_t n = part.baseVerts.size();
-        if (n == 0 || part.scratchVerts.size() != n) return;
-        for (size_t i = 0; i < n; i++) {
-            const Vertex& bv = part.baseVerts[i];
-            Vertex& dv = part.scratchVerts[i];
-            dv.pos.x = bv.pos.x;
-            dv.pos.y = bv.pos.y + deckFlexDy(bv.pos.x, flex);
-            dv.pos.z = bv.pos.z;
-            if (std::fabs(flex) > 0.001f) {
-                float sl = deckFlexSlope(bv.pos.x, flex);
-                float signY = (bv.norm.y >= 0.0f) ? 1.0f : -1.0f;
-                dv.norm = safeNorm({bv.norm.x - signY * sl, bv.norm.y, bv.norm.z}, bv.norm);
-            } else {
-                dv.norm = bv.norm;
-            }
-        }
-        part.mesh.updateVertices(part.scratchVerts);
-    };
-
-    if (flexChanged) {
-        applyFlexOnly(mDeckGrip);
-        applyFlexOnly(mDeckPly);
-    }
-
-    // Bottom graphic updates on EITHER flex change OR boardslide wear change!
-    {
-        const FlexDeckPart& part = mDeckBottom;
-        const size_t n = part.baseVerts.size();
-        if (n > 0 && part.scratchVerts.size() == n) {
-            for (size_t i = 0; i < n; i++) {
-                const Vertex& bv = part.baseVerts[i];
-                Vertex& dv = part.scratchVerts[i];
-                const float x = bv.pos.x;
-                const float z = bv.pos.z;
-                dv.pos.x = x;
-                dv.pos.y = bv.pos.y + deckFlexDy(x, flex);
-                dv.pos.z = z;
-                if (std::fabs(flex) > 0.001f) {
-                    float sl = deckFlexSlope(x, flex);
-                    dv.norm = safeNorm({bv.norm.x + sl, bv.norm.y, bv.norm.z}, bv.norm);
-                } else {
-                    dv.norm = bv.norm;
-                }
-
-                // Authentic boardslide belly & nose/tail-slide graphic scuffing!
-                if (wear > 0.01f) {
-                    float bellyMask = std::exp(-std::pow(x / 0.145f, 2.0f)) *
-                                      (1.0f - 0.35f * smoothstep(0.065f, 0.105f, std::fabs(z)));
-                    float tipMask = smoothstep(0.265f, 0.365f, std::fabs(x)) * 0.55f;
-                    // Deterministic lengthwise rail scrape streaks across maple belly
-                    float streak = 0.55f + 0.45f * std::sin(z * 110.0f + x * 19.0f) * std::cos(z * 64.0f - x * 11.0f);
-                    float scuff = clampf((bellyMask + tipMask) * wear * streak * 0.68f, 0.0f, 0.65f);
-                    // Blend toward warm scraped natural maple / subtle dark wax rail marks
-                    Vec3 mapleTint(0.95f, 0.84f, 0.68f);
-                    Vec3 baseRgb = bv.col.xyz();
-                    Vec3 wornRgb = baseRgb.lerp(mapleTint * 0.90f, scuff);
-                    float wornAO = bv.col.w * lerpf(1.0f, 0.86f, scuff * 0.6f);
-                    dv.col = Vec4(wornRgb, wornAO);
-                } else {
-                    dv.col = bv.col;
-                }
-            }
-            part.mesh.updateVertices(part.scratchVerts);
+    const size_t n = mDeck.baseVerts.size();
+    if (n == 0 || (std::fabs(flex - mLastBoardFlex) < 0.002f && std::fabs(wear - mLastDeckWear) < 0.008f)) return;
+    for (size_t i = 0; i < n; i++) {
+        const Vertex& b = mDeck.baseVerts[i];
+        Vertex& d = mDeck.scratchVerts[i];
+        const float x = b.pos.x, sl = deckFlexSlope(x, flex);
+        d.pos.y = b.pos.y + deckFlexDy(x, flex);
+        d.norm = safeNorm({b.norm.x - sl * b.norm.y, b.norm.y, b.norm.z}, b.norm);
+        if (b.norm.y < -0.4f && wear > 0.01f) { // slides grind the print off belly and tips
+            const float where = std::exp(-(x / 0.145f) * (x / 0.145f)) + 0.55f * smoothstep(0.265f, 0.365f, std::fabs(x));
+            const float k = clampf(where * wear * (0.6f + 0.4f * std::sin(b.pos.z * 170.0f + x * 19.0f)) * 0.5f, 0.0f, 0.5f);
+            d.col = Vec4(Vec3(1, 1, 1).lerp(Vec3(0.86f, 0.78f, 0.66f), k), 1.0f);
         }
     }
-
+    mDeck.mesh.updateVertices(mDeck.scratchVerts);
     mLastBoardFlex = flex;
-    mLastDeckWear  = wear;
+    mLastDeckWear = wear;
 }
 
 // ============================================================================
@@ -1582,38 +1156,10 @@ void SkaterModel::appendBoard(const Mat4& boardMat,
     const float effFlex = clampf(s.boardFlex - s.landingImpact * 0.22f, -1.0f, 1.0f);
     updateDeckFlexAndWear(effFlex, wear);
 
-    Material gripMat = mats.get(MAT_GRIPTAPE);
-    Material plyMat  = mats.get(MAT_DECK_PLY);
-    Material artMat  = mats.deckMat(s.deckIdx);
-    artMat.color = artMat.color * lerpf(1.0f, 0.92f, wear);
-    artMat.roughness = clampf(artMat.roughness + wear * 0.22f, 0.16f, 0.72f);
-    Material chromeMat = mats.get(MAT_METAL_CHROME);
-    Material truckMat  = mats.get(MAT_TRUCK_METAL);
-    Material wheelMat  = mats.get(MAT_WHEEL_URETHANE);
-
-    static const Vec3 kBushingCols[4] = {
-        {0.92f, 0.24f, 0.14f},
-        {0.95f, 0.72f, 0.12f},
-        {0.14f, 0.68f, 0.78f},
-        {0.82f, 0.16f, 0.34f}
-    };
-    Vec3 bushCol = kBushingCols[((s.deckIdx % 4) + 4) % 4];
-    Material bushingMat = solidMat(mats, bushCol, 0.36f, 0.0f);
-    Material shieldMat  = solidMat(mats, {0.86f, 0.12f, 0.14f}, 0.28f, 0.35f);
-
-    const uint32_t kGrip    = makeSortKey(gripMat,    MKEY_DECK_GRIP);
-    const uint32_t kPly     = makeSortKey(plyMat,     MKEY_DECK_PLY);
-    const uint32_t kArt     = makeSortKey(artMat,     MKEY_DECK_ART);
-    const uint32_t kChrome  = makeSortKey(chromeMat,  MKEY_CHROME);
-    const uint32_t kTruck   = makeSortKey(truckMat,   MKEY_TRUCK);
-    const uint32_t kBushing = makeSortKey(bushingMat, MKEY_BUSHING);
-    const uint32_t kWheel   = makeSortKey(wheelMat,   MKEY_WHEEL);
-    const uint32_t kShield  = makeSortKey(shieldMat,  MKEY_SHIELD);
-
-    emitDraw(outItems, mDeckGrip.mesh,   boardMat, gripMat,   kGrip,   true,  true,  1);
-    emitDraw(outItems, mDeckPly.mesh,    boardMat, plyMat,    kPly,    true,  false, 1);
-    emitDraw(outItems, mDeckBottom.mesh, boardMat, artMat,    kArt,    true,  false, 1);
-    emitDraw(outItems, mDeckBolts,       boardMat, chromeMat, kChrome, false, false, 2);
+    const std::string way = std::to_string(((s.deckIdx % 4) + 4) % 4);
+    const Material deckMat = models::material("deck" + way, "deck"), truckMat = models::material("truck", "truck"), wheelMat = models::material("wheel" + way, "wheel");
+    const uint32_t kDeck = makeSortKey(deckMat, MKEY_DECK_ART), kTruck = makeSortKey(truckMat, MKEY_TRUCK), kWheel = makeSortKey(wheelMat, MKEY_WHEEL);
+    emitDraw(outItems, mDeck.mesh, boardMat, deckMat, kDeck, true, true, 0);
 
     // 2. Front & Rear Trucks + Dynamic Carving Hangers + Squishing Polyurethane Bushings + 4 Wheels
     const float steer = clampf(s.truckSteer, -1.0f, 1.0f);
@@ -1663,21 +1209,12 @@ void SkaterModel::appendBoard(const Mat4& boardMat,
     }
 
     for (int ti = 0; ti < 2; ti++) {
-        emitDraw(outItems, mTruckBase,   truckBaseMats[ti], truckMat, kTruck, true, false, 1);
-        emitDraw(outItems, mTruckHanger, hangerMats[ti],    truckMat, kTruck, true, true,  1);
+        emitDraw(outItems, mTruckBase, truckBaseMats[ti], truckMat, kTruck, true, false, 1);
+        emitDraw(outItems, mTruckBushing, bushingMats[ti], truckMat, kTruck, false, false, 1);
+        emitDraw(outItems, mTruckHanger, hangerMats[ti], truckMat, kTruck, true, true, 1);
     }
-    for (int ti = 0; ti < 2; ti++) {
-        emitDraw(outItems, mTruckBushing, bushingMats[ti], bushingMat, kBushing, false, false, 2);
-    }
-    for (int wi = 0; wi < 4; wi++) {
-        emitDraw(outItems, mWheelTire, wheelMats[wi], wheelMat, kWheel, true, true, 1);
-    }
-    for (int wi = 0; wi < 4; wi++) {
-        emitDraw(outItems, mWheelBearingMetal, wheelMats[wi], chromeMat, kChrome, false, false, 2);
-    }
-    for (int wi = 0; wi < 4; wi++) {
-        emitDraw(outItems, mWheelBearingShield, wheelMats[wi], shieldMat, kShield, false, false, 2);
-    }
+    for (int wi = 0; wi < 4; wi++) // printed side always outside
+        emitDraw(outItems, mWheel, (wi & 1) ? wheelMats[wi] : wheelMats[wi] * Mat4::yawMatrix(PI), wheelMat, kWheel, true, true, 1);
 }
 
 // ============================================================================

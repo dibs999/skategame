@@ -65,17 +65,8 @@ private:
         }
     };
 
-    // ---- Pro Skateboard meshes (with live flex + boardslide wear) ----
-    FlexDeckPart mDeckGrip;           // Top silicon-carbide grip tape surface (dynamic flex)
-    FlexDeckPart mDeckPly;            // 7-ply stained laminated maple beveled rim (dynamic flex)
-    FlexDeckPart mDeckBottom;         // Bottom pro graphic concave surface (dynamic flex + boardslide wear)
-    Mesh mDeckBolts;                  // 8 countersunk Phillips hardware bolt heads
-    Mesh mTruckBase;                  // Baseplate + 4 locknuts + pivot cup + angled kingpin + washers
-    Mesh mTruckBushing;               // Top cone + bottom barrel polyurethane bushings (squishes on carve/land)
-    Mesh mTruckHanger;                // Sculpted tapered wing hanger + pivot pin + axle + locknuts
-    Mesh mWheelTire;                  // Revolved conical urethane wheel
-    Mesh mWheelBearingMetal;          // Recessed chrome inner/outer bearing races
-    Mesh mWheelBearingShield;         // Recessed colored bearing dust shields
+    FlexDeckPart mDeck;               // grip, plies and picture in one; bends under load
+    Mesh mTruckBase, mTruckBushing, mTruckHanger, mWheel;
     mutable float mLastBoardFlex = 0.0f;
     mutable float mLastDeckWear  = -1.0f;
 
