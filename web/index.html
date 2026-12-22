@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Varnhaven Sessions — Engine</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c1016'/%3E%3Crect x='10' y='26' width='44' height='10' rx='5' fill='%23f7b500'/%3E%3Ccircle cx='20' cy='42' r='5' fill='%2338bdf8'/%3E%3Ccircle cx='44' cy='42' r='5' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <title>KANTSTEIN</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c1016'/%3E%3Crect x='10' y='26' width='44' height='10' rx='5' fill='%23f4b621'/%3E%3Ccircle cx='20' cy='42' r='5' fill='%23ece6d8'/%3E%3Ccircle cx='44' cy='42' r='5' fill='%23ece6d8'/%3E%3C/svg%3E" />
   <style>
     :root {
-      --bg: #080b10;
+      --bg: #151517;
       --panel-strong: rgba(9, 13, 19, 0.92);
       --border: rgba(255, 255, 255, 0.14);
-      --text: #f3f6fa;
+      --text: #ece6d8;
       --muted: #9aa7b8;
-      --gold: #f7b500;
-      --cyan: #38bdf8;
+      --gold: #f4b621;
+      --cyan: #c4492b;
       --err: #f87171;
       --font-sans: "Roboto Condensed", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
       --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -38,7 +38,7 @@
       width: 100vw;
       height: 100vh;
       overflow: hidden;
-      background: radial-gradient(circle at 50% 35%, #162235 0%, #080b10 72%);
+      background: radial-gradient(circle at 50% 35%, #2a2a2d 0%, #151517 72%);
     }
 
     #canvas {
@@ -50,7 +50,7 @@
       touch-action: none;
     }
 
-    /* Authentic Varnhaven Loading Screen */
+    /* Loading screen */
     #loader {
       position: absolute;
       inset: 0;
@@ -191,10 +191,10 @@
     <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 
     <div id="loader">
-      <div class="brand-tag">Varnhaven &bull; 10-District Open World</div>
-      <h1 class="brand-title">Varnhaven Sessions</h1>
+      <div class="brand-tag">A skate session in Varnhaven</div>
+      <h1 class="brand-title">KANTSTEIN</h1>
       <div class="brand-accent"></div>
-      <div class="brand-sub">Varnhaven &bull; 10 Districts &bull; 800&times;640m Open World</div>
+      <div class="brand-sub">Ten districts by the harbour</div>
       <div class="progress-wrap"><div id="progress-bar"></div></div>
       <div id="loader-status">Initializing WebAssembly engine...</div>
     </div>

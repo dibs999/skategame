@@ -373,17 +373,18 @@ void Hud::drawPrompts(const HudTelemetry& t) {
 void Hud::drawLessons(const HudTelemetry& t, const GameSettings&) {
     if (lesson_ >= kLessonCount || t.dropperActive || t.onFoot || t.slamClinicActive) return;
     lessonAge_ += dt_;
-    bool done = false;
-    switch (lesson_) {
-    case 0: done = t.speedKmh > 13.0f; break;
-    case 1: done = has(t.currentTrick, "OLLIE") || (t.state == S_AIR && t.airHeight > 0.35f); break;
-    case 2: done = has(t.currentTrick, "KICKFLIP") || has(t.currentTrick, "HEELFLIP"); break;
-    case 3: done = t.state == S_MANUAL; break;
-    case 4: for (const auto& f : t.feed) for (const char* g : {"INDY", "MELON", "GRAB", "METHOD", "MUTE", "STALE", "JAPAN"}) done |= has(f.name, g); break;
-    case 5: done = t.state == S_GRIND; break;
-    default: break;
+    // Whatever the player already does counts, also out of order
+    auto mark = [&](int n, bool ok) { if (ok) lessonMask_ |= 1u << n; };
+    mark(0, t.speedKmh > 9.0f);
+    mark(1, has(t.currentTrick, "OLLIE") || (t.state == S_AIR && t.airHeight > 0.35f));
+    mark(2, has(t.currentTrick, "FLIP"));
+    mark(3, t.state == S_MANUAL);
+    for (const char* g : {"INDY", "MELON", "GRAB", "METHOD", "MUTE", "STALE", "JAPAN"}) mark(4, has(t.currentTrick, g));
+    mark(5, t.state == S_GRIND);
+    if ((lessonMask_ >> lesson_ & 1u) && lessonDone_ < 0.0f) {
+        if (lessonAge_ < 0.8f) { lesson_++; return; } // never shown, no need to praise it
+        lessonDone_ = 0.0f;
     }
-    if (done && lessonDone_ < 0.0f) lessonDone_ = 0.0f;
     if (lessonDone_ >= 0.0f) {
         lessonDone_ += dt_;
         if (lessonDone_ > 1.1f) {

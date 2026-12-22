@@ -1,4 +1,4 @@
-// Varnhaven Sessions — 3D skateboarding engine.
+// KANTSTEIN — a skate session in Varnhaven.
 // Portable entry point for Native Windows / Linux (SDL2 + OpenGL 3.3 Core)
 // and WebAssembly (Emscripten + SDL2 + WebGL2 / OpenGL ES 3.0).
 
@@ -716,7 +716,7 @@ int main(int argc, char** argv) {
         if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
             std::fprintf(stderr, "SDL init failed: %s\n", SDL_GetError());
 #ifdef _WIN32
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Varnhaven Sessions",
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "KANTSTEIN",
                                      "Failed to initialize SDL2 video subsystem.", nullptr);
 #endif
             return 1;
@@ -753,14 +753,14 @@ int main(int argc, char** argv) {
 #endif
 
     app.win = SDL_CreateWindow(
-        "Varnhaven Sessions —",
+        "KANTSTEIN",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         app.winW, app.winH, winFlags
     );
     if (!app.win) {
         std::fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
 #ifdef _WIN32
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Varnhaven Sessions",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "KANTSTEIN",
                                  "Failed to create OpenGL 3.3 window. Please update your graphics driver.", nullptr);
 #endif
         SDL_Quit();
@@ -774,7 +774,7 @@ int main(int argc, char** argv) {
     if (!app.ctx) {
         std::fprintf(stderr, "SDL_GL_CreateContext failed: %s\n", SDL_GetError());
 #ifdef _WIN32
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Varnhaven Sessions",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "KANTSTEIN",
                                  "OpenGL 3.3 Core context creation failed. Please update your GPU driver.", app.win);
 #endif
         SDL_DestroyWindow(app.win);
@@ -795,7 +795,7 @@ int main(int argc, char** argv) {
     if (glewInit() != GLEW_OK) {
         std::fprintf(stderr, "GLEW init failed\n");
 #ifdef _WIN32
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Varnhaven Sessions",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "KANTSTEIN",
                                  "Failed to initialize OpenGL extensions (GLEW).", app.win);
 #endif
         SDL_GL_DeleteContext(app.ctx);
@@ -860,7 +860,7 @@ int main(int argc, char** argv) {
     if (!app.renderer.init(app.winW, app.winH, app.settings.graphics)) {
         std::fprintf(stderr, "Renderer init failed\n");
 #ifdef _WIN32
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Varnhaven Sessions",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "KANTSTEIN",
                                  "3D Renderer initialization failed.", app.win);
 #endif
         return 1;

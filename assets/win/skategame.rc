@@ -16,12 +16,12 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Varnhaven Sessions"
-            VALUE "FileDescription", "Varnhaven — 3D Skateboarding Engine"
+            VALUE "CompanyName", "KANTSTEIN"
+            VALUE "FileDescription", "KANTSTEIN"
             VALUE "FileVersion", "1.0.0.0"
             VALUE "InternalName", "skategame"
             VALUE "OriginalFilename", "skategame.exe"
-            VALUE "ProductName", "Varnhaven"
+            VALUE "ProductName", "KANTSTEIN"
             VALUE "ProductVersion", "1.0.0.0"
         END
     END

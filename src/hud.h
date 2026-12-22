@@ -55,6 +55,7 @@ private:
 
     // First steps: one lesson at a time, ticked off by doing it
     int lesson_ = 0;
+    unsigned lessonMask_ = 0;
     float lessonDone_ = -1.0f;
     float lessonAge_ = 0.0f;
 };
