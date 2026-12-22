@@ -88,6 +88,11 @@ def ramp():
     c = mix(c, rgb('4a4540'), screw * .85); c = c * (1 - .35 * ring)[..., None]; j = 1 - ss(.0012, .0030, joint); c = mix(c, rgb('241f1b'), j * .85); c = c * (1 - .12 * ss(.05, .0, joint))[..., None]
     ht = -j * .0012 - screw * .0006 + (f - .5) * .00005; save('ramp', c, normal(ht, m), 1 - .5 * j, .42 + .16 * a + .10 * b, np.zeros((N, N)), 90)
 
-ALL = {'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
+def palm():
+    """Palm trunk, .9 m high, half way round: rings of old leaf bases, cracks, fibres"""
+    N = 512; yy, xx = np.mgrid[0:N, 0:N]; Y = 1 - (yy + .5) / N; X = (xx + .5) / N; wob = (noise(N, N, 14, 120, 81) - .5) * .075 + .012 * np.sin(X * 2 * np.pi * 3); r = ((Y + wob) * 14) % 1; ring = ss(.0, .10, r) * ss(1.0, .80, r); a = noise(N, N, 20, 200, 82); f = noise(N, N, 1.3, 26, 83, .10).T; crack = ss(.70, .80, noise(N, N, 1.6, 40, 84, .16).T)
+    c = flat(N, N, '7c6f60') * (.82 + .18 * ring + .22 * (a - .5) + .20 * (f - .5))[..., None]; c = mix(c, rgb('5a4c3d'), (1 - ring) * .38 + crack * .45); c = mix(c, rgb('a99b87'), ss(.6, .9, a) * .3); ht = ring * .006 + (1 - r) * .004 * ring + f * .0012 - crack * .003; save('palm', c, normal(ht, N / .9), .55 + .45 * ring - .25 * crack, .82 + .1 * a, np.zeros((N, N)), 88)
+
+ALL = {'palm': palm, 'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
 if __name__ == '__main__':
     for k in sys.argv[1:] or ALL: ALL[k](); print(k)

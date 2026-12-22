@@ -602,41 +602,6 @@ static void addPaintDrips(Scratch& s, int w, int h, int count, uint32_t seed, co
     }
 }
 
-// Fill transparent RGB pixels by dilating nearby opaque pixels so alpha-cutout mipmaps have ZERO dark halo!
-static void bleedAlphaRGB(std::vector<uint8_t>& rgba, int w, int h, int passes) {
-    std::vector<uint8_t> tmp(rgba.size());
-    for (int pass = 0; pass < passes; pass++) {
-        std::memcpy(tmp.data(), rgba.data(), rgba.size());
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                size_t i = ((size_t)y * w + x) * 4;
-                if (tmp[i + 3] >= 20) continue;
-                int sr = 0, sg = 0, sb = 0, cnt = 0;
-                for (int dy = -1; dy <= 1; dy++) {
-                    int ny = y + dy;
-                    if (ny < 0 || ny >= h) continue;
-                    for (int dx = -1; dx <= 1; dx++) {
-                        int nx = x + dx;
-                        if (nx < 0 || nx >= w) continue;
-                        size_t ni = ((size_t)ny * w + nx) * 4;
-                        if (tmp[ni + 3] >= 20) {
-                            sr += tmp[ni + 0];
-                            sg += tmp[ni + 1];
-                            sb += tmp[ni + 2];
-                            cnt++;
-                        }
-                    }
-                }
-                if (cnt > 0) {
-                    rgba[i + 0] = (uint8_t)(sr / cnt);
-                    rgba[i + 1] = (uint8_t)(sg / cnt);
-                    rgba[i + 2] = (uint8_t)(sb / cnt);
-                }
-            }
-        }
-    }
-}
-
 static Material makeMat(GLuint a, GLuint n, GLuint orm,
                         float rough, float metal, float normStr = 1.0f,
                         float uvScale = 1.0f, bool alphaCutout = false,
@@ -1075,162 +1040,6 @@ static Material buildRubber(Scratch& s) {
 // ============================================================================
 // Group 6: Foliage, Terrain & Seamless Ocean Water
 // ============================================================================
-static Material buildFoliageLeaf(Scratch& s) {
-    const int W = 512;
-    s.resize(W, W);
-    for (int i = 0; i < W * W; i++) {
-        s.setAlbedo(i, rgb(70, 112, 48), 0.0f);
-        s.height[i] = 0.25f;
-        s.setOrm(i, 0.88f, 0.62f, 0.0f);
-    }
-
-    // A spray of small leaves on seven twigs, about 10 cm long on the tree
-    struct LeafSpec { float cx, cy, ang, len, wid, shade; };
-    std::vector<LeafSpec> LEAVES;
-    auto rnd = [](int a, unsigned k) { return hash1f(a, 7001u + k); };
-    for (int t = 0; t < 7; t++) {
-        const float ta = PI * (0.5f + (t - 3) * 0.235f) + (rnd(t, 1) - 0.5f) * 0.15f;
-        const float tl = 0.44f + 0.10f * rnd(t, 2);
-        const Vec2 root(0.5f, 0.30f), dir(std::cos(ta), std::sin(ta));
-        for (int y = 0; y < W; y++) for (int x = 0; x < W; x++) {
-            const Vec2 p((x + 0.5f) / W, (y + 0.5f) / W);
-            const float d2 = sdSegment2(p, {0.5f, 0.12f}, root), d3 = sdSegment2(p, root, {root.x + dir.x * tl, root.y + dir.y * tl});
-            const float d = std::sqrt(std::min(d2, d3));
-            if (d > 0.006f) continue;
-            const int idx = y * W + x;
-            s.setAlbedo(idx, rgb(84, 68, 46), 1.0f - smoothstep(0.003f, 0.006f, d));
-            s.height[idx] = 0.40f;
-        }
-        for (int k = 0; k < 26; k++) {
-            const int id = t * 40 + k;
-            const float along = tl * (0.10f + 0.92f * k / 26.0f);
-            const float sideA = ta + ((k & 1) ? 1.0f : -1.0f) * (0.55f + 0.75f * rnd(id, 3));
-            const float len = 0.034f + 0.018f * rnd(id, 4), off = len * (0.8f + 1.1f * rnd(id, 5));
-            LEAVES.push_back({clampf(root.x + dir.x * along + std::cos(sideA) * off, 0.06f, 0.94f), clampf(root.y + dir.y * along + std::sin(sideA) * off, 0.06f, 0.94f),
-                              sideA, len, len * (0.40f + 0.14f * rnd(id, 6)), 0.62f + 0.42f * rnd(id, 7)});
-        }
-    }
-
-    for (int li = 0; li < (int)LEAVES.size(); li++) {
-        const auto& L = LEAVES[(size_t)li];
-        float ca = std::cos(L.ang), sa = std::sin(L.ang);
-        float rad = L.len + 0.02f;
-        int x0 = std::max(0, (int)std::floor((L.cx - rad) * W));
-        int x1 = std::min(W - 1, (int)std::ceil((L.cx + rad) * W));
-        int y0 = std::max(0, (int)std::floor((L.cy - rad) * W));
-        int y1 = std::min(W - 1, (int)std::ceil((L.cy + rad) * W));
-        float hVar = hash1f(li, 4507u);
-        Vec3 baseG = rgb(56, 98, 40).lerp(rgb(92, 128, 50), hVar);
-        Vec3 tipG  = rgb(124, 152, 64);
-
-        for (int y = y0; y <= y1; y++) {
-            float v = (y + 0.5f) / (float)W;
-            for (int x = x0; x <= x1; x++) {
-                float u = (x + 0.5f) / (float)W;
-                float dx = u - L.cx, dy = v - L.cy;
-                float lx = (dx * ca + dy * sa) / L.len;
-                float ly = (-dx * sa + dy * ca) / L.wid;
-                if (lx < -1.0f || lx > 1.0f) continue;
-
-                float halfW = std::sin((lx * 0.5f + 0.5f) * PI) * (1.0f - 0.18f * lx);
-                float dEdge = halfW - std::fabs(ly);
-                if (dEdge < -0.08f) continue;
-
-                float alpha = smoothstep(-0.06f, 0.08f, dEdge);
-                float midrib = 1.0f - smoothstep(0.04f, 0.14f, std::fabs(ly));
-                float veinWave = std::sin((lx * 8.0f - std::fabs(ly) * 4.5f) * PI) * 0.5f + 0.5f;
-                float sideVein = smoothstep(0.75f, 0.98f, veinWave) * (1.0f - midrib);
-
-                Vec3 col = baseG.lerp(tipG, clampf(lx * 0.5f + 0.5f, 0.0f, 1.0f) * 0.55f) * L.shade;
-                col = col.lerp(rgb(138, 184, 72), midrib * 0.35f + sideVein * 0.14f);
-
-                float hLeaf = 0.45f + L.shade * 0.22f + std::fabs(ly) * 0.12f - midrib * 0.08f + sideVein * 0.04f;
-                int idx = y * W + x;
-                uint8_t* p = &s.albedo[(size_t)idx * 4];
-                float prevA = p[3] * (1.0f / 255.0f);
-                if (alpha > 0.02f) {
-                    float outA = std::max(prevA, alpha);
-                    float blend = (prevA < 0.05f) ? 1.0f : alpha;
-                    p[0] = toU8(lerpf(p[0] * (1.0f / 255.0f), col.x, blend));
-                    p[1] = toU8(lerpf(p[1] * (1.0f / 255.0f), col.y, blend));
-                    p[2] = toU8(lerpf(p[2] * (1.0f / 255.0f), col.z, blend));
-                    p[3] = toU8(outA);
-                    s.height[idx] = lerpf(s.height[idx], hLeaf, blend);
-                    s.setOrm(idx, clampf(0.74f + L.shade * 0.24f, 0.65f, 1.0f),
-                             clampf(0.56f - midrib * 0.10f, 0.40f, 0.72f), 0.0f);
-                }
-            }
-        }
-    }
-    bleedAlphaRGB(s.albedo, W, W, 3);
-    buildNormalMap(s, W, W, 2.2f, false);
-    return makeMat(uploadAlbedo(s.albedo, W, W, true, true), uploadTex(s.normal, W, W, true, true),
-                   uploadTex(s.orm, W, W, true, true),
-                   0.58f, 0.0f, 0.85f, 1.0f, true, true, false, true);
-}
-
-static Material buildPalmFrond(Scratch& s) {
-    const int W = 512;
-    s.resize(W, W);
-    const float invW = 1.0f / W;
-    for (int y = 0; y < W; y++) {
-        float v = (y + 0.5f) * invW;
-        float stemX = 0.50f + 0.025f * std::sin(v * PI);
-        float sv = std::sin(clampf(v, 0.0f, 0.98f) * PI);
-        float span = 0.46f * std::sqrt(std::max(sv, 0.0f)) * (0.85f + 0.15f * sv);
-        float stemHalfW = lerpf(0.014f, 0.004f, v);
-        float invSpan = 1.0f / std::max(span, 0.02f);
-
-        for (int x = 0; x < W; x++) {
-            float u = (x + 0.5f) * invW;
-            float dx = u - stemX;
-            float adx = std::fabs(dx);
-
-            float alpha = 0.0f;
-            Vec3 col = rgb(72, 142, 48);
-            float hVal = 0.45f, ao = 0.92f, rough = 0.50f;
-
-            if (v > 0.02f && v < 0.96f && adx < stemHalfW + 0.01f) {
-                float aS = 1.0f - smoothstep(-0.004f, 0.006f, adx - stemHalfW);
-                alpha = std::max(alpha, aS);
-                col = rgb(126, 152, 66).lerp(rgb(92, 134, 48), v);
-                hVal = 0.72f - (adx / std::max(stemHalfW, 0.001f)) * 0.14f;
-                rough = 0.58f;
-            }
-            if (v > 0.07f && v < 0.97f && adx > stemHalfW * 0.5f && adx < span + 0.03f) {
-                float fracSpan = clampf(adx * invSpan, 0.0f, 1.2f);
-                float vRoot = v - adx * 0.42f + adx * adx * 0.25f;
-                float pairCoord = vRoot * 34.0f;
-                int pairIdx = (int)std::floor(pairCoord);
-                float centerDist = std::fabs((pairCoord - (float)pairIdx) - 0.5f) * 2.0f;
-
-                float bladeHalfW = (0.80f * (1.0f - fracSpan * 0.80f)) * smoothstep(0.05f, 0.14f, vRoot);
-                float inSpan = 1.0f - smoothstep(0.92f, 1.03f, fracSpan);
-                float aLeaf = smoothstep(-0.08f, 0.12f, bladeHalfW - centerDist) * inSpan;
-                if (aLeaf > alpha) {
-                    alpha = aLeaf;
-                    float lVar = hash1f(pairIdx + (dx > 0 ? 100 : 0), 4603u);
-                    col = rgb(62, 104, 44).lerp(rgb(118, 146, 62), fracSpan * 0.65f + lVar * 0.25f);
-                    float rib = 1.0f - smoothstep(0.0f, 0.28f, centerDist);
-                    col = col.lerp(rgb(150, 168, 84), rib * 0.28f);
-                    hVal = 0.64f - centerDist * 0.22f;
-                    ao = clampf(0.76f + fracSpan * 0.22f, 0.72f, 1.0f);
-                    rough = clampf(0.46f + (1.0f - rib) * 0.12f, 0.38f, 0.64f);
-                }
-            }
-            int idx = y * W + x;
-            s.setAlbedo(idx, col, alpha);
-            s.height[idx] = hVal;
-            s.setOrm(idx, ao, rough, 0.0f);
-        }
-    }
-    bleedAlphaRGB(s.albedo, W, W, 3);
-    buildNormalMap(s, W, W, 2.3f, false);
-    return makeMat(uploadAlbedo(s.albedo, W, W, true, true), uploadTex(s.normal, W, W, true, true),
-                   uploadTex(s.orm, W, W, true, true),
-                   0.50f, 0.0f, 0.9f, 1.0f, true, true, false, true);
-}
-
 static Material buildOceanWater(Scratch& s) {
     const int W = 512;
     s.resize(W, W);
@@ -1921,8 +1730,6 @@ void MaterialLibrary::init(const char* assetDir) {
     }
     mats[MAT_WOOD_SLAT]    = buildWoodSlat(scratch);
     mats[MAT_CHAINLINK]    = buildChainlink(scratch);
-    mats[MAT_FOLIAGE_LEAF] = buildFoliageLeaf(scratch);
-    mats[MAT_PALM_FROND]   = buildPalmFrond(scratch);
     mats[MAT_OCEAN_WATER]  = buildOceanWater(scratch);
     mats[MAT_SAND_BEACH]   = buildSandBeach(scratch);
     mats[MAT_RUBBER]       = buildRubber(scratch);
@@ -2015,6 +1822,21 @@ void MaterialLibrary::init(const char* assetDir) {
     mats[MAT_ROAD_MARKED].grain = 1;
     surface(MAT_SKATELITE, "gen_ramp", 0.0f, {1, 1, 1}, {1, 1, 1}, 0.8f);
 
+    // Foliage: light shines through, wind moves it
+    mats[MAT_FOLIAGE_LEAF] = models::material("leaf", "leaf", true);
+    mats[MAT_PALM_FROND] = models::material("frond", "frond", true);
+    mats[MAT_FOLIAGE_LEAF].grain = mats[MAT_PALM_FROND].grain = 5;
+    surface(MAT_PALM_TRUNK, "gen_palm", 0.0f, {1, 1, 1}, {1, 1, 1}, 1.0f);
+
+    for (int k = 0; k < 3; k++) {
+        const std::string n = std::string("hills_") + (char)('a' + k);
+        mats[MAT_HILL_A + k] = models::material(n, n);
+        mats[MAT_HILL_A + k].grain = 6;
+    }
+    mats[MAT_FAR_TREE] = models::material("fartree", "", true);
+    mats[MAT_FAR_TREE].grain = 6;
+    mats[MAT_FAR_TREE].roughness = 0.9f;
+
     // Street furniture
     const std::vector<ModelPart>& parts = props::parts();
     for (size_t i = 0; i < parts.size() && MAT_PROP_0 + (int)i <= MAT_PROP_LAST; i++) mats[MAT_PROP_0 + (int)i] = models::material(parts[i].name, parts[i].name);
@@ -2036,6 +1858,7 @@ void MaterialLibrary::destroy() {
     whiteTex = flatNormTex = defaultOrmTex = 0;
 
     for (int i = 0; i < MAT_PROP_0; i++) {
+        if (i == MAT_FOLIAGE_LEAF || i == MAT_PALM_FROND || (i >= MAT_HILL_A && i <= MAT_FAR_TREE)) continue;     // belong to the model cache
         pushId(mats[i].albedoTex);
         pushId(mats[i].normalTex);
         pushId(mats[i].ormTex);

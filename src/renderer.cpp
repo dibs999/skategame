@@ -309,6 +309,7 @@ void Renderer::cacheUniforms() {
     m_litLoc.normalStrength  = m_lit.loc("uNormalStrength");
     m_litLoc.grain           = m_lit.loc("uGrain");
     m_litLoc.worldScale      = m_lit.loc("uWorldScale");
+    m_litLoc.wind            = m_lit.loc("uWind");
     m_litLoc.roadC           = m_lit.loc("uRoadC");
     m_litLoc.roadN           = m_lit.loc("uRoadN");
     m_litLoc.roadO           = m_lit.loc("uRoadO");
@@ -987,6 +988,7 @@ void Renderer::bindPbrMaterial(const Material& mat, StateCache& st) const {
     }
     if (!st.matValid || st.matGrain != mat.grain) {
         m_lit.setI(m_litLoc.grain, mat.grain);
+        glUniform2f(m_litLoc.wind, m_windTime, mat.grain == 5 ? 1.0f : 0.0f);
         st.matGrain = mat.grain;
     }
     if (!st.matValid || st.matWorld != mat.worldScale) {
@@ -1037,6 +1039,7 @@ void Renderer::renderFrame(const World& world,
                            float flashAlpha,
                            const GraphicsSettings& cfg,
                            const std::vector<DecalQuad>* decals) {
+    m_windTime = timeSec;
     if (!m_initialized) return;
 
     using Clock = std::chrono::steady_clock;

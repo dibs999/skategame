@@ -205,7 +205,7 @@ struct Material {
     float uvScale = 1.0f;
     float emissive = 0.0f;
     float normalStrength = 1.0f;
-    int grain = 0;              // -1 moving things, 0 static, 1 road (markings over asphalt), 3 skin
+    int grain = 0;              // -1 moving things, 0 static, 1 road (markings over asphalt), 3 skin, 4 clear glass, 5 foliage
     float worldScale = 0.0f;    // > 0: picture laid out in world space, tiles per metre
     float alpha = 1.0f;
     bool alphaCutout = false;

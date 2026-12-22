@@ -1,5 +1,6 @@
 #include "model_asset.h"
 #include "stb_image.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -7,6 +8,45 @@
 namespace {
 std::string gDir = "assets/models";
 std::map<std::string, GLuint> gTextures;
+
+// Averaging alpha makes leaves vanish with distance. Every mip level is therefore scaled until as many
+// pixels pass the cutout test as in the full picture.
+void leafMips(GLuint id, const unsigned char* px, int w, int h, bool srgb) {
+    const float cut = 0.45f * 255.0f;
+    std::vector<float> a(px, px + (size_t)w * h * 4);
+    auto covered = [&](const std::vector<float>& q, float k) {
+        size_t n = 0;
+        for (size_t i = 3; i < q.size(); i += 4) n += q[i] * k > cut;
+        return n / (double)(q.size() / 4);
+    };
+    const double want = covered(a, 1.0f);
+    glBindTexture(GL_TEXTURE_2D, id);
+    for (int level = 1; w > 1 || h > 1; level++) {
+        const int nw = std::max(1, w / 2), nh = std::max(1, h / 2);
+        std::vector<float> b((size_t)nw * nh * 4);
+        for (int y = 0; y < nh; y++) for (int x = 0; x < nw; x++) {
+            float sum[4] = {0, 0, 0, 0}, weight = 0.0f;
+            for (int k = 0; k < 4; k++) {
+                const float* s = &a[((size_t)std::min(h - 1, y * 2 + (k >> 1)) * w + std::min(w - 1, x * 2 + (k & 1))) * 4];
+                const float m = s[3] + 1.0f;
+                for (int c = 0; c < 3; c++) sum[c] += s[c] * m;
+                sum[3] += s[3];
+                weight += m;
+            }
+            float* d = &b[((size_t)y * nw + x) * 4];
+            for (int c = 0; c < 3; c++) d[c] = sum[c] / weight;
+            d[3] = sum[3] * 0.25f;
+        }
+        float lo = 1.0f, hi = 8.0f;
+        for (int i = 0; i < 10; i++) { const float mid = 0.5f * (lo + hi); (covered(b, mid) < want ? lo : hi) = mid; }
+        std::vector<unsigned char> out(b.size());
+        for (size_t i = 0; i < b.size(); i++) out[i] = (unsigned char)std::min(255.0f, b[i] * ((i & 3) == 3 ? hi : 1.0f) + 0.5f);
+        glTexImage2D(GL_TEXTURE_2D, level, srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8, nw, nh, 0, GL_RGBA, GL_UNSIGNED_BYTE, out.data());
+        a.swap(b);
+        w = nw;
+        h = nh;
+    }
+}
 
 GLuint texture(const std::string& name, bool srgb) {
     const std::string key = name + (srgb ? "#s" : "");
@@ -22,6 +62,9 @@ GLuint texture(const std::string& name, bool srgb) {
     GLuint id = 0;
     if (px) {
         id = Texture::createRGBA(w, h, px, true, false, srgb).id;
+        bool holes = false;
+        if (comp == 4) for (size_t i = 3; i < (size_t)w * h * 4 && !holes; i += 4) holes = px[i] < 128;
+        if (holes) leafMips(id, px, w, h, srgb);
         stbi_image_free(px);
     } else {
         std::fprintf(stderr, "Missing texture %s/%s\n", gDir.c_str(), name.c_str());

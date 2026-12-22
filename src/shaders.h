@@ -25,6 +25,7 @@ uniform mat3 uNormalMat;
 uniform mat4 uShadowVP0;
 uniform mat4 uShadowVP1;
 uniform float uUVScale;
+uniform vec2 uWind;             // time, strength (0 for everything but foliage)
 
 out vec3 vWorld;
 out vec3 vNormal;
@@ -36,6 +37,13 @@ out vec4 vShadow1;
 
 void main() {
     vec4 w = uModel * vec4(aPos, 1.0);
+    vec3 sway = vec3(0.0);
+    if (uWind.y > 0.0) {
+        float phase = dot(w.xz, vec2(0.31, 0.23)), gust = 0.55 + 0.45 * sin(uWind.x * 0.37 + phase * 0.25);
+        float slow = sin(uWind.x * 1.25 + phase) * 0.042, quick = sin(uWind.x * 4.9 + w.x * 3.3 + w.y * 2.7 + w.z * 2.9) * 0.013;
+        sway = vec3(slow + quick, quick * 0.6, slow * 0.55 - quick) * gust * uWind.y;
+        w.xyz += sway;
+    }
     vWorld = w.xyz;
 
     vec3 nRaw = uNormalMat * aNormal;
@@ -57,7 +65,7 @@ void main() {
     vShadow0 = uShadowVP0 * wBias0;
     vShadow1 = uShadowVP1 * wBias1;
 
-    gl_Position = uMVP * vec4(aPos, 1.0);
+    gl_Position = uMVP * vec4(aPos + sway, 1.0);
 }
 )";
 
@@ -81,7 +89,7 @@ uniform float uRoughness;
 uniform float uMetallic;
 uniform float uEmissive;
 uniform float uNormalStrength;
-uniform int uGrain;            // -1 moving things, 0 static, 1 road, 3 skin, 4 clear glass
+uniform int uGrain;            // -1 moving things, 0 static, 1 road, 3 skin, 4 clear glass, 5 foliage, 6 horizon
 uniform float uWorldScale;     // > 0: laid out in world space, tiles per metre
 uniform sampler2D uRoadC;
 uniform sampler2D uRoadN;
@@ -457,6 +465,11 @@ void main() {
     if (uGrain == 3) { // light bleeding round the terminator, red first
         float wrap = clamp((dot(geoN, Lsun) + 0.42) / 1.42, 0.0, 1.0) - max(dot(geoN, Lsun), 0.0);
         Lo += albedo * uSunColor * vec3(0.30, 0.095, 0.055) * wrap * mix(0.35, 1.0, sh);
+    }
+
+    if (uGrain == 5) { // sun through the leaves, strongest when you look towards it
+        float through = 0.55 * max(dot(-geoN, Lsun), 0.0) + 0.20 + 0.75 * pow(max(dot(-V, Lsun), 0.0), 5.0);
+        Lo += albedo * vec3(1.10, 1.18, 0.42) * uSunColor * (through * 0.30 * sh * mix(0.45, 1.0, vColor.a));
     }
 
     // 2. Dynamic Park Floodlights (skipped completely at Noon/Golden when uLightCount==0)

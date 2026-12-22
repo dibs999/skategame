@@ -5,6 +5,7 @@
 #include "prop_models.h"
 #include "facade.h"
 #include "loose_props.h"
+#include "trees.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -2335,209 +2336,17 @@ void addPoleFlag(ParkBatcher& b, int cell,
 void addPalmTree(ParkBatcher& b, int cell,
                  const Vec3& basePos, float height, float leanYaw, float leanAmt,
                  unsigned seed) {
-    int c = resolveCell(cell, basePos.x, basePos.z);
-    auto& bark  = b.get(c, MAT_BARK, true, LOD_OBSTACLE);
-    auto& frond = b.get(c, MAT_PALM_FROND, true, LOD_DETAIL);
-
-    Vec3 leanDir = fwdFromYaw(leanYaw);
-    const int segs = 8;
-    bark.setColor({0.95f, 0.90f, 0.84f}, 1.0f);
-    bark.setUVScale(0.75f);
-
-    Vec3 prevPos = basePos;
-    float prevR  = 0.28f + 0.04f * (height / 9.0f);
-
-    for (int i = 1; i <= segs; i++) {
-        float t = i / (float)segs;
-        float curve = leanAmt * (t * t * (1.35f - 0.35f * t));
-        Vec3 curPos = basePos + leanDir * curve + Vec3(0.0f, t * height, 0.0f);
-        float baseR = lerpf(0.27f, 0.125f, std::pow(t, 0.72f));
-        float flareR = baseR * 1.10f;
-        bark.cylinderTaper(prevPos, curPos, prevR, flareR, 8, (i == 1), (i == segs));
-        prevPos = curPos;
-        prevR = baseR;
-    }
-
-    Vec3 crownPos = prevPos + Vec3(0, 0.14f, 0);
-    bark.setColor({0.54f, 0.44f, 0.30f}, 1.0f);
-    bark.sphere(prevPos + Vec3(0, 0.02f, 0), 0.22f, 8, 6);
-    for (int k = 0; k < 3; k++) {
-        float ca = (k / 3.0f) * TAU + randf(seed) * 0.5f;
-        Vec3 cp = prevPos + Vec3(std::cos(ca) * 0.19f, -0.14f, std::sin(ca) * 0.19f);
-        bark.sphere(cp, 0.095f, 6, 4);
-    }
-
-    struct Whorl { int count; float pitchStart; float dropAmt; float len; float width; Vec3 tint; float ao; };
-    const Whorl whorls[4] = {
-        {6, -0.55f, 0.95f, 1.90f, 0.95f, {0.92f, 0.74f, 0.46f}, 0.70f},   // last year's, dry and hanging
-        {8,  0.10f, 1.50f, 2.90f, 1.25f, {0.70f, 0.82f, 0.60f}, 0.84f},
-        {8,  0.50f, 1.25f, 3.05f, 1.30f, {0.84f, 0.94f, 0.72f}, 0.94f},
-        {6,  0.98f, 0.80f, 2.45f, 1.10f, {0.98f, 1.04f, 0.82f}, 1.00f}
-    };
-
-    for (int wIdx = 0; wIdx < 4; wIdx++) {
-        const auto& wh = whorls[wIdx];
-        float phase = randf(seed) * TAU;
-        for (int k = 0; k < wh.count; k++) {
-            float yaw = phase + (k / (float)wh.count) * TAU + (randf(seed) - 0.5f) * 0.28f;
-            Vec3 fd = fwdFromYaw(yaw);
-            Vec3 rt = rightFromYaw(yaw);
-            float fLen = wh.len * (0.88f + 0.24f * randf(seed)) * clampf(height / 8.5f, 0.75f, 1.25f);
-            float fWid = wh.width * (0.90f + 0.20f * randf(seed));
-
-            frond.setColor(wh.tint, wh.ao);
-            const int fSegs = 4;
-            Vec3 spine[5];
-            for (int s = 0; s <= fSegs; s++) {
-                float u = s / (float)fSegs;
-                float rDist = u * fLen;
-                float yArc  = rDist * std::sin(wh.pitchStart) - wh.dropAmt * (u * u * u);
-                spine[s] = crownPos + fd * (rDist * std::cos(wh.pitchStart)) + Vec3(0, yArc, 0);
-            }
-            for (int s = 0; s < fSegs; s++) {
-                float u0 = s / (float)fSegs;
-                float u1 = (s + 1) / (float)fSegs;
-                float w0 = fWid * (0.28f + 0.72f * std::sin(u0 * PI * 0.88f + 0.15f));
-                float w1 = fWid * (0.28f + 0.72f * std::sin(u1 * PI * 0.88f + 0.15f));
-                float droop0 = w0 * 0.20f;
-                float droop1 = w1 * 0.20f;
-
-                Vec3 tanDir = (spine[s + 1] - spine[s]).normalized();
-                Vec3 upF = rt.cross(tanDir).normalized();
-                if (upF.y < 0.0f) upF = -upF;
-
-                Vec3 l0 = spine[s]     - rt * (w0 * 0.5f) - upF * droop0;
-                Vec3 l1 = spine[s + 1] - rt * (w1 * 0.5f) - upF * droop1;
-                Vec3 nL = (upF - rt * 0.28f).normalized();
-                frond.quadUV(spine[s], spine[s + 1], l1, l0, nL,
-                             {0.5f, u0}, {0.5f, u1}, {0.0f, u1}, {0.0f, u0},
-                             0.88f, 0.94f, 1.0f, 0.96f);
-
-                Vec3 r0 = spine[s]     + rt * (w0 * 0.5f) - upF * droop0;
-                Vec3 r1 = spine[s + 1] + rt * (w1 * 0.5f) - upF * droop1;
-                Vec3 nR = (upF + rt * 0.28f).normalized();
-                frond.quadUV(spine[s], r0, r1, spine[s + 1], nR,
-                             {0.5f, u0}, {1.0f, u0}, {1.0f, u1}, {0.5f, u1},
-                             0.88f, 0.96f, 1.0f, 0.94f);
-            }
-        }
-    }
+    trees::palm(b, resolveCell(cell, basePos.x, basePos.z), basePos, height, leanYaw, leanAmt, seed);
 }
 
 void addDeciduousTree(ParkBatcher& b, int cell,
                       const Vec3& basePos, float scale, unsigned seed) {
-    int c = resolveCell(cell, basePos.x, basePos.z);
-    auto& bark = b.get(c, MAT_BARK, true, LOD_OBSTACLE);
-    auto& leaf = b.get(c, MAT_FOLIAGE_LEAF, true, LOD_DETAIL);
-
-    bark.setColor({0.88f, 0.82f, 0.74f}, 1.0f);
-    bark.setUVScale(0.95f);
-
-    // Subtle organic trunk curve + flared root buttress base
-    float trunkH = 2.30f * scale;
-    float leanX = (randf(seed) - 0.5f) * 0.24f * scale;
-    float leanZ = (randf(seed) - 0.5f) * 0.24f * scale;
-    Vec3 pRoot = basePos + Vec3(0.0f, 0.38f * scale, 0.0f);
-    Vec3 pMid  = basePos + Vec3(leanX * 0.45f, trunkH * 0.54f, leanZ * 0.45f);
-    Vec3 pFork = basePos + Vec3(leanX, trunkH, leanZ);
-
-    bark.cylinderTaper(basePos, pRoot, 0.30f * scale, 0.20f * scale, 8, false, false);
-    bark.cylinderTaper(pRoot,   pMid,  0.20f * scale, 0.155f * scale, 8, false, false);
-    bark.cylinderTaper(pMid,    pFork, 0.155f * scale, 0.125f * scale, 8, false, true);
-
-    struct CanopyNode { Vec3 pos; float radius; float tier; }; // tier: 0=lower, 0.5=mid, 1=crown
-    std::vector<CanopyNode> nodes;
-    nodes.reserve(18);
-
-    // Central high sunlit leader bough
-    Vec3 leaderTip = pFork + Vec3(-leanX * 0.3f, 1.55f * scale, -leanZ * 0.3f);
-    bark.cylinderTaper(pFork, leaderTip, 0.090f * scale, 0.036f * scale, 6, false, true);
-    nodes.push_back({leaderTip + Vec3(0.0f, 0.25f * scale, 0.0f), 1.30f * scale, 1.0f});
-    nodes.push_back({pFork.lerp(leaderTip, 0.52f), 1.05f * scale, 0.45f});
-
-    // 5 primary arching boughs + forked secondary upper & outer spreading limbs
-    const int nBranches = 5;
-    float baseYaw = randf(seed) * TAU;
-    for (int i = 0; i < nBranches; i++) {
-        float yaw = baseYaw + (i / (float)nBranches) * TAU + (randf(seed) - 0.5f) * 0.34f;
-        float pitch = 0.46f + randf(seed) * 0.36f;
-        float bLen  = (1.30f + randf(seed) * 0.55f) * scale;
-        Vec3 bDir(std::cos(yaw) * std::cos(pitch), std::sin(pitch), std::sin(yaw) * std::cos(pitch));
-        Vec3 bStart = pMid.lerp(pFork, 0.68f + 0.32f * (i % 2));
-        Vec3 bMid   = bStart + bDir * (bLen * 0.56f);
-        Vec3 bEnd   = bStart + bDir * bLen;
-        bark.cylinderTaper(bStart, bMid, 0.092f * scale, 0.060f * scale, 6, false, false);
-        bark.cylinderTaper(bMid,   bEnd, 0.060f * scale, 0.030f * scale, 5, false, true);
-
-        // Lower-outer spreading foliage pad
-        nodes.push_back({bEnd, (0.94f + randf(seed) * 0.28f) * scale, 0.22f + 0.20f * randf(seed)});
-
-        // Secondary upward-reaching sunlit sub-limb
-        float yawUp = yaw + ((i % 2 == 0) ? 0.48f : -0.48f);
-        Vec3 dirUp(std::cos(yawUp) * 0.52f, 0.85f, std::sin(yawUp) * 0.52f);
-        Vec3 tipUp = bMid + dirUp * (bLen * 0.78f);
-        bark.cylinderTaper(bMid, tipUp, 0.052f * scale, 0.022f * scale, 5, false, true);
-        nodes.push_back({tipUp, (0.86f + randf(seed) * 0.28f) * scale, 0.72f + 0.26f * randf(seed)});
-
-        // Secondary lateral sub-twig filling gaps between primary boughs
-        if (i % 2 == 0) {
-            float yawLat = yaw - 0.62f;
-            Vec3 dirLat(std::cos(yawLat) * 0.80f, 0.60f, std::sin(yawLat) * 0.80f);
-            Vec3 tipLat = bMid + dirLat * (bLen * 0.58f);
-            bark.cylinderTaper(bMid, tipLat, 0.042f * scale, 0.018f * scale, 5, false, true);
-            nodes.push_back({tipLat, (0.78f + randf(seed) * 0.22f) * scale, 0.48f});
-        }
-    }
-
-    // Subtle warm sunlit California foliage variety per tree (coastal olive-green -> warm golden sycamore)
-    float warmth = randf(seed);
-    Vec3 lowCol  = Vec3(lerpf(0.56f, 0.68f, warmth), lerpf(0.70f, 0.78f, warmth), lerpf(0.42f, 0.44f, warmth));
-    Vec3 midCol  = Vec3(lerpf(0.76f, 0.90f, warmth), lerpf(0.90f, 0.96f, warmth), lerpf(0.54f, 0.56f, warmth));
-    Vec3 topCol  = Vec3(lerpf(0.96f, 1.06f, warmth), lerpf(1.04f, 1.06f, warmth), lerpf(0.68f, 0.66f, warmth));
-
-    // Spherical canopy center for smooth AAA transferred foliage normals (catches golden-hour rim light!)
-    Vec3 canopyCenter = pFork + Vec3(0.0f, 1.05f * scale, 0.0f);
-
-    for (const auto& cn : nodes) {
-        float t = clampf(cn.tier, 0.0f, 1.0f);
-        Vec3 tint = (t < 0.5f) ? lowCol.lerp(midCol, t * 2.0f) : midCol.lerp(topCol, (t - 0.5f) * 2.0f);
-        float aoC = lerpf(0.66f, 1.00f, t);
-        leaf.setColor(tint, aoC);
-
-        // Smooth outward canopy normal for this foliage sub-crown
-        Vec3 outN = cn.pos - canopyCenter;
-        outN = (outN.len2() > 1e-4f) ? (outN.normalized() * 0.68f + Vec3(0.0f, 0.74f, 0.0f)).normalized()
-                                     : Vec3(0.0f, 1.0f, 0.0f);
-
-        // Many small cards scattered through the sub-crown: reads as a dense rounded canopy
-        // instead of a few oversized leaf planes
-        const int nCards = 16;
-        for (int p = 0; p < nCards; p++) {
-            float ang  = randf(seed) * TAU;
-            float tilt = 0.15f + randf(seed) * 1.10f;
-            float cardR = cn.radius * (0.56f + randf(seed) * 0.18f);
-            Vec3 rAxis(std::cos(ang), 0.0f, std::sin(ang));
-            Vec3 fAxis(-std::sin(ang), 0.0f, std::cos(ang));
-            Vec3 uAxis = (Vec3(0.0f, 1.0f, 0.0f) * std::cos(tilt) + fAxis * std::sin(tilt)).normalized();
-
-            float oy = randf(seed) * 2.0f - 1.0f;
-            float oa = randf(seed) * TAU;
-            float orad = std::sqrt(std::max(0.0f, 1.0f - oy * oy)) * 0.80f * cn.radius;
-            Vec3 cpos = cn.pos + Vec3(std::cos(oa) * orad, oy * 0.62f * cn.radius, std::sin(oa) * orad);
-
-            Vec3 p0 = cpos - rAxis * cardR - uAxis * cardR;
-            Vec3 p1 = cpos + rAxis * cardR - uAxis * cardR;
-            Vec3 p2 = cpos + rAxis * cardR + uAxis * cardR;
-            Vec3 p3 = cpos - rAxis * cardR + uAxis * cardR;
-
-            // Cards deep inside or low in the crown sit in shade
-            float depth = clampf(0.5f + 0.5f * oy, 0.0f, 1.0f);
-            float aoBot = lerpf(0.72f, 0.92f, t) * lerpf(0.86f, 1.0f, depth);
-            float aoTop = lerpf(0.86f, 1.00f, t) * lerpf(0.90f, 1.0f, depth);
-            leaf.quadUV(p0, p1, p2, p3, outN, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
-                        aoBot, aoBot, aoTop, aoTop);
-        }
-    }
+    const float yaw = randf(seed) * TAU, warm = randf(seed), tall = 0.92f + 0.18f * randf(seed);
+    const trees::Kind kind = (trees::Kind)(seed / 7u % 3u);
+    const float s = scale * (0.86f + 0.10f * randf(seed));
+    // Fresh green to dusty late-summer yellow
+    const Vec3 leaf = Vec3(1.02f, 1.10f, 0.95f).lerp({1.42f, 1.22f, 0.86f}, warm * warm);
+    trees::add(b, resolveCell(cell, basePos.x, basePos.z), kind, basePos, yaw, {s, s * tall, s}, leaf);
 }
 
 // ============================================================================
@@ -2740,149 +2549,16 @@ void addVarnhavenSkyline(ParkBatcher& b) {
     addCableSpan(pylonZs[0], pylonH - 1.8f, pylonZs[1], pylonH - 1.8f, 44.0f, 14);
     addCableSpan(pylonZs[1], pylonH - 1.8f, brZ1, deckY + 1.2f, 16.0f, 10);
 
-    // ---- 3) Dramatic Stratified California Coastal Cliffs (MAT_CLIFF_ROCK) cleanly outside [-400,+400]x[-320,+320] ----
-    auto& cliff = b.getSkyline(MAT_CLIFF_ROCK);
-    auto& cap   = b.getSkyline(MAT_GRASS);
-    auto& bark  = b.getSkyline(MAT_BARK);
-    auto& frond = b.getSkyline(MAT_PALM_FROND);
-    cliff.setUVScale(1.0f);
-    cap.setUVScale(0.032f);
-
-    // Hills: a cliff foot, then slopes cut by ridges and gullies up to a rounded top
-    auto lattice = [](int x, int z) {
-        unsigned h = (unsigned)x * 374761393u + (unsigned)z * 668265263u;
-        h = (h ^ (h >> 13)) * 1274126177u;
-        return (float)((h ^ (h >> 16)) & 0xffffu) / 65535.0f;
-    };
-    auto noise = [&](float x, float z) {
-        const int ix = (int)std::floor(x), iz = (int)std::floor(z);
-        const float fx = smoothstep(0.0f, 1.0f, x - ix), fz = smoothstep(0.0f, 1.0f, z - iz);
-        return lerpf(lerpf(lattice(ix, iz), lattice(ix + 1, iz), fx), lerpf(lattice(ix, iz + 1), lattice(ix + 1, iz + 1), fx), fz);
-    };
-    auto ridged = [&](float x, float z) { return 1.0f - std::fabs(noise(x, z) * 2.0f - 1.0f); };
-
-    auto addCoastalCliffHeadland = [&](const Vec3& center, float rx, float ry, float rz,
-                                       const Vec3& rockTint, const Vec3& grassTint, int groveTrees) {
-        const int segA = 72, rows = 17;
-        auto hillPoint = [&](float a, float u) { // u: 0 = foot, 1 = top
-            const float out = 1.0f + 0.15f * std::sin(2.0f * a + center.x * 0.043f) + 0.10f * std::cos(3.0f * a + center.z * 0.037f)
-                            + 0.05f * std::sin(7.0f * a + center.x);
-            const float r = (1.0f - u) * out;
-            Vec3 p(center.x + std::cos(a) * rx * r, 0.0f, center.z + std::sin(a) * rz * r);
-            // Never reach into the playable 800 x 640 m
-            if (center.x < -405.0f && p.x > -404.0f) p.x = -404.0f;
-            if (center.x >  405.0f && p.x <  406.0f) p.x =  406.0f;
-            if (center.z < -325.0f && p.z > -324.0f) p.z = -324.0f;
-            const float foot = 0.17f * smoothstep(0.0f, 0.07f, u);
-            const float slope = 0.83f * std::pow(smoothstep(-0.12f, 1.0f, u), 1.25f);
-            const float cut = (ridged(p.x * 0.013f, p.z * 0.013f) - 0.55f) * 0.42f + (ridged(p.x * 0.034f + 7.0f, p.z * 0.034f) - 0.5f) * 0.17f
-                            + (noise(p.x * 0.10f, p.z * 0.10f) - 0.5f) * 0.05f;
-            const float where = smoothstep(0.02f, 0.30f, u) * (1.0f - 0.55f * smoothstep(0.6f, 1.0f, u));
-            p.y = center.y + ry * std::max(0.0f, foot + slope + cut * where);
-            return p;
-        };
-        std::vector<Vec3> P((size_t)rows * (segA + 1)), Nn(P.size(), Vec3(0, 0, 0));
-        auto at = [&](int j, int k) { return (size_t)j * (segA + 1) + k; };
-        for (int j = 0; j < rows; j++) for (int k = 0; k <= segA; k++)
-            P[at(j, k)] = hillPoint((k % segA) / (float)segA * TAU, j < 3 ? j * 0.035f : lerpf(0.07f, 1.0f, (j - 2) / (float)(rows - 3)));
-        for (int j = 0; j < rows; j++) for (int k = 0; k <= segA; k++) {
-            const Vec3 da = P[at(j, (k + 1) % segA)] - P[at(j, (k + segA - 1) % segA)];
-            const Vec3 du = P[at(std::min(j + 1, rows - 1), k)] - P[at(std::max(j - 1, 0), k)];
-            Vec3 n = da.cross(du);
-            n = n.len2() > 1e-6f ? n.normalized() : Vec3(0, 1, 0);
-            if (n.y < 0.0f) n = -n;
-            Nn[at(j, k)] = n;
-        }
-        // Bare rock at the foot and where it is steep, dry scrub everywhere else
-        auto emit = [&](MeshBuilder& mb, bool rock) {
-            const unsigned base = (unsigned)mb.v.size();
-            for (int j = 0; j < rows; j++) for (int k = 0; k <= segA; k++) {
-                const Vec3 &p = P[at(j, k)], &n = Nn[at(j, k)];
-                const float patch = noise(p.x * 0.045f + 3.0f, p.z * 0.045f);
-                const float hollow = clampf(0.72f + 0.5f * ridged(p.x * 0.034f + 7.0f, p.z * 0.034f) * 0.6f, 0.0f, 1.0f);
-                if (rock) {
-                    mb.setColor(rockTint * lerpf(0.72f, 0.96f, patch), 1.0f);
-                    mb.vert(p, n, (k / (float)segA) * 9.0f + p.y * 0.004f, p.y * 0.021f, hollow);
-                } else {
-                    const Vec3 dry = Vec3(0.92f, 0.84f, 0.58f), green = grassTint * 0.82f;
-                    mb.setColor(green.lerp(dry, smoothstep(0.35f, 0.75f, patch) * 0.75f), 1.0f);
-                    mb.vert(p, n, p.x * 0.03f, -p.z * 0.03f, hollow);
-                }
-            }
-            for (int j = 0; j + 1 < rows; j++) for (int k = 0; k < segA; k++) {
-                const float steep = 0.25f * (Nn[at(j, k)].y + Nn[at(j + 1, k)].y + Nn[at(j, k + 1)].y + Nn[at(j + 1, k + 1)].y);
-                const bool isRock = j < 2 || steep < 0.60f;
-                if (isRock != rock) continue;
-                const unsigned a0 = base + (unsigned)at(j, k), a1 = a0 + 1, b0 = base + (unsigned)at(j + 1, k), b1 = b0 + 1;
-                const Vec3 ref = (mb.v[a0].norm + mb.v[b1].norm).normalized();
-                mb.triFacing(a0, a1, b1, ref);
-                mb.triFacing(a0, b1, b0, ref);
-            }
-        };
-        emit(cliff, true);
-        emit(cap, false);
-
-        for (int g = 0; g < groveTrees; g++) {
-            float ga = randf(sd) * TAU;
-            float gr = 0.14f + randf(sd) * 0.34f;
-            float tx = center.x + std::cos(ga) * rx * gr;
-            float tz = center.z + std::sin(ga) * rz * gr;
-            if (center.x < -405.0f && tx > -408.0f) tx = -408.0f;
-            if (center.x >  405.0f && tx <  408.0f) tx =  408.0f;
-            if (center.z < -325.0f && tz > -328.0f) tz = -328.0f;
-            const float ty = hillPoint(ga, 1.0f - gr).y;
-
-            if (g % 3 == 0) {
-                float pH = 12.5f + randf(sd) * 4.5f;
-                float lYaw = randf(sd) * TAU;
-                Vec3 lDir = fwdFromYaw(lYaw);
-                Vec3 pBase(tx, ty - 0.6f, tz);
-                Vec3 pMid  = pBase + lDir * 0.8f + Vec3(0, pH * 0.55f, 0);
-                Vec3 pTop  = pBase + lDir * 2.1f + Vec3(0, pH, 0);
-                bark.setColor({0.78f, 0.72f, 0.64f}, 1.0f);
-                bark.cylinderTaper(pBase, pMid, 0.42f, 0.28f, 5, false, false);
-                bark.cylinderTaper(pMid,  pTop, 0.28f, 0.18f, 5, false, true);
-                frond.setColor({0.74f, 0.86f, 0.62f}, 0.94f);
-                for (int fIdx = 0; fIdx < 6; fIdx++) {
-                    float fa = lYaw + (fIdx / 6.0f) * TAU;
-                    Vec3 fd = fwdFromYaw(fa);
-                    Vec3 rt = rightFromYaw(fa);
-                    Vec3 tip = pTop + fd * 3.8f - Vec3(0, 1.3f, 0);
-                    Vec3 midF = pTop + fd * 1.9f + Vec3(0, 0.45f, 0);
-                    frond.quadUV(pTop - rt * 0.55f, pTop + rt * 0.55f,
-                                 midF + rt * 0.85f, midF - rt * 0.85f,
-                                 {0, 1, 0}, {0, 0}, {1, 0}, {1, 0.5f}, {0, 0.5f});
-                    frond.quadUV(midF - rt * 0.85f, midF + rt * 0.85f,
-                                 tip + rt * 0.25f, tip - rt * 0.25f,
-                                 (fd * 0.4f + Vec3(0, 0.92f, 0)).normalized(),
-                                 {0, 0.5f}, {1, 0.5f}, {1, 1}, {0, 1});
-                }
-            } else {
-                float hCyp = 8.5f + randf(sd) * 5.2f;
-                float rCyp = 2.8f + randf(sd) * 1.5f;
-                bark.setColor({0.56f, 0.46f, 0.36f}, 1.0f);
-                bark.cylinderTaper({tx, ty - 0.8f, tz}, {tx, ty + hCyp * 0.55f, tz},
-                                   0.48f, 0.24f, 5, false, false);
-                cap.setColor(grassTint * Vec3(0.56f, 0.68f, 0.52f), 0.86f);
-                cap.ellipsoid({tx, ty + hCyp * 0.68f, tz}, {rCyp, hCyp * 0.34f, rCyp}, 7, 5);
-                cap.setColor(grassTint * Vec3(0.76f, 0.88f, 0.62f), 0.98f);
-                cap.ellipsoid({tx + 0.6f, ty + hCyp * 0.94f, tz - 0.5f}, {rCyp * 0.78f, hCyp * 0.24f, rCyp * 0.78f}, 7, 5);
-            }
-        }
-    };
-
-    // Far West Coastal Headlands framing D7 Dam & D10 Pelican Bay (X = -465..-505)
-    addCoastalCliffHeadland({-472, -1.5f, -260}, 105, 86, 120, {0.96f, 0.92f, 0.86f}, {0.56f, 0.68f, 0.44f}, 7);
-    addCoastalCliffHeadland({-495, -1.5f,  -85}, 110, 68, 130, {1.00f, 0.95f, 0.86f}, {0.62f, 0.72f, 0.46f}, 6);
-    addCoastalCliffHeadland({-485, -1.5f,   70},  95, 48,  95, {0.96f, 0.90f, 0.82f}, {0.66f, 0.74f, 0.48f}, 5);
-    // Far-North Sierra-Coastal mountain ridges behind the expanded North Skyline (Z = -465..-485)
-    addCoastalCliffHeadland({-280, -1.5f, -468}, 195, 108, 105, {0.88f, 0.86f, 0.83f}, {0.52f, 0.64f, 0.46f}, 5);
-    addCoastalCliffHeadland({   0, -1.5f, -482}, 220, 124, 112, {0.90f, 0.88f, 0.84f}, {0.54f, 0.66f, 0.48f}, 5);
-    addCoastalCliffHeadland({ 280, -1.5f, -472}, 205, 112, 108, {0.92f, 0.89f, 0.85f}, {0.56f, 0.68f, 0.50f}, 5);
-    // Far East Bay Sea Cliffs & Peninsula across the Red Suspension Bay Bridge (X = +535..+565)
-    addCoastalCliffHeadland({ 535, -1.5f, -220}, 120, 74, 135, {0.96f, 0.91f, 0.84f}, {0.60f, 0.70f, 0.48f}, 6);
-    addCoastalCliffHeadland({ 555, -1.5f,   40}, 125, 62, 145, {0.98f, 0.92f, 0.84f}, {0.64f, 0.72f, 0.48f}, 6);
-    addCoastalCliffHeadland({ 550, -1.5f,  340}, 130, 56, 135, {0.94f, 0.88f, 0.82f}, {0.58f, 0.67f, 0.48f}, 5);
+    // ---- 3) Coastal hills all round, outside the playable 800 x 640 m ----
+    trees::hill(b, trees::HILL_BROAD, {-540, -1.5f, -235}, {137, 84, 160}, 0.0f);
+    trees::hill(b, trees::HILL_LOW,   {-534, -1.5f,  -45}, {131, 54, 140}, PI * 0.5f);
+    trees::hill(b, trees::HILL_LOW,   {-526, -1.5f,  105}, {123, 38, 115}, PI);
+    trees::hill(b, trees::HILL_HIGH,  {-330, -1.5f, -478}, {215, 112, 154}, PI * 0.5f);
+    trees::hill(b, trees::HILL_BROAD, { -10, -1.5f, -490}, {240, 124, 166}, PI);
+    trees::hill(b, trees::HILL_HIGH,  { 310, -1.5f, -480}, {215, 112, 156}, 0.0f);
+    trees::hill(b, trees::HILL_BROAD, { 544, -1.5f, -225}, {140, 74, 155}, PI * 1.5f);
+    trees::hill(b, trees::HILL_LOW,   { 546, -1.5f,   45}, {142, 54, 150}, PI * 1.5f);
+    trees::hill(b, trees::HILL_HIGH,  { 544, -1.5f,  335}, {140, 50, 145}, PI);
 
     // Outer horizon ground apron strictly outside playable [-400,+400] x [-320,+320] (zero horizon void, zero z-fighting!)
     auto& apron = b.getSkyline(MAT_GRASS);
