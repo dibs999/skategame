@@ -1364,7 +1364,7 @@ void addParkedCar(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     } else {
     put(MAT_CAR_PAINT, m.body, at, paintCol, true, LOD_OBSTACLE);
     put(MAT_CAR_PAINT, m.glass, at, {0.10f, 0.12f, 0.14f}, true, LOD_OBSTACLE);
-    put(MAT_SKIN, m.trim, at, {0.13f, 0.13f, 0.14f}, true, LOD_OBSTACLE);
+    put(MAT_RUBBER, m.trim, at, {0.13f, 0.13f, 0.14f}, true, LOD_OBSTACLE);
     put(MAT_METAL_CHROME, m.chrome, at, {1, 1, 1}, false, LOD_DETAIL);
     if (!m.extra.empty()) put(MAT_CAR_PAINT, m.extra, at, {0.42f, 0.40f, 0.34f}, true, LOD_OBSTACLE);
     put(MAT_CAR_PAINT, m.head, at, {0.92f, 0.90f, 0.84f}, false, LOD_DETAIL);

@@ -101,7 +101,7 @@ void addPierLampBollard(ParkBatcher& batcher, const Vec3& basePos) {
 void addBeachUmbrella(ParkBatcher& batcher, const Vec3& basePos, const Vec3& canopyTint, float tiltYaw) {
     int cell = spatialCell(basePos.x, basePos.z);
     auto& wood = batcher.get(cell, MAT_WOOD_SLAT, true, LOD_DETAIL);
-    auto& cloth = batcher.get(cell, MAT_CAP_FABRIC, true, LOD_DETAIL);
+    auto& cloth = batcher.get(cell, MAT_AWNING, true, LOD_DETAIL);
 
     Vec3 lean = fwdFromYaw(tiltYaw) * 0.26f;
     Vec3 top = basePos + lean + Vec3(0.0f, 2.35f, 0.0f);

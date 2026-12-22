@@ -1,9 +1,6 @@
-// V4 Continuous 22-Bone CPU-Skinned 3D Character, Sculpted Face (MAT_SKATER_FACE),
-// Dynamic Board Flex/Wear & Bushing Squish, Analytical 2-Bone IK,
-// Board-in-Hand Walking Carry, Sprint Under-Arm Tuck, On-Foot Jump Tuck,
-// Running/Mid-Air Caveman Throw-Down, Clean Fakie/Ramp Rollback Posture,
-// Wallride/Skitch/Push/Carve/Speed-Tuck/Trick/Grab/Grind/Lip Animations,
-// 15-Joint XPBD Ragdoll Skinning, Lightweight AI Skater LOD Rig & Session Marker.
+// The rider: 22-bone CPU-skinned models from assets/models, board with flex, wear and trucks,
+// two-bone IK for arms and legs, every pose from pushing to grabs and slams, ragdoll skinning,
+// session marker.
 #include "skater_model.h"
 #include "model_asset.h"
 #include "skeleton.h"

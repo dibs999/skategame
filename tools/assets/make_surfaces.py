@@ -78,6 +78,16 @@ def window():
         C[oy:oy + h, ox:ox + w] = pic; dirt = noise(h, w, 8, 80, 80 + i); R[oy:oy + h, ox:ox + w] = np.where(inner, .52, .05 + .10 * dirt); D[oy:oy + h, ox:ox + w] = np.where(frame, .05, np.where(bar, .032, 0))
     C[H_:] = C[H_ - 1]; hs = soft(D); n = normal(hs, 256 / 1.3 * .35); wob = noise(H2, W, 30, 160, 99); n[..., :2] += ((wob - .5) * .02 * (D == 0))[..., None]; save('window', C, n, np.ones((H2, W)), R, np.zeros((H2, W)), 90)
 
-ALL = {'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
+def ramp():
+    """Resin-bonded ramp sheets, 2.44 x 1.22 m, two rows with staggered joints: screws, wheel marks, scuffs"""
+    N = 1024; m = N / 2.44; yy, xx = np.mgrid[0:N, 0:N]; X = (xx + .5) / m; Y = (yy + .5) / m; row = (Y > 1.22).astype(int); x = (X + row * 1.22) % 2.44; y = Y % 1.22
+    ex = np.minimum(x, 2.44 - x); ey = np.minimum(y, 1.22 - y); joint = np.minimum(ex, ey); a = noise(N, N, 60, 500, 71); b = noise(N, N, 5, 50, 72); f = noise(N, N, 1.1, 4, 73); mark = noise(N, N, 1.6, 26, 74, .03); mark2 = noise(N, N, 2.2, 40, 75, .02)
+    base = np.where(row[..., None] == 0, rgb('8d7a66'), rgb('86735f')); c = base * (.90 + .16 * a + .05 * (b - .5) + .05 * (f - .5))[..., None]
+    c = mix(c, rgb('3a332d'), ss(.66, .82, mark) * .34 + ss(.70, .84, mark2) * .30); c = mix(c, rgb('b8a894'), ss(.70, .84, noise(N, N, 1.4, 30, 76, .05)) * .22)
+    sx = np.abs((x - .04 + .148) % .2966 - .148); sy = np.minimum(np.minimum(np.abs(ey - .035), np.abs(y - .41)), np.abs(y - .81)); d = np.hypot(sx, sy); screw = 1 - ss(.0045, .0060, d); ring = ss(.012, .006, d) * (1 - screw)
+    c = mix(c, rgb('4a4540'), screw * .85); c = c * (1 - .35 * ring)[..., None]; j = 1 - ss(.0012, .0030, joint); c = mix(c, rgb('241f1b'), j * .85); c = c * (1 - .12 * ss(.05, .0, joint))[..., None]
+    ht = -j * .0012 - screw * .0006 + (f - .5) * .00005; save('ramp', c, normal(ht, m), 1 - .5 * j, .42 + .16 * a + .10 * b, np.zeros((N, N)), 90)
+
+ALL = {'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
 if __name__ == '__main__':
     for k in sys.argv[1:] or ALL: ALL[k](); print(k)
