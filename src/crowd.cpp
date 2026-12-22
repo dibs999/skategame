@@ -30,7 +30,7 @@ Vec3 bend(const Vec3& a, const Vec3& b, float l1, float l2, const Vec3& pole, Ve
 void Crowd::init(const World& world, unsigned seed) {
     m_rng = seed;
     static const Vec3 skins[6] = {{.90f, .73f, .62f}, {.84f, .65f, .52f}, {.72f, .52f, .39f}, {.55f, .38f, .28f}, {.40f, .27f, .20f}, {.93f, .78f, .69f}};
-    static const Vec3 hairs[6] = {{.16f, .12f, .10f}, {.30f, .20f, .13f}, {.55f, .42f, .26f}, {.10f, .09f, .09f}, {.62f, .60f, .57f}, {.45f, .20f, .12f}};
+    static const Vec3 hairs[6] = {{.16f, .12f, .10f}, {.30f, .20f, .13f}, {.52f, .40f, .26f}, {.10f, .09f, .09f}, {.46f, .45f, .43f}, {.36f, .21f, .14f}};
     static const Vec3 tops[12] = {{.30f, .37f, .42f}, {.72f, .30f, .20f}, {.86f, .82f, .74f}, {.22f, .24f, .26f}, {.42f, .47f, .33f}, {.88f, .68f, .22f},
                                   {.24f, .40f, .46f}, {.56f, .50f, .44f}, {.62f, .66f, .68f}, {.48f, .24f, .28f}, {.36f, .32f, .44f}, {.30f, .44f, .38f}};
     static const Vec3 bottoms[7] = {{.22f, .28f, .38f}, {.16f, .16f, .18f}, {.55f, .48f, .38f}, {.34f, .34f, .36f}, {.36f, .40f, .30f}, {.44f, .52f, .60f}, {.28f, .20f, .18f}};
