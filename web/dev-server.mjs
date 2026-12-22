@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Lightweight zero-dependency Node dev server for Port Carverton Sessions (WASM/WebGL2).
+// Lightweight zero-dependency Node dev server for Varnhaven Sessions (WASM/WebGL2).
 // Serves web/ + build-web/ (with cached gzip compression for .wasm/.data/.js/.html)
 // on http://localhost:8080, watches src/, CMakeLists.txt, web/, and assets/ for
 // debounced incremental Emscripten+Ninja rebuilds, and pushes SSE live-reload events.
@@ -376,7 +376,7 @@ setInterval(() => {
 }, 20000).unref();
 
 server.listen(PORT, HOST, () => {
-  console.log(`[dev-server] Port Carverton Sessions running at http://localhost:${PORT}`);
+  console.log(`[dev-server] Varnhaven Sessions running at http://localhost:${PORT}`);
   setupWatchers();
   const hasWasm =
     fs.existsSync(path.join(BUILD_DIR, 'skategame.js')) &&

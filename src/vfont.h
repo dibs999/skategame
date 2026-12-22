@@ -1,4 +1,4 @@
-// Crisp Skate 3 geometric vector stroke font for the HUD.
+// Crisp geometric vector stroke font for the HUD.
 // All glyphs are defined on a 4x6 design grid (y=0 top, y=6 bottom) and rendered
 // exclusively via QuadBatch::line(...) triangulated quads (WebGL2/GLES3 safe,
 // zero glLineWidth or legacy GL_LINES VBOs).

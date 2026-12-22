@@ -1,5 +1,5 @@
 // 15-Joint Articulated XPBD Ragdoll (hinge/cone joint limits + capsule-vs-world collision),
-// Multi-Contact Tumbling Loose Skateboard & Hall of Meat Telemetry.
+// Multi-Contact Tumbling Loose Skateboard & Slam Clinic Telemetry.
 #pragma once
 #include "math3d.h"
 #include "skater_pose.h"
@@ -39,7 +39,7 @@ public:
     Vec3 looseBoardPos() const { return m_boardPos; }
     Vec3 pelvisPos() const { return m_pose.joints[RJ_PELVIS]; }
 
-    // Hall of Meat telemetry
+    // Slam Clinic telemetry
     const std::string& reason() const { return m_reason; }
     int bailScore() const { return m_bailScore; }
     float peakGForce() const { return m_peakG; }
@@ -97,7 +97,7 @@ private:
     Vec3 m_boardAngVel{0, 0, 0};
     Mat4 m_looseBoardMat;
 
-    // Hall of Meat damage state
+    // Slam Clinic damage state
     std::string m_reason;
     float m_fallStartY = 0.0f;
     float m_fallDist = 0.0f;

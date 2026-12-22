@@ -117,6 +117,18 @@ out vec4 fragColor;
 
 const float PI = 3.14159265359;
 
+float vhash(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(vhash(i), vhash(i + vec2(1.0, 0.0)), f.x),
+               mix(vhash(i + vec2(0.0, 1.0)), vhash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
 // 16-tap well-distributed Poisson disk (prefix 4 / 8 / 16 taps are each balanced!)
 const vec2 POISSON_16[16] = vec2[16](
     vec2(-0.613392,  0.617481),
@@ -378,6 +390,20 @@ void main() {
         metal = clamp(orm.b, 0.0, 1.0);
     }
 
+    // Weathering in world space: breaks up the tiling of big mineral surfaces with patches,
+    // stains and streaks (rain runs down walls, dirt collects flat on the ground)
+    if (rough > 0.55 && metal < 0.2 && uAlphaCutout == 0 && uHasAlbedo != 0) {
+        float up = abs(geoN.y);
+        vec2 wp = (up > 0.55) ? vWorld.xz : vec2(vWorld.x + vWorld.z, vWorld.y * 0.32);
+        float big = vnoise(wp * 0.11) * 0.60 + vnoise(wp * 0.37 + 11.7) * 0.40;
+        float mid = vnoise(wp * 1.35 + 5.1);
+        float amt = 1.0 - smoothstep(120.0, 320.0, dist);
+        float w = (big - 0.5) * 0.44 + (mid - 0.5) * 0.12;
+        float stain = smoothstep(0.66, 0.84, vnoise(wp * 0.62 + 31.0)) * smoothstep(0.35, 0.75, mid);
+        albedo *= clamp(1.0 + w * amt - stain * 0.20 * amt, 0.55, 1.30);
+        rough = clamp(rough - stain * 0.16 + (big - 0.5) * 0.10, 0.05, 1.0);
+    }
+
     vec3 F0 = mix(vec3(0.04), albedo, metal);
 
     // 1. Directional Sun Light + Quality-Tiered HW CSM Shadows
@@ -417,7 +443,7 @@ void main() {
     float wrapSun = max(dot(N, Lsun) * 0.5 + 0.5, 0.0);
     hemiIrr += uSkySunGlow * (wrapSun * wrapSun) * 0.14;
     // Sky fill kept well below the sun so shadows read as shadows (no milky blue veil)
-    vec3 diffIBL = kD_ibl * albedo * hemiIrr * 0.50;
+    vec3 diffIBL = kD_ibl * albedo * hemiIrr * 0.56;
 
     vec3 R = reflect(-V, N);
     vec3 envSpec = sampleAnalyticalEnv(R, Lsun, rough);
@@ -1262,7 +1288,7 @@ void main() {
 // 8. Fused Single-Pass Post-FX -> Default Framebuffer (Zero m_postFbo!)
 //    Combines VX1000 Fisheye (zero-border) + CA + Inline HDR-Luma FXAA +
 //    Half-Res SSAO Composite + Peripheral Speed Motion Blur + Golden Sun Shafts +
-//    Bloom + ACES Filmic + Skate 3 Film Grade + Slow-Mo Pulse + Vignette + Gamma.
+//    Bloom + ACES Filmic + Film Grade + Slow-Mo Pulse + Vignette + Gamma.
 // ============================================================================
 static const char* POSTFX_FUSED_FS = R"(
 in vec2 vUV;
@@ -1287,6 +1313,8 @@ uniform float uSlowMo;
 uniform float uTime;
 uniform vec3 uGradeShadows;
 uniform vec3 uGradeHighlights;
+uniform int uFilmLook;      // 0=Clean, 1=Film, 2=Tape, 3=Mono
+uniform float uGrain;
 
 out vec4 fragColor;
 
@@ -1307,6 +1335,12 @@ vec3 acesFilmic(vec3 x) {
     const float d = 0.59;
     const float e = 0.14;
     return clamp((x * (a * x + b)) / max(x * (c * x + d) + e, vec3(1e-5)), 0.0, 1.0);
+}
+
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 vec2 barrelUV(vec2 ndc, float k, float invCornerScale) {
@@ -1435,16 +1469,46 @@ void main() {
     // Exposure + ACES Filmic tone mapping
     vec3 col = acesFilmic(max(hdr * uExposure, vec3(0.0)));
 
-    // Richer Skate 3 warm-gold highlights / cool-indigo shadows color grading + vibrance
+    // Richer warm-gold highlights / cool-indigo shadows color grading + vibrance
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
     vec3 grade = mix(uGradeShadows, uGradeHighlights, smoothstep(0.10, 0.84, lum));
-    col *= grade;
-    col = mix(vec3(lum), col, 1.24);
-    // Filmic S-curve: deeper shadows and firmer midtones instead of a flat, milky image
-    col = clamp(col, 0.0, 1.0);
-    col = mix(col, col * col * (3.0 - 2.0 * col), 0.50);
+    col = clamp(col * grade, 0.0, 1.0);
+    // Saturation compression: calm colours stay, loud ones are pulled in
+    float mx = max(col.r, max(col.g, col.b));
+    float mn = min(col.r, min(col.g, col.b));
+    float satN = (mx > 1e-4) ? (mx - mn) / mx : 0.0;
+    float keep = (uFilmLook == 0) ? 1.04 : mix(1.02, 0.66, smoothstep(0.35, 0.95, satN));
+    col = mix(vec3(lum), col, keep);
+    // Print curve: firm midtones
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.42);
 
-    // Subtle dramatic Skate 3 Slow-Mo film desaturation + cool rim contrast pulse
+    if (uFilmLook == 1) {
+        // Negative film: soft toe with a warm-grey base, green shadows, creamy shoulder
+        float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        col = mix(col, col * vec3(0.965, 1.015, 0.985), 1.0 - smoothstep(0.0, 0.30, l));
+        col = mix(col, col * vec3(1.03, 1.0, 0.94), smoothstep(0.35, 0.95, l));
+        col = vec3(0.0072, 0.0070, 0.0064) + col * 0.972;
+    } else if (uFilmLook == 2) {
+        // Camcorder tape: smeared chroma, clipped highlights, a slight magenta cast
+        vec2 cx = vec2(uSceneInvSize.x * 3.0, 0.0);
+        vec3 s0 = acesFilmic(safeHDR(texture(uScene, clamp(uvG - cx, vec2(0.001), vec2(0.999))).rgb) * uExposure);
+        vec3 s1 = acesFilmic(safeHDR(texture(uScene, clamp(uvG - cx * 2.4, vec2(0.001), vec2(0.999))).rgb) * uExposure);
+        vec3 chroma = (s0 + s1) * 0.5;
+        float cl = dot(chroma, vec3(0.2126, 0.7152, 0.0722));
+        float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        col = clamp(vec3(l) + (chroma - vec3(cl)) * 0.92, 0.0, 1.0);
+        col = clamp(col * vec3(1.05, 0.985, 1.045) * 1.05 + 0.008, 0.0, 1.0);
+        float lines = floor(vUV.y * 480.0);
+        col *= 0.965 + 0.035 * sin(vUV.y * 480.0 * 6.2831853);
+        col += (hash12(vec2(lines, floor(uTime * 25.0))) - 0.5) * 0.010;
+    } else if (uFilmLook == 3) {
+        // Pushed black-and-white stock through an orange filter
+        float l = dot(col, vec3(0.42, 0.50, 0.08));
+        l = mix(l, l * l * (3.0 - 2.0 * l), 0.45);
+        col = vec3(l) * vec3(1.0, 0.985, 0.955) + 0.005;
+    }
+
+    // Subtle dramatic Slow-Mo film desaturation + cool rim contrast pulse
     if (uSlowMo > 0.005) {
         float smLum = dot(col, vec3(0.2126, 0.7152, 0.0722));
         float pulse = 0.88 + 0.12 * sin(uTime * 4.5);
@@ -1465,8 +1529,17 @@ void main() {
         col = mix(col, vec3(1.0), clamp(uFlash, 0.0, 0.85));
     }
 
-    // Linear -> sRGB gamma 2.2 (strictly positive base -> ZERO NaN!)
+    // Linear -> sRGB gamma 2.2
     vec3 srgb = pow(max(col, vec3(1e-5)), vec3(1.0 / 2.2));
+    if (uFilmLook != 0 && uGrain > 0.001) {
+        // Grain sits in the midtones and changes at film cadence
+        vec2 gp = floor(gl_FragCoord.xy / 1.35);
+        float f = floor(uTime * 24.0);
+        float n = hash12(gp + f * vec2(17.3, 9.1)) + hash12(gp * 0.5 + f * vec2(3.7, 29.9)) - 1.0;
+        float gl = dot(srgb, vec3(0.299, 0.587, 0.114));
+        float amp = (uFilmLook == 3) ? 0.120 : 0.070;
+        srgb += n * uGrain * amp * (0.30 + 0.70 * (1.0 - abs(gl * 2.0 - 1.0)));
+    }
     fragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
 }
 )";

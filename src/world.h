@@ -1,4 +1,4 @@
-// Port Carverton 10-district 800m x 640m open world: analytic rideable height fields, multi-bowls,
+// Varnhaven 10-district 800m x 640m open world: analytic rideable height fields, multi-bowls,
 // banked spline highways & concrete ditches, solid obstacles, chained grind edges,
 // landmark gap triggers, discoverable secret spots, warp points, spatial queries, and cell-batched PBR scenery.
 #pragma once
@@ -83,7 +83,7 @@ struct RoadLane {
     float speed = 10.0f;
 };
 
-// Observatory Hill Deathrace checkpoint gate
+// Observatory Hill Hill Bomb checkpoint gate
 struct RaceGate {
     Vec3  pos{0.0f, 0.0f, 0.0f};
     Vec3  fwd{1.0f, 0.0f, 0.0f};
@@ -212,8 +212,8 @@ struct World {
     void addAiSkaterPath(std::vector<Vec3> waypoints, bool closed, float speed) {
         m_aiSkaterPaths.push_back({std::move(waypoints), closed, speed});
     }
-    void addDeathraceGate(const RaceGate& gate) { m_deathraceGates.push_back(gate); }
-    void addDeathraceGate(const Vec3& pos, const Vec3& fwd, float halfWidth) {
+    void addRaceGate(const RaceGate& gate) { m_deathraceGates.push_back(gate); }
+    void addRaceGate(const Vec3& pos, const Vec3& fwd, float halfWidth) {
         m_deathraceGates.push_back({pos, fwd, halfWidth});
     }
     void addReverbZone(const AABB& box, float amount = 0.85f) {

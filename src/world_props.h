@@ -1,4 +1,4 @@
-// Port Carverton open-world street/landmark props, coastal foliage, floodlight towers,
+// Varnhaven open-world street/landmark props, coastal foliage, floodlight towers,
 // expanded seawall promenade, animated Pacific Ocean, Bay Bridge, and city skyline builders.
 // Uses the 64-cell + 3-LOD-tier ParkBatcher from world_internal.h.
 #pragma once
@@ -40,7 +40,7 @@ inline void addHydrant(ParkBatcher& b, World& w, int cell, const Vec3& pos) {
     addFireHydrant(b, w, cell, pos);
 }
 
-// ---- New EA Skate 3 District Streetscape & Landmark Props ----
+// ---- New District Streetscape & Landmark Props ----
 
 void addBusShelter(ParkBatcher& b, World& w, int cell,
                    const Vec3& pos, float yaw, float length = 4.6f);
@@ -101,7 +101,7 @@ void addTrashBin(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell = 
 // Utility transformer electrical box (1.45m along fwd x 0.92m along right x 1.22m tall) w/ skateable top.
 void addElectricalBox(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell = -1);
 
-// Classic Skate 3 angled yellow/steel pole jam rising from `pos` forward along +fwd to height `height`, w/ sloped EDGE_RAIL.
+// Classic angled yellow/steel pole jam rising from `pos` forward along +fwd to height `height`, w/ sloped EDGE_RAIL.
 void addPoleJam(WorldBuildContext& ctx, const Vec3& pos, float yaw,
                 float height = 1.05f, int cell = -1);
 
@@ -188,10 +188,10 @@ void addDeciduousTree(ParkBatcher& b, int cell,
 
 void addSeawallPromenade(ParkBatcher& b, World& w);
 
-void addPortCarvertonSkyline(ParkBatcher& b);
+void addVarnhavenSkyline(ParkBatcher& b);
 
 void addOceanWater(World& w, const MaterialLibrary& lib);
 
-void buildPortCarvertonBackdrop(WorldBuildContext& ctx, const MaterialLibrary& lib);
+void buildVarnhavenBackdrop(WorldBuildContext& ctx, const MaterialLibrary& lib);
 
 } // namespace world_props

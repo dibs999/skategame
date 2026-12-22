@@ -1,6 +1,6 @@
-// V4 Continuous 22-Bone CPU-Skinned 3D Skate 3 Character, Sculpted Face (MAT_SKATER_FACE),
+// V4 Continuous 22-Bone CPU-Skinned 3D Character, Sculpted Face (MAT_SKATER_FACE),
 // Dynamic Board Flex/Wear & Bushing Squish, Analytical 2-Bone IK,
-// Board-in-Hand Walking Carry, EA Skate 3 Sprint Under-Arm Tuck, On-Foot Jump Tuck,
+// Board-in-Hand Walking Carry, Sprint Under-Arm Tuck, On-Foot Jump Tuck,
 // Running/Mid-Air Caveman Throw-Down, Clean Fakie/Ramp Rollback Posture,
 // Wallride/Skitch/Push/Carve/Speed-Tuck/Trick/Grab/Grind/Lip Animations,
 // 15-Joint XPBD Ragdoll Skinning, Lightweight AI Skater LOD Rig & Session Marker.
@@ -1637,7 +1637,7 @@ void buildSkinnedHoodieGeometry(SkinnedMeshBuilder& mb, int nCirc = 28) {
             loopAng[k] = std::atan2(rel.dot(armV), rel.dot(armU));
         }
 
-        // Plump oversized EA Skate 3 hoodie sleeves: drop-shoulder deltoid -> baggy bicep -> 5-ring soft elbow -> baggy forearm gather -> ribbed cuff!
+        // Plump oversized hoodie sleeves: drop-shoulder deltoid -> baggy bicep -> 5-ring soft elbow -> baggy forearm gather -> ribbed cuff!
         struct SleeveSec {
             float dist;
             float rU, rV;
@@ -2949,7 +2949,7 @@ void build22BoneSkeleton(const SkeletonInputs& in, Mat4 outWorld[BONE_TOTAL]) {
 }
 
 // ============================================================================
-//  5. Outfit Palette Presets (4 Authentic EA Skate 3 Styles)
+//  5. Outfit Palette Presets (4 Authentic Styles)
 // ============================================================================
 
 struct OutfitColors {
@@ -2966,7 +2966,7 @@ struct OutfitColors {
 inline OutfitColors getOutfitPalette(int outfitIdx) {
     int i = ((outfitIdx % 4) + 4) % 4;
     switch (i) {
-    case 0: // Port Carverton Street: charcoal/crimson hoodie, indigo denim, classic black/white skate shoes + crimson-brim cap
+    case 0: // Varnhaven Street: charcoal/crimson hoodie, indigo denim, classic black/white skate shoes + crimson-brim cap
         return {{1.05f, 1.05f, 1.08f}, {0.62f, 0.38f, 0.22f},
                 {0.92f, 0.96f, 1.05f}, {2.20f, 0.52f, 0.48f},
                 {0.94f, 0.93f, 0.90f}, {0.95f, 0.98f, 1.02f},
@@ -3080,7 +3080,7 @@ void buildAiSkaterLodRig(const Mat4 invBind[BONE_TOTAL],
         outBoardArt = mb.upload();
     }
 
-    // 2. Bake an Athletic Cruising Skate 3 Pose through our exact 22-Bone Skeleton for LOD1 AI Skaters!
+    // 2. Bake an Athletic Cruising Pose through our exact 22-Bone Skeleton for LOD1 AI Skaters!
     // Board travels along +X, regular stance (chest faces +Z, knees bent, arms out for balance, head looking +X!)
     SkeletonInputs sk;
     const Vec3 up(0, 1, 0), fwd(1, 0, 0), rgt(0, 0, 1);
@@ -3775,7 +3775,7 @@ void SkaterModel::appendMarker(const SkaterRenderState& s,
 }
 
 // ============================================================================
-//  15-Joint XPBD Ragdoll -> Continuous 22-Bone Skinned Character (Hall of Meat)
+//  15-Joint XPBD Ragdoll -> Continuous 22-Bone Skinned Character (Slam Clinic)
 // ============================================================================
 
 void SkaterModel::appendRagdollSkater(const SkaterRenderState& s,
@@ -3906,7 +3906,7 @@ void SkaterModel::appendRagdollSkater(const SkaterRenderState& s,
 }
 
 // ============================================================================
-//  Fluid EA Skate 3 Kinematics -> Continuous 22-Bone Skinned Character
+//  Fluid Kinematics -> Continuous 22-Bone Skinned Character
 //  (Walk, Handplant, Wallride, Skitching, Push, Carve, Speed Tuck, Grabs, Flips, Grinds!)
 // ============================================================================
 
@@ -4106,7 +4106,7 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
         IKResult legL = solveTwoBoneIK(hipL, ankL, THIGH_LEN, SHIN_LEN, kneePoleL);
         IKResult legR = solveTwoBoneIK(hipR, ankR, THIGH_LEN, SHIN_LEN, kneePoleR);
 
-        // 3. Skateboard Carry Pose: Natural Vertical/Pitched Hand Carry <-> EA Skate 3 Sprint Under-Arm Tuck!
+        // 3. Skateboard Carry Pose: Natural Vertical/Pitched Hand Carry <-> Sprint Under-Arm Tuck!
         // Both poses keep grip tape (+Y_board) inward toward thigh/ribs and Nano Banana bottom graphic (-Y_board) outward!
         const float carrySwing = -cosP * walkAmp * dirSign;
 
@@ -4121,7 +4121,7 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
                              - torsoUp  * (0.075f - 0.065f * walkAirEnv);
         Vec3 walkBoardCenter = walkGripAnchor - walkBoardFwd * 0.17f - walkBoardRgt * DECK_HALF_W;
 
-        // (b) EA Skate 3 Athletic Sprint Tuck (horizontal/diagonally tucked tightly under right arm & forearm!)
+        // (b) Athletic Sprint Tuck (horizontal/diagonally tucked tightly under right arm & forearm!)
         Vec3 sprintBoardFwd    = safeNorm(torsoFwd * 0.96f + torsoUp * 0.27f - torsoRgt * 0.05f, torsoFwd);
         Vec3 sprintBoardUp     = safeNorm(-torsoRgt * 0.94f + torsoUp * 0.34f, -torsoRgt);
         Vec3 sprintBoardRgt    = safeNorm(sprintBoardFwd.cross(sprintBoardUp), torsoUp);
@@ -4268,7 +4268,7 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
     }
 
     // ========================================================================
-    //  MODE C: Full EA Skate 3 Skateboarding (+ Caveman, Fakie Rollback, Wallride & Skitching!)
+    //  MODE C: Full Skateboarding (+ Caveman, Fakie Rollback, Wallride & Skitching!)
     // ========================================================================
     const bool inAir      = (s.state == S_AIR) && !wallriding;
     const bool grinding   = (s.state == S_GRIND);

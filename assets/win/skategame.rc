@@ -16,12 +16,12 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Port Carverton Sessions"
-            VALUE "FileDescription", "Port Carverton Skate 3 — 3D Skateboarding Engine"
+            VALUE "CompanyName", "Varnhaven Sessions"
+            VALUE "FileDescription", "Varnhaven — 3D Skateboarding Engine"
             VALUE "FileVersion", "1.0.0.0"
             VALUE "InternalName", "skategame"
             VALUE "OriginalFilename", "skategame.exe"
-            VALUE "ProductName", "Port Carverton Skate 3"
+            VALUE "ProductName", "Varnhaven"
             VALUE "ProductVersion", "1.0.0.0"
         END
     END

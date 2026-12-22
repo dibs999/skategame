@@ -1,10 +1,10 @@
-// EA Skate 3 Core Gameplay & Physics Simulation Orchestrator.
-// Implements 3-scheme controls + Flick-It, 4-stance skating, wheel-aligned carving,
+// Core Gameplay & Physics Simulation Orchestrator.
+// Implements 3-scheme controls + Flick, 4-stance skating, wheel-aligned carving,
 // powerslides, reverts, 3D transition/bowl/mega-ramp/downhill physics & pumping, 64+ flip/stance
 // combos, late flips, fingerflips, darkcatch/darkslide, body varials, hippie jumps,
 // footplants, 15 grabs, 15 grinds/slides w/ slope gravity & chained edges, manuals,
-// coping lip tricks, 15-joint articulated XPBD ragdoll Hall of Meat, off-board walk + Caveman,
-// 6-district Own-The-Spot challenges, 28-gap discovery checklist, Easy/Normal/Hardcore modes,
+// coping lip tricks, 15-joint articulated XPBD ragdoll Slam Clinic, off-board walk + Caveman,
+// 6-district Claim the Spot challenges, 28-gap discovery checklist, Easy/Normal/Hardcore modes,
 // GameSettings integration, camera, zero-alloc particles, and audio telemetry.
 #include "game.h"
 #include "living_world.h"
@@ -94,13 +94,13 @@ void Game::initDistrictSpots(const World& world) {
         int kill;
     };
     static const SpotDef kSpots[NUM_DISTRICTS] = {
-        {"DOWNTOWN CARVERTON", "CIVIC 12-STAIR & PLAZA",     1500, 4000},
+        {"DOWNTOWN VARNHAVEN", "CIVIC 12-STAIR & PLAZA",     1500, 4000},
         {"UNIVERSITY & DITCH", "SPILLWAY CONCRETE DITCH",    2000, 5000},
-        {"MEMORIAL SKATEPARK", "CLOVER & KIDNEY BOWLS",      2500, 6000},
-        {"MEGA PARK & QUARRY", "SUPER ULTRA MEGA GAP",       3500, 8000},
+        {"KETTLE BOWLS", "CLOVER & KIDNEY BOWLS",      2500, 6000},
+        {"QUARRY YARD", "QUARRY GIANT GAP",       3500, 8000},
         {"WATERFRONT & PIER",  "BOARDWALK PIER & LOT",       1800, 4500},
-        {"OBSERVATORY HILL",   "OBSERVATORY DEATHRACE",      2500, 6500},
-        {"CARVERTON DAM",      "38M HYDRO SPILLWAY DROP",    3200, 7500},
+        {"OBSERVATORY HILL",   "OBSERVATORY HILL BOMB",      2500, 6500},
+        {"VARNHAVEN DAM",      "38M HYDRO SPILLWAY DROP",    3200, 7500},
         {"INDUSTRIAL HARBOR",  "DRYDOCK SHIP & BARGE",       2600, 6500},
         {"SUNSET SUBURBS",     "BACKYARD POOLS & THE BURBS", 2200, 5500},
         {"PELICAN ISLAND",     "LIGHTHOUSE & SEA-CAVE",      2400, 6000}
@@ -164,10 +164,10 @@ void Game::awardBoardSales(int boards) {
     m_boardSales += boards;
     static const int kMilestones[4] = {10000, 50000, 250000, 1000000};
     static const char* kLabels[4] = {
-        "10,000 BOARDS SOLD!",
-        "50,000 BOARDS SOLD!",
-        "250,000 BOARDS SOLD!",
-        "1,000,000 BOARDS SOLD!"
+        "10,000 REP!",
+        "50,000 REP!",
+        "250,000 REP!",
+        "1,000,000 REP!"
     };
     while (m_nextMilestoneIdx < 4 && m_boardSales >= kMilestones[m_nextMilestoneIdx]) {
         std::snprintf(m_milestoneBanner, sizeof(m_milestoneBanner), "%s", kLabels[m_nextMilestoneIdx]);
@@ -192,7 +192,7 @@ void Game::initScenicPuddles(const World& world) {
         { -48.5f,  20.5f, 3.0f, 1.55f, 2.10f,  0.55f }, // Downtown Spawn Plaza reflective puddle
         { -14.5f,  96.0f, 3.0f, 2.25f, 2.75f,  0.10f }, // Waterfront Boardwalk coastal spray #1
         {  18.5f,  94.5f, 3.0f, 2.05f, 2.55f, -0.20f }, // Waterfront Boardwalk coastal spray #2
-        {  46.0f,   8.0f, 3.0f, 1.75f, 2.20f,  0.40f }  // Memorial Skatepark Plaza puddle
+        {  46.0f,   8.0f, 3.0f, 1.75f, 2.20f,  0.40f }  // Kettle Bowls Plaza puddle
     };
 
     for (const auto& pd : kPuddles) {
@@ -233,7 +233,7 @@ void Game::updateDecals(float dt) {
 
 void Game::checkCrowdCheer(int trickPts, float airTime) {
     if (m_crowdCheerCooldown > 0.0f) return;
-    // Near Memorial Skatepark bleachers (62, 25.4) or inside Memorial / Super Ultra Mega Park!
+    // Near Kettle Bowls bleachers (62, 25.4) or inside Memorial / Quarry Yard!
     float dxB = m_pos.x - 62.0f;
     float dzB = m_pos.z - 25.4f;
     bool nearBleachers = (dxB * dxB + dzB * dzB) < (52.0f * 52.0f);
@@ -249,10 +249,10 @@ void Game::setRadioStation(int station, bool showBanner) {
     int clamped = ((station % 4) + 4) % 4;
     m_radioStation = clamped;
     static const char* kTrackLabels[4] = {
-        "RADIO: OFF",
-        "RADIO: SKATE PUNK",
-        "RADIO: LO-FI CARVERTON",
-        "RADIO: COASTAL SURF"
+        "RADIO OFF",
+        "GARAGE",
+        "TAPE DECK",
+        "SHORELINE"
     };
     std::snprintf(m_radioTrackName, sizeof(m_radioTrackName), "%s", kTrackLabels[clamped]);
     if (showBanner) {
@@ -311,7 +311,7 @@ void Game::startMode(int modeIdx, World& world) {
     }
 
     if (mode == 1) {
-        // Timed Own-The-Spot 60s in active district!
+        // Timed Claim the Spot 60s in active district!
         int d = (m_activeDistrictIdx >= 0 && m_activeDistrictIdx < NUM_DISTRICTS) ? m_activeDistrictIdx : 0;
         warpToDistrict(d, world);
         m_activeMode = 1;
@@ -319,14 +319,14 @@ void Game::startMode(int modeIdx, World& world) {
         m_raceGate = 0;
         m_raceGateTotal = 0;
         std::snprintf(m_challengeBanner, sizeof(m_challengeBanner),
-                      "OWN THE SPOT (60S): %s", m_districts[d].spotName);
+                      "CLAIM THE SPOT (60S): %s", m_districts[d].spotName);
         m_challengeBannerTimer = 3.2f;
         emitAudio(AUD_GATE_PASS, 0.95f);
         return;
     }
 
     if (mode == 2) {
-        // Observatory Hill Timed Deathrace (Warp #6 = index 5)
+        // Observatory Hill Timed Hill Bomb (Warp #6 = index 5)
         warpToDistrict(5, world);
         m_activeMode = 2;
         m_modeTimer = 0.0f;
@@ -336,13 +336,13 @@ void Game::startMode(int modeIdx, World& world) {
         if (launchDir.len2() < 0.01f) launchDir = fwdFromYaw(m_yaw);
         m_vel = launchDir * 6.5f;
         std::snprintf(m_challengeBanner, sizeof(m_challengeBanner),
-                      "OBSERVATORY DEATHRACE — GO!");
+                      "OBSERVATORY HILL BOMB — GO!");
         m_challengeBannerTimer = 2.8f;
         emitAudio(AUD_GATE_PASS, 1.0f);
         return;
     }
 
-    // Mode 3: Hall of Meat Challenge (Mega Park 15m roll-in = Warp #4 / index 3)
+    // Mode 3: Slam Clinic Challenge (Mega Park 15m roll-in = Warp #4 / index 3)
     warpToDistrict(3, world);
     m_activeMode = 3;
     m_modeTimer = 0.0f;
@@ -352,7 +352,7 @@ void Game::startMode(int modeIdx, World& world) {
     if (rollDir.len2() < 0.01f) rollDir = fwdFromYaw(m_yaw);
     m_vel = rollDir * 7.2f;
     std::snprintf(m_challengeBanner, sizeof(m_challengeBanner),
-                  "HALL OF MEAT — LAUNCH & SLAM [BACKSPACE]!");
+                  "SLAM CLINIC — LAUNCH & SLAM [BACKSPACE]!");
     m_challengeBannerTimer = 3.2f;
     emitAudio(AUD_MULT_UP, 0.95f);
 }
@@ -418,7 +418,7 @@ void Game::updateObjectDropper(float rawDt, World& world, LivingWorld* living, c
 
 void Game::updateActiveMode(float rawDt, const World& world) {
     if (m_activeMode == 1) {
-        // Timed Own-The-Spot 60s countdown
+        // Timed Claim the Spot 60s countdown
         m_modeTimer -= rawDt;
         if (m_modeTimer <= 0.0f) {
             m_modeTimer = 0.0f;
@@ -447,7 +447,7 @@ void Game::updateActiveMode(float rawDt, const World& world) {
             m_activeMode = 0;
         }
     } else if (m_activeMode == 2) {
-        // Observatory Hill Timed Deathrace
+        // Observatory Hill Timed Hill Bomb
         m_modeTimer += rawDt;
         const auto& gates = world.deathraceGates();
         m_raceGateTotal = (int)gates.size();
@@ -479,18 +479,18 @@ void Game::updateActiveMode(float rawDt, const World& world) {
                 m_vel = boostDir * boosted;
 
                 if (m_raceGate >= m_raceGateTotal) {
-                    // DEATHRACE COMPLETE!
+                    // HILL BOMB COMPLETE!
                     m_lastRaceTime = m_modeTimer;
                     bool newBest = (m_bestRaceTime <= 0.0f || m_modeTimer < m_bestRaceTime);
                     if (newBest) m_bestRaceTime = m_modeTimer;
 
                     int bonusBoards = 40000 + (newBest ? 25000 : 0) + (m_modeTimer < 42.0f ? 20000 : 0);
                     awardBoardSales(bonusBoards);
-                    if (m_line.recordTrick("DEATHRACE FINISH", "DEATHRACE_FINISH", 2500, true)) {
+                    if (m_line.recordTrick("HILL BOMB FINISH", "HILL BOMB_FINISH", 2500, true)) {
                         emitAudio(AUD_MULT_UP, 1.1f);
                     }
                     std::snprintf(m_challengeBanner, sizeof(m_challengeBanner),
-                                  newBest ? "DEATHRACE NEW BEST: %.2fS!" : "DEATHRACE FINISH: %.2fS!",
+                                  newBest ? "HILL BOMB NEW BEST: %.2fS!" : "HILL BOMB FINISH: %.2fS!",
                                   m_modeTimer);
                     m_challengeBannerTimer = 4.2f;
                     emitAudio(AUD_MILESTONE, 1.25f);
@@ -1045,17 +1045,17 @@ void Game::warpToDistrict(int idx, const World& world) {
     const auto& warps = world.warpPoints();
     Vec3 targetPos = world.spawnPos();
     float targetYaw = world.spawnYaw();
-    const char* warpLabel = "DOWNTOWN CARVERTON";
+    const char* warpLabel = "DOWNTOWN VARNHAVEN";
 
     if (!warps.empty()) {
         int clamped = (idx < 0) ? 0 : (idx >= (int)warps.size() ? (int)warps.size() - 1 : idx);
         const WarpPoint& wp = warps[(size_t)clamped];
         targetPos = wp.pos;
         targetYaw = wp.yaw;
-        warpLabel = (wp.name && wp.name[0]) ? wp.name : ((wp.district && wp.district[0]) ? wp.district : "PORT CARVERTON");
+        warpLabel = (wp.name && wp.name[0]) ? wp.name : ((wp.district && wp.district[0]) ? wp.district : "VARNHAVEN");
     }
 
-    // Bug E permanent fix: cleanly bank any active unbanked line score (e.g. SUPER ULTRA MEGA GAP +2000)!
+    // Bug E permanent fix: cleanly bank any active unbanked line score (e.g. QUARRY GIANT GAP +2000)!
     if (m_state != S_BAIL) {
         int banked = m_line.bankNow();
         if (banked > 0) {
@@ -1114,7 +1114,7 @@ void Game::warpToDistrict(int idx, const World& world) {
     int dIdx = world.districtIndexAt(m_pos.x, m_pos.z);
     if (dIdx < 0 || dIdx >= NUM_DISTRICTS) dIdx = (idx >= 0 && idx < NUM_DISTRICTS) ? idx : 0;
     if (m_activeMode == 2 && dIdx != 5) {
-        m_activeMode = 0; // cancel active Deathrace if player warps away from Observatory Hill
+        m_activeMode = 0; // cancel active Hill Bomb if player warps away from Observatory Hill
     }
     m_activeDistrictIdx = dIdx;
     std::snprintf(m_districtName, sizeof(m_districtName), "%s", m_districts[dIdx].name);
@@ -1217,7 +1217,7 @@ void Game::doOllie(float power, bool nollie, FlipKind immediateFlip, const World
     m_popTimer = 0.30f;
     m_crouch = 0.0f;
     m_speedTuck = 0.0f;
-    // Crisp Skate 3 maple deck snap flex + subtle upward pop lens follow!
+    // Crisp maple deck snap flex + subtle upward pop lens follow!
     m_boardFlexVel += 11.5f + p * 4.5f;
     m_camera.addPopImpulse(p);
 
@@ -1826,7 +1826,7 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
         tangVel *= 1.0f - clampf((normImpact - 5.5f) * 0.030f, 0.0f, 0.30f);
     }
 
-    // Land into Manual if holding Z/X or Flick-It manual zone!
+    // Land into Manual if holding Z/X or Flick manual zone!
     const InputState& in = m_input.state();
     int manIntent = m_flick.manualIntent();
     bool wantTailMan = in.manualBackHeld || manIntent > 0;
@@ -1912,14 +1912,14 @@ void Game::triggerBail(const char* reason, const Vec3& impactDir, const World& w
     emitDust(m_pos, 14, 2.4f, m_vel * 0.25f);
     emitAudio(AUD_BAIL_IMPACT, slamPower);
 
-    // Brief dramatic Hall of Meat slow-mo on big slams!
+    // Brief dramatic Slam Clinic slow-mo on big slams!
     if (m_vel.len() > 11.0f || (m_fallStartY - m_pos.y) > 3.2f) {
         m_slowMoTimer = 0.42f;
     }
 }
 
 void Game::standUpFromBail(const World& world) {
-    // Award Skate 3 Hall of Meat viral Board Sales for big slams!
+    // Award Slam Clinic viral Rep for big slams!
     int slamScore = m_ragdoll.bailScore();
     if (slamScore >= 1000) {
         int mul = (m_activeMode == 3) ? 4 : 2;
@@ -2142,19 +2142,19 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
         return;
     }
 
-    // On-demand Hall of Meat dive launch from ground (Backspace / Ctrl+B / LT+RT+L3+R3)!
+    // On-demand Slam Clinic dive launch from ground (Backspace / Ctrl+B / LT+RT+L3+R3)!
     if (in.manualBailPressed) {
         m_vel += fwdFromYaw(m_yaw) * 3.2f + Vec3(0.0f, 3.8f, 0.0f);
         m_fallStartY = m_pos.y + 0.8f;
-        triggerBail("HALL OF MEAT DIVE", fwdFromYaw(m_yaw), world);
+        triggerBail("SLAM CLINIC DIVE", fwdFromYaw(m_yaw), world);
         m_bailPose = BAIL_TORPEDO;
         return;
     }
 
-    // Flick-It recognition on ground
+    // Flick recognition on ground
     FlickResult fr = m_flick.take();
 
-    // ---- Skate 3 Skitching Behind Moving Traffic Cars ----
+    // ---- Skitching Behind Moving Traffic Cars ----
     if (living && m_trafficEnabled) {
         if (!m_skitching) {
             SkitchCarInfo sci = living->findSkitchCar(m_pos, fwdFromYaw(m_yaw), 4.6f);
@@ -2249,7 +2249,7 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
 
     // Pre-pop keyboard trick buffer (if player taps Arrow while holding crouch)
     if (in.kbTrickPressed && !in.deckCyclePressed && !in.todCyclePressed) {
-        m_bufferedFlip = FlickIt::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, in.kbTrickDoubleTap,
+        m_bufferedFlip = FlickInput::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, in.kbTrickDoubleTap,
                                                       false, false, effectiveGoofy());
         m_bufferedFlipTimer = 0.28f;
     }
@@ -2690,7 +2690,7 @@ void Game::updateManual(float dt, const World& world, LivingWorld* living) {
         return;
     }
 
-    // Flick-It out of manual!
+    // Flick out of manual!
     FlickResult fr = m_flick.take();
     if (fr.triggered) {
         m_line.recordTrick(formatManualCallout(m_noseManual, m_isSwitch, m_isFakie), "MANUAL",
@@ -2786,10 +2786,10 @@ void Game::updateManual(float dt, const World& world, LivingWorld* living) {
 void Game::updateAir(float dt, const World& world, LivingWorld* living) {
     const InputState& in = m_input.state();
 
-    // On-demand Hall of Meat dive launch in mid-air (Backspace / Ctrl+B / LT+RT+L3+R3)!
+    // On-demand Slam Clinic dive launch in mid-air (Backspace / Ctrl+B / LT+RT+L3+R3)!
     if (!m_dropperActive && in.manualBailPressed) {
         m_vel += fwdFromYaw(m_yaw) * 2.4f + Vec3(0.0f, 1.4f, 0.0f);
-        triggerBail("HALL OF MEAT DIVE", fwdFromYaw(m_yaw), world);
+        triggerBail("SLAM CLINIC DIVE", fwdFromYaw(m_yaw), world);
         m_bailPose = BAIL_TORPEDO;
         return;
     }
@@ -2797,7 +2797,7 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
     m_airTime += dt;
     if (m_pos.y > m_fallStartY) m_fallStartY = m_pos.y;
 
-    // ---- Active Skate 3 Wallride & Wallie Pop-Off ----
+    // ---- Active Wallride & Wallie Pop-Off ----
     if (m_wallriding) {
         m_wallrideTimer += dt;
         m_vel.y -= gravity() * 0.45f * dt;
@@ -2835,7 +2835,7 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
                 wallFlick.flip != FLIP_OLLIE && wallFlick.flip != FLIP_NOLLIE) {
                 startFlip(wallFlick.flip, wallFlick.isNollie);
             } else if (in.kbTrickPressed) {
-                FlipKind fk = FlickIt::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, in.kbTrickDoubleTap,
+                FlipKind fk = FlickInput::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, in.kbTrickDoubleTap,
                                                            false, false, effectiveGoofy());
                 startFlip(fk, false);
             }
@@ -2965,11 +2965,11 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
         if (in.kbTrickPressed) {
             if (m_grab != GRAB_NONE) {
                 m_grab = GRAB_NONE;
-                startFlip(FlickIt::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, false, true, false,
+                startFlip(FlickInput::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, false, true, false,
                                                        effectiveGoofy()), false);
                 m_lateFlipDone = true;
             } else if (canInitialFlip) {
-                FlipKind fk = FlickIt::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, in.kbTrickDoubleTap,
+                FlipKind fk = FlickInput::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, in.kbTrickDoubleTap,
                                                            false, false, effectiveGoofy());
                 startFlip(fk, m_flipWasNollie);
             } else if (!m_flipCaught && m_flipPhase < 0.65f && in.kbTrickDoubleTap) {
@@ -2978,7 +2978,7 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
                 else if (m_activeFlip == FLIP_HEELFLIP) m_activeFlip = FLIP_DOUBLE_HEEL;
                 else if (m_activeFlip == FLIP_BS_SHUVIT || m_activeFlip == FLIP_FS_SHUVIT) m_activeFlip = FLIP_360_SHUVIT;
             } else if (canLateFlip) {
-                FlipKind fk = FlickIt::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, false,
+                FlipKind fk = FlickInput::classifyKeyboardDir(in.kbTrickX, in.kbTrickY, false,
                                                            false, true, effectiveGoofy());
                 startFlip(fk, false);
                 m_lateFlipDone = true;
@@ -3120,7 +3120,7 @@ void Game::updateGrind(float dt, const World& world) {
     float abLen = std::max(ab.len(), 0.05f);
     Vec3 edgeDir = ab * (1.0f / abLen);
 
-    // Flick-It pop-out (allows kicking straight into Kickflip / 360 Flip out of any grind!)
+    // Flick pop-out (allows kicking straight into Kickflip / 360 Flip out of any grind!)
     FlickResult fr = m_flick.take();
     if (fr.triggered) {
         exitGrind(true, in.steer);
@@ -3229,7 +3229,7 @@ void Game::updateGrind(float dt, const World& world) {
         return;
     }
 
-    // Reactive Skate 3 balance arm windmilling when skating near edge of balance!
+    // Reactive balance arm windmilling when skating near edge of balance!
     float targetMill = clampf(m_balance * 1.15f + m_balVel * 0.25f, -1.0f, 1.0f);
     m_windmilling = dampf(m_windmilling, targetMill, 10.0f, dt);
 
@@ -3438,7 +3438,7 @@ void Game::updateWalk(float dt, const World& world, LivingWorld* living) {
 void Game::updateBail(float dt, const World& world) {
     const InputState& in = m_input.state();
 
-    // Hall of Meat mid-bail pose controls (Q/E/Z/X or Arrows or Gamepad face buttons)!
+    // Slam Clinic mid-bail pose controls (Q/E/Z/X or Arrows or Gamepad face buttons)!
     if (in.bailPoseSelect == 1) m_bailPose = BAIL_TORPEDO;
     else if (in.bailPoseSelect == 2) m_bailPose = BAIL_CANNONBALL;
     else if (in.bailPoseSelect == 3) m_bailPose = BAIL_SPREAD_EAGLE;
@@ -3479,7 +3479,7 @@ Mat4 Game::computeBoardMatrix(const World& world) const {
         Vec3 fwd = fwdFromYaw(m_yaw);
         Vec3 rgt = rightFromYaw(m_yaw);
         if (m_sprintingOnFoot) {
-            // Athletic EA Skate 3 sprint tuck horizontally/diagonally under right arm!
+            // Athletic sprint tuck horizontally/diagonally under right arm!
             Vec3 carryPos = m_pos + Vec3(0.0f, 0.98f, 0.0f) + rgt * 0.27f + fwd * 0.08f;
             return Mat4::translation(carryPos)
                  * Mat4::yawMatrix(m_yaw)
@@ -3683,7 +3683,7 @@ void Game::stepSubstep(float dt, World& world, LivingWorld* living) {
     // Check 12 Discoverable Secret Spots (works BOTH on board AND on foot!)
     checkSecretSpots(world);
 
-    // Award any gap triggers crossed during a grind/air once landed + update Gap Checklist & Board Sales!
+    // Award any gap triggers crossed during a grind/air once landed + update Gap Checklist & Rep!
     if (m_state == S_GROUND || m_state == S_MANUAL) {
         const auto& gaps = world.gaps();
         for (size_t i = 0; i < m_gapVisited.size() && i < gaps.size(); i++) {
@@ -3710,7 +3710,7 @@ void Game::stepSubstep(float dt, World& world, LivingWorld* living) {
         }
     }
 
-    // Update live Own-The-Spot challenge score & Board Sales on clean bank
+    // Update live Claim the Spot challenge score & Rep on clean bank
     bool keepLineAlive = (m_state == S_AIR || m_state == S_GRIND || m_state == S_MANUAL || m_state == S_LIP || m_skitching);
     if (m_line.update(dt, keepLineAlive)) {
         int banked = m_line.lastBankedScore();
@@ -3789,7 +3789,7 @@ void Game::update(float dt, World& world, LivingWorld* living, const MaterialLib
         m_flick.update(in, rawDt, fc);
     }
 
-    // Instant Cinematic Slow-Mo (C key -> 0.35x) & Hall of Meat slam slow-mo
+    // Instant Cinematic Slow-Mo (C key -> 0.35x) & Slam Clinic slam slow-mo
     float targetScale = 1.0f;
     if (m_slowMoTimer > 0.0f) {
         m_slowMoTimer = std::max(0.0f, m_slowMoTimer - rawDt);
@@ -3857,7 +3857,7 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     m_render.popPhase = clampf(m_popTimer / 0.30f, 0.0f, 1.0f);
     m_render.airTime = (m_state == S_AIR && !m_popped) ? std::max(0.0f, m_airTime - 0.12f) : m_airTime;
 
-    // Fluid Skate 3 animation channels
+    // Fluid animation channels
     m_render.landingSquat = m_landingSquat;
     m_render.speedTuck    = m_speedTuck;
     m_render.windmilling  = m_windmilling;
@@ -3943,7 +3943,7 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     m_hud.flickStick = m_flick.stickPos();
     m_hud.flickActive = m_flick.active();
 
-    m_hud.hallOfMeatActive = (m_state == S_BAIL);
+    m_hud.slamClinicActive = (m_state == S_BAIL);
     m_hud.bailReason = m_ragdoll.reason();
     m_hud.bailScore = m_ragdoll.bailScore();
     m_hud.peakGForce = m_ragdoll.peakGForce();
@@ -3953,7 +3953,7 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     for (int i = 0; i < 6; i++) m_hud.boneDamage[i] = bd[i];
     std::snprintf(m_hud.homPoseName, sizeof(m_hud.homPoseName), "%s", RagdollSim::poseName(m_bailPose));
 
-    // District banner, compass, Gaps, 10-District Own-The-Spot & 12 Secret Spots telemetry
+    // District banner, compass, Gaps, 10-District Claim the Spot & 12 Secret Spots telemetry
     std::snprintf(m_hud.districtName, sizeof(m_hud.districtName), "%s", m_districtName);
     std::snprintf(m_hud.districtSub,  sizeof(m_hud.districtSub),  "%s", m_districtSub);
     m_hud.districtBannerTimer = m_districtBannerTimer;
@@ -4004,7 +4004,7 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     m_hud.drawCalls         = m_perfDrawCalls;
     m_hud.activeTris        = m_perfActiveTris;
 
-    // V3 Career, Modes & Observatory Deathrace
+    // V3 Career, Modes & Observatory Hill Bomb
     m_hud.boardSales     = m_boardSales;
     std::snprintf(m_hud.milestoneBanner, sizeof(m_hud.milestoneBanner), "%s", m_milestoneBanner);
     m_hud.milestoneTimer = m_milestoneTimer;

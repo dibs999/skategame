@@ -1,4 +1,4 @@
-// Unified 3-scheme input manager implementation (Gamepad + Mouse Flick-It + Keyboard).
+// Unified 3-scheme input manager implementation (Gamepad + Mouse Flick + Keyboard).
 #include "input.h"
 #include <cmath>
 #include <cstring>
@@ -401,7 +401,7 @@ void InputManager::pollFrame(float dt, MouseMode mouseMode) {
     gdir.y = (key(SDL_SCANCODE_UP)    ? 1.0f : 0.0f) - (key(SDL_SCANCODE_DOWN) ? 1.0f : 0.0f);
     m_st.grabDir = gdir;
 
-    // Hall of Meat bail pose holds (Q/E/Z/X or Arrows) + WASD mid-air torque
+    // Slam Clinic bail pose holds (Q/E/Z/X or Arrows) + WASD mid-air torque
     m_st.bailPoseSelect = 0;
     if (key(SDL_SCANCODE_Q) || key(SDL_SCANCODE_UP))         m_st.bailPoseSelect = 1; // Torpedo
     else if (key(SDL_SCANCODE_E) || key(SDL_SCANCODE_DOWN))  m_st.bailPoseSelect = 2; // Cannonball
@@ -444,7 +444,7 @@ void InputManager::pollFrame(float dt, MouseMode mouseMode) {
     m_mouseDeltaAcc = {0.0f, 0.0f};
     m_mouseEvents.mouseSampleCount = 0;
 
-    // ---- Gamepad (SDL_GameController — 1:1 EA Skate 3 layout) ----
+    // ---- Gamepad (SDL_GameController — 1:1 layout) ----
     if (m_pad) {
         auto axis = [&](SDL_GameControllerAxis a) -> float {
             return clampf(SDL_GameControllerGetAxis(m_pad, a) / 32767.0f, -1.0f, 1.0f);
@@ -508,7 +508,7 @@ void InputManager::pollFrame(float dt, MouseMode mouseMode) {
             m_st.footplantPressed = true;
         }
         if (padRB && !m_prevPadRB) m_st.bodyVarialPressed = true;
-        // Classic Skate 3 manual Hall of Meat launch: LT + RT + L3 + R3
+        // Classic manual Slam Clinic launch: LT + RT + L3 + R3
         if (padLT && padRT && padL3 && padR3 && !m_prevPadR3) {
             m_st.manualBailPressed = true;
         }

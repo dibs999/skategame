@@ -137,71 +137,71 @@ inline unsigned char toU8(float v) {
 Renderer::AtmospherePreset Renderer::presetFor(TimeOfDay tod) {
     AtmospherePreset p{};
     switch (tod) {
-    case TOD_NOON:
-        p.sunDir              = Vec3(0.32f, 0.86f, 0.39f).normalized();
-        p.sunColor            = {3.75f, 3.60f, 3.38f};
-        p.skyZenith           = {0.038f, 0.23f, 0.78f};
-        p.skyHorizon          = {0.44f, 0.66f, 0.88f};
-        p.skySunGlow          = {0.82f, 0.80f, 0.72f};
-        p.groundBounce        = {0.26f, 0.26f, 0.25f};
-        p.fogColor            = {0.48f, 0.66f, 0.86f};
-        p.fogSunColor         = {0.88f, 0.86f, 0.78f};
-        p.fogDensity          = 0.0010f;
-        p.fogHeightFalloff    = 0.032f;
-        p.cloudDensity        = 0.72f;
-        p.exposure            = 0.92f;
-        p.bloomAmt            = 0.24f;
+    case TOD_NOON:   // clear northern midday: hard, slightly warm sun, pale sky
+        p.sunDir              = Vec3(0.46f, 0.70f, 0.48f).normalized();
+        p.sunColor            = {3.70f, 3.38f, 2.92f};
+        p.skyZenith           = {0.085f, 0.205f, 0.440f};
+        p.skyHorizon          = {0.56f, 0.64f, 0.70f};
+        p.skySunGlow          = {0.86f, 0.80f, 0.66f};
+        p.groundBounce        = {0.23f, 0.215f, 0.19f};
+        p.fogColor            = {0.55f, 0.62f, 0.67f};
+        p.fogSunColor         = {0.90f, 0.84f, 0.70f};
+        p.fogDensity          = 0.0015f;
+        p.fogHeightFalloff    = 0.030f;
+        p.cloudDensity        = 0.66f;
+        p.exposure            = 0.86f;
+        p.bloomAmt            = 0.20f;
         p.sunShaftGain        = 0.10f;
         p.floodlightIntensity = 0.0f;
         p.floodlightRadius    = 18.0f;
         p.floodlightColor     = {1.0f, 0.88f, 0.68f};
-        p.gradeShadows        = {0.95f, 0.98f, 1.05f};
-        p.gradeHighlights     = {1.03f, 1.01f, 0.97f};
+        p.gradeShadows        = {0.98f, 0.99f, 1.02f};
+        p.gradeHighlights     = {1.03f, 1.00f, 0.95f};
         break;
 
-    case TOD_SUNSET:
-        p.sunDir              = Vec3(0.76f, 0.12f, 0.64f).normalized();
-        p.sunColor            = {1.95f, 0.68f, 0.26f};
-        p.skyZenith           = {0.018f, 0.036f, 0.145f};
-        p.skyHorizon          = {0.58f, 0.22f, 0.14f};
-        p.skySunGlow          = {0.92f, 0.38f, 0.14f};
-        p.groundBounce        = {0.045f, 0.045f, 0.075f};
-        p.fogColor            = {0.16f, 0.12f, 0.19f};
-        p.fogSunColor         = {0.72f, 0.30f, 0.14f};
-        p.fogDensity          = 0.0017f;
-        p.fogHeightFalloff    = 0.042f;
+    case TOD_SUNSET: // last light, sodium lamps take over
+        p.sunDir              = Vec3(0.76f, 0.13f, 0.64f).normalized();
+        p.sunColor            = {2.10f, 0.86f, 0.36f};
+        p.skyZenith           = {0.022f, 0.040f, 0.110f};
+        p.skyHorizon          = {0.52f, 0.27f, 0.18f};
+        p.skySunGlow          = {0.95f, 0.46f, 0.18f};
+        p.groundBounce        = {0.060f, 0.055f, 0.070f};
+        p.fogColor            = {0.17f, 0.135f, 0.165f};
+        p.fogSunColor         = {0.74f, 0.36f, 0.18f};
+        p.fogDensity          = 0.0022f;
+        p.fogHeightFalloff    = 0.040f;
         p.cloudDensity        = 0.92f;
-        p.exposure            = 1.06f;
-        p.bloomAmt            = 0.44f;
+        p.exposure            = 1.12f;
+        p.bloomAmt            = 0.40f;
         p.sunShaftGain        = 0.30f;
-        p.floodlightIntensity = 56.0f;
+        p.floodlightIntensity = 60.0f;
         p.floodlightRadius    = 36.0f;
-        p.floodlightColor     = {1.0f, 0.82f, 0.50f};
-        p.gradeShadows        = {0.88f, 0.92f, 1.12f};
-        p.gradeHighlights     = {1.10f, 0.97f, 0.88f};
+        p.floodlightColor     = {1.0f, 0.70f, 0.36f};
+        p.gradeShadows        = {0.92f, 0.95f, 1.08f};
+        p.gradeHighlights     = {1.08f, 0.98f, 0.88f};
         break;
 
-    case TOD_GOLDEN:
+    case TOD_GOLDEN: // late afternoon in September, the look the game is built around
     default:
-        p.sunDir              = Vec3(0.60f, 0.45f, 0.50f).normalized();
-        p.sunColor            = {3.45f, 2.75f, 1.92f};
-        p.skyZenith           = {0.045f, 0.22f, 0.68f};
-        p.skyHorizon          = {0.48f, 0.62f, 0.76f};
-        p.skySunGlow          = {0.95f, 0.58f, 0.26f};
-        p.groundBounce        = {0.24f, 0.20f, 0.16f};
-        p.fogColor            = {0.48f, 0.60f, 0.74f};
-        p.fogSunColor         = {0.92f, 0.64f, 0.34f};
-        p.fogDensity          = 0.0011f;
-        p.fogHeightFalloff    = 0.036f;
-        p.cloudDensity        = 0.82f;
-        p.exposure            = 0.98f;
-        p.bloomAmt            = 0.28f;
-        p.sunShaftGain        = 0.24f;
+        p.sunDir              = Vec3(0.66f, 0.36f, 0.52f).normalized();
+        p.sunColor            = {4.15f, 3.10f, 2.02f};
+        p.skyZenith           = {0.075f, 0.190f, 0.430f};
+        p.skyHorizon          = {0.56f, 0.595f, 0.60f};
+        p.skySunGlow          = {1.10f, 0.70f, 0.34f};
+        p.groundBounce        = {0.23f, 0.185f, 0.135f};
+        p.fogColor            = {0.52f, 0.535f, 0.52f};
+        p.fogSunColor         = {1.05f, 0.76f, 0.44f};
+        p.fogDensity          = 0.0017f;
+        p.fogHeightFalloff    = 0.030f;
+        p.cloudDensity        = 0.70f;
+        p.exposure            = 0.88f;
+        p.bloomAmt            = 0.26f;
+        p.sunShaftGain        = 0.26f;
         p.floodlightIntensity = 0.0f;
         p.floodlightRadius    = 18.0f;
         p.floodlightColor     = {1.0f, 0.84f, 0.56f};
-        p.gradeShadows        = {0.93f, 0.97f, 1.07f};
-        p.gradeHighlights     = {1.06f, 1.01f, 0.93f};
+        p.gradeShadows        = {0.96f, 0.98f, 1.04f};
+        p.gradeHighlights     = {1.05f, 1.00f, 0.92f};
         break;
     }
     return p;
@@ -461,6 +461,8 @@ void Renderer::cacheUniforms() {
     m_postLoc.sunShaftColor    = m_postFused.loc("uSunShaftColor");
     m_postLoc.slowMo           = m_postFused.loc("uSlowMo");
     m_postLoc.time             = m_postFused.loc("uTime");
+    m_postLoc.filmLook         = m_postFused.loc("uFilmLook");
+    m_postLoc.grain            = m_postFused.loc("uGrain");
     m_postLoc.gradeShadows     = m_postFused.loc("uGradeShadows");
     m_postLoc.gradeHighlights  = m_postFused.loc("uGradeHighlights");
     m_postFused.use();
@@ -715,7 +717,7 @@ void Renderer::ensureScenicPuddles(const World& world) {
         {-15.5f, 102.0f, 2.15f, 1.45f,  0.15f}, // Waterfront Boardwalk coastal spray
         {  5.5f,  99.5f, 1.90f, 1.30f, -0.40f}, // Waterfront Pier approach
         {-34.0f,  96.5f, 1.65f, 1.25f,  0.70f}, // Waterfront Marina promenade
-        { 14.5f, -12.5f, 1.50f, 1.10f, -0.25f}, // Memorial Skatepark deck
+        { 14.5f, -12.5f, 1.50f, 1.10f, -0.25f}, // Kettle Bowls deck
         {-20.0f, -79.0f, 1.60f, 1.20f,  0.50f}, // University courtyard
     };
     m_staticPuddles.reserve(sizeof(kSites) / sizeof(kSites[0]));
@@ -880,7 +882,7 @@ void Renderer::drawShadowPass(const FBO& shadowFbo, const Mat4& shadowVP, bool i
     for (const auto& b : world.batches()) {
         collectWorldShadowBatch(b);
     }
-    // Automatically cast CSM shadows from Skate 3 Object Dropper dynamic props!
+    // Automatically cast CSM shadows from Object Dropper dynamic props!
     for (const auto& b : world.dynamicPropBatches()) {
         collectWorldShadowBatch(b);
     }
@@ -1328,7 +1330,7 @@ void Renderer::renderFrame(const World& world,
         }
     }
 
-    // 2e2. Translucent dynamic items (Object Dropper hologram shells, Deathrace glowing gate beacons)
+    // 2e2. Translucent dynamic items (Object Dropper hologram shells, Hill Bomb glowing gate beacons)
     //      Drawn AFTER opaque + sky + decals + ocean so alpha blends cleanly over sky & water!
     {
         bool anyTranslucent = false;
@@ -1462,7 +1464,7 @@ void Renderer::renderFrame(const World& world,
                     ? clampf(0.0005f + fisheye * 0.022f + cam.speedNorm * 0.0014f + cam.shake * 0.0032f,
                              0.0f, 0.0038f)
                     : 0.0f;
-    float vignette  = m_cfg.fisheyeCA ? (0.18f + cam.speedNorm * 0.14f + fisheye * 0.90f) : 0.10f;
+    float vignette  = (m_cfg.filmLook == 0) ? 0.06f : (0.24f + cam.speedNorm * 0.10f + fisheye * 0.90f);
     float flash     = clampf(std::max(flashAlpha, cam.flash), 0.0f, 1.0f);
 
     // Speed-sense radial peripheral motion blur (> 55 km/h downhill/Mega-Ramp bombs!)
@@ -1510,6 +1512,8 @@ void Renderer::renderFrame(const World& world,
     m_postFused.setF(m_postLoc.sunShaftStrength, sunShaftStrength);
     m_postFused.setVec3(m_postLoc.sunShaftColor, sunShaftColor);
     m_postFused.setF(m_postLoc.slowMo, m_slowMoBlend);
+    m_postFused.setI(m_postLoc.filmLook, m_cfg.filmLook);
+    m_postFused.setF(m_postLoc.grain, m_cfg.filmGrain);
     m_postFused.setF(m_postLoc.time, timeSec);
     m_postFused.setVec3(m_postLoc.gradeShadows, atmo.gradeShadows);
     m_postFused.setVec3(m_postLoc.gradeHighlights, atmo.gradeHighlights);

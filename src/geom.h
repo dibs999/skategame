@@ -1,4 +1,4 @@
-// Procedural 3D mesh builder for Port Carverton skatepark, props, and scenery.
+// Procedural 3D mesh builder for Varnhaven skatepark, props, and scenery.
 // Guarantees outward CCW triangle winding (GL_CULL_FACE safe), smooth/exact normals,
 // world-scale UVs (zero diagonal stretching), baked vertex AO in Vertex::col.a,
 // and orthogonalized Lengyel tangents in Vertex::tangent.
@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <functional>
 
-// Shared centerline node for continuous banked roads (Observatory Hill Deathrace)
+// Shared centerline node for continuous banked roads (Observatory Hill Hill Bomb)
 // and curved sloped concrete drainage ditches (University Spillway).
 // Visual mesh (MeshBuilder::splineRibbonMesh) and physics collision (SplineRibbon)
 // evaluate the exact same cross-section math for <1mm alignment.
@@ -986,7 +986,7 @@ struct MeshBuilder {
         }
     }
 
-    // ---- Steel Lattice Truss Column (Super Ultra Mega Park scaffolding & light towers) ----
+    // ---- Steel Lattice Truss Column (Quarry Yard scaffolding & light towers) ----
     void trussColumn(const Vec3& baseCenter, float height, float widthX, float depthZ,
                      int bays, float chordR = 0.085f, float braceR = 0.045f) {
         if (bays < 1) bays = 1;

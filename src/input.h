@@ -25,12 +25,12 @@ struct InputState {
     // Grabs & manual / grind tilt
     bool grabLeftHeld = false;      // Q / LT / LMB in air
     bool grabRightHeld = false;     // E / RT / RMB in air
-    Vec2 grabDir{0.0f, 0.0f};       // directional tweak for 15 Skate 3 grabs
+    Vec2 grabDir{0.0f, 0.0f};       // directional tweak for 15 grabs
     bool manualBackHeld = false;    // Z (tail manual / 5-0)
     bool manualFrontHeld = false;   // X (nose manual / nosegrind)
     bool powerslideHeld = false;    // S + carve, or R + steer on ground
 
-    // Flick-It virtual stick input (-1..+1, +Y = up/nose, -Y = down/tail, +X = right)
+    // Flick virtual stick input (-1..+1, +Y = up/nose, -Y = down/tail, +X = right)
     Vec2 rightStick{0.0f, 0.0f};
     bool rightStickActive = false;
     // Mouse board control: every motion event of the frame in stick units, so a fast flick
@@ -57,7 +57,7 @@ struct InputState {
     Vec2 orbitDelta{0.0f, 0.0f};
     float zoomDelta = 0.0f;
 
-    // Hall of Meat bail pose holds & mid-air torque
+    // Slam Clinic bail pose holds & mid-air torque
     int bailPoseSelect = 0;         // 0=none, 1=torpedo, 2=cannonball, 3=spread, 4=judo
     Vec2 bailAirTorque{0.0f, 0.0f}; // x = roll/yaw torque (A/D), y = pitch torque (W/S)
 
@@ -71,7 +71,7 @@ struct InputState {
     bool bodyVarialPressed = false; // R in air
     bool footplantPressed = false;  // F in air near wall/lip
     bool offBoardPressed = false;   // F on ground/walk or Y on gamepad
-    bool manualBailPressed = false; // Backspace or Ctrl+B -> instant Hall of Meat dive
+    bool manualBailPressed = false; // Backspace or Ctrl+B -> instant Slam Clinic dive
 
     // Keyboard 8-way trick press (dirX in {-1,0,+1}, dirY in {-1,0,+1}, +Y = Up)
     bool kbTrickPressed = false;
@@ -79,9 +79,9 @@ struct InputState {
     int kbTrickY = 0;
     bool kbTrickDoubleTap = false;
 
-    // V3 Skate 3 cinematic Slow-Mo & Live Object Dropper one-shots
+    // V3 cinematic Slow-Mo & Live Object Dropper one-shots
     bool slowMoTogglePressed = false;  // C -> 0.35x cinematic slow-mo toggle
-    bool dropperTogglePressed = false; // J -> toggle Skate 3 Object Dropper
+    bool dropperTogglePressed = false; // J -> toggle Object Dropper
     bool dropperPlacePressed = false;  // Enter -> place previewed prop
     bool dropperClearPressed = false;  // X (in dropper) -> clear dropped props
     bool lmbClickPressed = false;      // LMB press -> place prop when dropper active
@@ -98,8 +98,8 @@ struct InputState {
     bool guideTogglePressed = false;// Tab / H
     bool menuTogglePressed = false; // Esc / P (when unlocked) / Gamepad Start
     bool muteTogglePressed = false; // U
-    bool radioCyclePressed = false; // N -> cycle Skate 3 radio stations
-    int quickWarp = 0;              // 0=none, 1..10 = Port Carverton Districts 1..10 (keys 1-9, 0)
+    bool radioCyclePressed = false; // N -> cycle radio stations
+    int quickWarp = 0;              // 0=none, 1..10 = Varnhaven Districts 1..10 (keys 1-9, 0)
     bool quitPressed = false;
 };
 

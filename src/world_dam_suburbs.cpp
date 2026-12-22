@@ -1,5 +1,5 @@
-// Port Carverton V4 Outer District Builder:
-//   - District 7: Carverton Hydroelectric Dam & 38m Mountain Spillway (X[-390, -190], Z[-310, -150])
+// Varnhaven V4 Outer District Builder:
+//   - District 7: Varnhaven Hydroelectric Dam & 38m Mountain Spillway (X[-390, -190], Z[-310, -150])
 //   - District 9: Sunset Hillside Suburbs & 4 Drained Backyard Pools  (X[+190, +390], Z[-310, -140])
 // Strict single-file module implementing buildDamAndSuburbs(WorldBuildContext&).
 #include "world_internal.h"
@@ -353,7 +353,7 @@ void addSuburbanMailbox(WorldBuildContext& ctx, const Vec3& pos, float yaw, cons
                   {pos.x + 0.22f, pos.y + 1.25f, pos.z + 0.22f}, SURF_WOOD});
 }
 
-// Skate 3 Schoolyard Wooden Picnic Table (grindable tabletop AND twin benches!).
+// Schoolyard Wooden Picnic Table (grindable tabletop AND twin benches!).
 void addSchoolPicnicTable(WorldBuildContext& ctx, const Vec3& pos, float yaw) {
     int cell = spatialCell(pos.x, pos.z);
     auto& wood  = ctx.batcher.get(cell, MAT_WOOD_SLAT, true, LOD_OBSTACLE);
@@ -515,10 +515,10 @@ void addMountainCliffBluff(ParkBatcher& batcher, const Vec3& center,
 }
 
 // ============================================================================
-// DISTRICT 7: THE CARVERTON DAM & 38m MOUNTAIN SPILLWAY
+// DISTRICT 7: THE VARNHAVEN DAM & 38m MOUNTAIN SPILLWAY
 //             Bounds: X[-390, -190], Z[-310, -150]
 // ============================================================================
-void buildDistrict7CarvertonDam(WorldBuildContext& ctx) {
+void buildDistrict7VarnhavenDam(WorldBuildContext& ctx) {
     ParkBatcher& B = ctx.batcher;
     World& W = ctx.world;
 
@@ -691,7 +691,7 @@ void buildDistrict7CarvertonDam(WorldBuildContext& ctx) {
             for (float cx : {-300.0f, -290.0f, -280.0f}) {
                 steel.cylinder({cx, damCrestY + 9.8f, -279.0f}, {cx, damCrestY + 11.6f, -279.0f}, 0.09f, 8, true);
             }
-            // Iconic CARVERTON DAM overhead sponsor banner suspended across the drop-in portal
+            // Iconic VARNHAVEN DAM overhead sponsor banner suspended across the drop-in portal
             world_props::addSponsorBanner(B, cGate, {spillCX, damCrestY + 9.4f, -277.6f},
                                           0.0f, 12.0f, 2.4f, 2.5f, MAT_BANNER_2);
         }
@@ -843,9 +843,9 @@ void buildDistrict7CarvertonDam(WorldBuildContext& ctx) {
         spillwayRib.isDitch      = true;
         ctx.addRibbon(std::move(spillwayRib));
 
-        // GapZone #1 (D7): CARVERTON DAM DROP (1500 pts) — blasting down the main 38m Spillway!
+        // GapZone #1 (D7): VARNHAVEN DAM DROP (1500 pts) — blasting down the main 38m Spillway!
         ctx.addGap({{spillCX - 14.0f, 12.0f, -256.0f}, {spillCX + 14.0f, 44.0f, -234.0f},
-                    "CARVERTON DAM DROP", 1500});
+                    "VARNHAVEN DAM DROP", 1500});
         // GapZone #7 (D7): DAM CREST GATE DROP (1300 pts) — airing straight beneath the Sluice Gate!
         ctx.addGap({{spillCX - 12.0f, 34.0f, -280.5f}, {spillCX + 12.0f, 46.0f, -271.0f},
                     "DAM CREST GATE DROP", 1300});
@@ -1644,7 +1644,7 @@ void buildDistrict9SunsetSuburbs(WorldBuildContext& ctx) {
         // GapZone #1 (D9): CARPORT ROOF DROP (1000 pts) — airing off the sloped carport roof onto the driveway!
         ctx.addGap({{233.2f, 1.10f, -219.2f}, {238.2f, 6.20f, -213.4f}, "CARPORT ROOF DROP", 1000});
 
-        // Sloped Concrete Driveway Launch Kickers (classic Skate 3 suburban street-to-driveway gaps!)
+        // Sloped Concrete Driveway Launch Kickers (classic suburban street-to-driveway gaps!)
         // Driveway Kicker Duo across House 5's driveway apron (X[258.5, 265.0], Z[-217.5, -213.5])
         addBankX(ctx, 255.0f, 258.8f, -217.2f, -214.2f, 0.0f, 0.82f, MAT_CONCRETE_PLAZA, {0.95f, 0.94f, 0.90f}, true);
         addBankX(ctx, 264.6f, 268.4f, -217.2f, -214.2f, 0.82f, 0.0f, MAT_CONCRETE_PLAZA, {0.95f, 0.94f, 0.90f}, true);
@@ -1770,7 +1770,7 @@ void buildDistrict9SunsetSuburbs(WorldBuildContext& ctx) {
             buildDrainedPool(ctx, kidney,
                              240.0f, -256.0f, 272.0f, -232.0f, 44,
                              {0.97f, 0.98f, 0.97f}, // crisp classic California pool plaster
-                             {0.96f, 0.99f, 1.00f}, // bright Skate 3 blue pool tiles
+                             {0.96f, 0.99f, 1.00f}, // bright blue pool tiles
                              {0.96f, 0.93f, 0.87f}, // sunlit tan flagstone patio deck
                              MAT_MARBLE_PLAZA, 0.855f);
 
@@ -1963,7 +1963,7 @@ void buildDistrict9SunsetSuburbs(WorldBuildContext& ctx) {
         auto& paint = B.get(cSch, MAT_MARBLE_PLAZA, false, LOD_DETAIL);
         auto& chrom = B.get(cSch, MAT_METAL_CHROME, true, LOD_OBSTACLE);
 
-        // 1) Carverton Neighborhood School Brick Building (X[239, 290], Z[-198, -188], H = 8.4m)
+        // 1) Varnhaven Neighborhood School Brick Building (X[239, 290], Z[-198, -188], H = 8.4m)
         //    + Echoing Covered Concrete Breezeway Tunnel (X[224, 239], Z[-198, -188], open underneath y=0..4.4m!)
         {
             // Main school building wing (East of Breezeway)
@@ -2006,7 +2006,7 @@ void buildDistrict9SunsetSuburbs(WorldBuildContext& ctx) {
             // SecretSpot #7 (D9, districtIdx = 8): Inside the Echoing Schoolyard Breezeway!
             ctx.addSecretSpot({231.5f, 0.0f, -193.0f},
                               "SCHOOLYARD BREEZEWAY",
-                              "Skate through the covered brick breezeway beneath Carverton School",
+                              "Skate through the covered brick breezeway beneath Varnhaven School",
                               8, 5000);
         }
 
@@ -2125,7 +2125,7 @@ void buildDistrict9SunsetSuburbs(WorldBuildContext& ctx) {
         // 4) Schoolyard Street-Tech Courtyard (X[220, 256], Z[-176, -158]):
         //    2-Tier Manual Pads, 3 Wooden Picnic Tables, Flatbar Rail, Pole Jam & Bike Rack!
         {
-            // 2-Tier Skate 3 Schoolyard Manual Pad Combo (y = 0.34m & y = 0.64m w/ chrome coping!)
+            // 2-Tier Schoolyard Manual Pad Combo (y = 0.34m & y = 0.64m w/ chrome coping!)
             ctx.addCopingLedge(224.0f, -172.5f, 232.0f, -169.5f, 0.0f, 0.34f, MAT_CONCRETE_PLAZA, true, EDGE_LEDGE);
             ctx.addCopingLedge(232.0f, -172.5f, 239.0f, -169.5f, 0.0f, 0.64f, MAT_CURB_YELLOW,    true, EDGE_LEDGE);
 
@@ -2158,6 +2158,6 @@ void buildDistrict9SunsetSuburbs(WorldBuildContext& ctx) {
 } // namespace
 
 void buildDamAndSuburbs(WorldBuildContext& ctx) {
-    buildDistrict7CarvertonDam(ctx);
+    buildDistrict7VarnhavenDam(ctx);
     buildDistrict9SunsetSuburbs(ctx);
 }

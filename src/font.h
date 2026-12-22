@@ -1,6 +1,6 @@
 // Crisp hardware-accelerated TrueType font atlas (stb_truetype -> 512x512 GL_R8)
 // with optical vertical centering, precomputed kerning, subtle drop shadow,
-// authentic EA Skate 3 italic slant, and zero-crash bitmap fallback.
+// authentic italic slant, and zero-crash bitmap fallback.
 #pragma once
 
 #include "glcore.h"

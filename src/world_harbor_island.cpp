@@ -1,4 +1,4 @@
-// Port Carverton V4 Outer-District Open-World Builder:
+// Varnhaven V4 Outer-District Open-World Builder:
 //   - District 8:  Industrial Harbor, Cargo Docks & Drydock Shipyard (X[+190, +390], Z[+60, +270])
 //   - District 10: Coastal Arch Causeway Bridge & Pelican Skate Island (X[-390, -190], Z[+80, +300])
 // Strict single-file module implementing buildHarborAndPelicanIsland(WorldBuildContext&).
@@ -537,7 +537,7 @@ void buildDistrict8IndustrialHarbor(WorldBuildContext& ctx) {
             ctx.addSolid({{197.9f, WHARF_Y, 74.4f}, {199.1f, WHARF_Y + 4.0f, 75.6f}, SURF_METAL});
             ctx.addSolid({{197.9f, WHARF_Y, 96.4f}, {199.1f, WHARF_Y + 4.0f, 97.6f}, SURF_METAL});
 
-            // Double-sided Port Carverton Harbor banner hanging cleanly overhead (y = 7.4..9.4m!)
+            // Double-sided Varnhaven Harbor banner hanging cleanly overhead (y = 7.4..9.4m!)
             auto& ban = B.get(cell, MAT_BANNER_1, false, LOD_OBSTACLE);
             ban.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
             ban.quadUV({197.9f, WHARF_Y + 6.8f, 79.0f}, {197.9f, WHARF_Y + 6.8f, 93.0f},
@@ -1134,7 +1134,7 @@ void buildDistrict8IndustrialHarbor(WorldBuildContext& ctx) {
                 steel.box({x0 - 0.04f, dockY + 1.55f, bz}, {0.06f, 1.50f, 2.2f}, false, 0.80f);
             }
 
-            // Bold Port Carverton harbor street-art mural on West/South gable wall!
+            // Bold Varnhaven harbor street-art mural on West/South gable wall!
             mural.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
             mural.quadUV({x0 + 2.0f, WHARF_Y + 0.4f, z1 + 0.05f}, {x1 - 2.0f, WHARF_Y + 0.4f, z1 + 0.05f},
                          {x1 - 2.0f, roofY - 0.6f,   z1 + 0.05f}, {x0 + 2.0f, roofY - 0.6f,   z1 + 0.05f},
@@ -1701,7 +1701,7 @@ void buildDistrict10PelicanIsland(WorldBuildContext& ctx) {
             ctx.addGap({{-230.0f, COVE_PIER_Y + 0.9f, 178.5f}, {-226.2f, COVE_PIER_Y + 7.5f, 185.5f},
                         "PELICAN COVE PIER JUMP", 1050});
 
-            // Ocean-End Wooden Pier Quarterpipe overlooking Port Carverton Bay (X[-219.2, -214.2], H = 1.95m!)
+            // Ocean-End Wooden Pier Quarterpipe overlooking Varnhaven Bay (X[-219.2, -214.2], H = 1.95m!)
             {
                 const float qH = 1.95f, qK = 0.95f, qxFoot = -219.2f, qxLip = -216.0f, qxBack = -214.2f;
                 MeshBuilder sk, ch;

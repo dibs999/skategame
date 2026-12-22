@@ -1,4 +1,4 @@
-// EA Skate 3 Trick Database, Stance Formatter, and Line/Flow Scoring implementation.
+// Trick Database, Stance Formatter, and Line/Flow Scoring implementation.
 #include "tricks.h"
 #include <cmath>
 #include <algorithm>

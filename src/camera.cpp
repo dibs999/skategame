@@ -1,4 +1,4 @@
-// EA Skate 3 Camera System implementation.
+// Camera System implementation.
 #include "camera.h"
 #include <cmath>
 #include <algorithm>
@@ -31,6 +31,9 @@ void CameraController::addPopImpulse(float power) {
 void CameraController::applySettings(const GameplaySettings& gs) {
     m_fovOffsetDeg = clampf(gs.fovOffsetDeg, -10.0f, 15.0f);
     m_shakeScale   = clampf(gs.cameraShakeScale, 0.0f, 1.5f);
+    m_distScale    = gs.cameraDistance;
+    m_heightOffset = gs.cameraHeight;
+    m_sideSetting  = (gs.cameraSide == 0) ? 0.0f : (gs.cameraSide == 1 ? -1.0f : 1.0f);
     int cm = (int)clampf((float)gs.defaultCamera, 0.0f, 2.0f);
     CameraMode want = (cm == 1) ? CAM_HIGH : (cm == 2 ? CAM_ORBIT : CAM_LOW);
     if (want != m_mode) {
@@ -46,9 +49,10 @@ void CameraController::applySettings(const GameplaySettings& gs) {
 void CameraController::snapBehind(const Vec3& pos, float yaw) {
     m_followYaw = yaw;
     m_orbitYaw = yaw + PI;
+    m_hasSmoothY = false;
     Vec3 f = fwdFromYaw(yaw);
-    float dist = (m_mode == CAM_HIGH) ? 3.8f : 2.65f;
-    float h = (m_mode == CAM_HIGH) ? 2.15f : 0.72f;
+    float dist = (m_mode == CAM_HIGH) ? 4.4f : 3.35f;
+    float h = (m_mode == CAM_HIGH) ? 2.15f : 0.80f;
     m_pos = pos - f * dist + Vec3(0.0f, h, 0.0f);
     m_target = pos + f * 1.1f + Vec3(0.0f, 0.86f, 0.0f);
     m_roll = 0.0f;
@@ -58,7 +62,7 @@ void CameraController::snapBehind(const Vec3& pos, float yaw) {
 
     m_cam.pos = m_pos;
     m_cam.target = m_target;
-    m_fov = clampf(((m_mode == CAM_HIGH) ? 70.0f : 82.0f) + m_fovOffsetDeg, 52.0f, 114.0f);
+    m_fov = clampf(((m_mode == CAM_HIGH) ? 58.0f : 62.0f) + m_fovOffsetDeg, 44.0f, 114.0f);
     m_cam.fovDeg = m_fov;
     m_cam.roll = 0.0f;
     m_cam.fisheye = (m_mode == CAM_HIGH) ? 0.008f : 0.028f;
@@ -101,6 +105,21 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
     Vec3 focusPos = sk.pos;
     if (sk.state == S_BAIL && sk.ragdoll.active) {
         focusPos = sk.ragdoll.joints[RJ_PELVIS].lerp(sk.ragdoll.joints[RJ_CHEST], 0.45f);
+    }
+    // The filmer stays level through an ollie and only follows bigger height changes: the skater
+    // visibly leaves the ground instead of being glued to the middle of the picture
+    if (!m_hasSmoothY || std::fabs(focusPos.y - m_smoothY) > 8.0f) {
+        m_smoothY = focusPos.y;
+        m_hasSmoothY = true;
+    }
+    {
+        const bool air = (sk.state == S_AIR);
+        const float dy = focusPos.y - m_smoothY;
+        const float slack = air ? 0.55f : 0.0f;
+        const float excess = (std::fabs(dy) > slack) ? (dy - (dy > 0.0f ? slack : -slack)) : 0.0f;
+        m_smoothY += excess * (1.0f - std::exp(-(air ? 9.0f : 10.0f) * dt));
+        if (!air) m_smoothY = dampf(m_smoothY, focusPos.y, 7.0f, dt);
+        focusPos.y = m_smoothY;
     }
 
     // Desired follow heading: blend velocity direction when moving so fakie/reverts/air spins stay silky!
@@ -221,10 +240,10 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
         float tuck = clampf(sk.speedTuck, 0.0f, 1.0f);
 
         if (m_mode == CAM_LOW) {
-            // Iconic Skate 3 low-angle fisheye filmer cam (+ Deathrace speed-tuck & Skitch pull!)
-            float dist = 2.45f + speedNorm * 1.45f + bigAirFactor * 1.15f + tuck * 0.35f;
-            float camH = 0.62f - sk.crouch * 0.14f - tuck * 0.12f + speedNorm * 0.22f + bigAirFactor * 0.65f;
-            float lookH = 0.88f - sk.crouch * 0.14f - tuck * 0.15f - bigAirFactor * 0.35f;
+            // Iconic low-angle fisheye filmer cam (+ Hill Bomb speed-tuck & Skitch pull!)
+            float dist = (3.25f + speedNorm * 1.20f + bigAirFactor * 1.6f + tuck * 0.30f) * m_distScale;
+            float camH = 0.78f - sk.crouch * 0.12f - tuck * 0.12f + speedNorm * 0.15f + bigAirFactor * 0.45f + m_heightOffset;
+            float lookH = 0.80f - sk.crouch * 0.06f - tuck * 0.15f - bigAirFactor * 0.20f;
             if (sk.state == S_BAIL) {
                 float hitZoom = sk.ragdoll.impactFlash * 0.45f;
                 dist = 3.85f - hitZoom;
@@ -235,7 +254,9 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
                 camH = sk.sprintingOnFoot ? 1.38f : 1.48f;
                 lookH = 1.12f;
             }
-            float lateralBias = (sk.state == S_GRIND) ? (sk.balance * 0.32f) : (sk.carveLean * 0.44f);
+            // Filmed from slightly beside the line, so board and feet stay readable
+            m_side = dampf(m_side, m_sideSetting, 2.0f, dt);
+            float lateralBias = m_side * 0.62f + ((sk.state == S_GRIND) ? (sk.balance * 0.20f) : (sk.carveLean * 0.38f));
             if (sk.state == S_WALK) lateralBias = 0.0f;
             if (sk.wallriding) {
                 // Pull slightly away from wall so skater riding sideways on the wall is heroically framed
@@ -260,18 +281,18 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
                 float groundLookY = lerpf(focusPos.y + lookH, sk.groundHeight + 0.8f, bigAirFactor * 0.32f);
                 desiredTarget.y = groundLookY;
             }
-            targetFov = 80.0f + speedNorm * 18.0f + bigAirFactor * 6.0f + tuck * 5.0f
+            targetFov = 61.0f + speedNorm * 17.0f + bigAirFactor * 5.0f + tuck * 4.0f
                       + (sk.skitching ? 5.5f : 0.0f)
                       + (sk.sprintingOnFoot ? 4.5f : 0.0f)
                       - (sk.slowMo ? 5.5f : 0.0f);
-            targetFisheye = 0.026f + speedNorm * 0.028f + tuck * 0.010f + (sk.skitching ? 0.010f : 0.0f);
-            targetRoll = (sk.state == S_GRIND) ? (sk.balance * 0.055f) : (sk.carveLean * 0.052f);
+            targetFisheye = 0.022f + speedNorm * 0.030f + tuck * 0.010f + (sk.skitching ? 0.010f : 0.0f);
+            targetRoll = (sk.state == S_GRIND) ? (sk.balance * 0.035f) : (sk.carveLean * 0.034f);
             if (sk.state == S_WALK) targetRoll = 0.0f;
             if (sk.wallriding) targetRoll -= sk.wallrideSide * 0.13f;
         } else {
             // CAM_HIGH: Elevated tactical line-sight cam
-            float dist = 3.65f + speedNorm * 1.45f + bigAirFactor * 1.2f + tuck * 0.40f;
-            float camH = 2.10f + speedNorm * 0.35f + bigAirFactor * 0.70f - tuck * 0.18f;
+            float dist = (4.35f + speedNorm * 1.45f + bigAirFactor * 1.2f + tuck * 0.40f) * m_distScale;
+            float camH = m_heightOffset + 2.05f + speedNorm * 0.35f + bigAirFactor * 0.70f - tuck * 0.18f;
             float lookH = 0.95f - bigAirFactor * 0.30f;
             if (sk.state == S_BAIL) {
                 dist = 4.45f;
@@ -295,7 +316,7 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
             if (bigAirFactor > 0.01f && !m_dropperActive) {
                 desiredTarget.y = lerpf(focusPos.y + lookH, sk.groundHeight + 0.8f, bigAirFactor * 0.35f);
             }
-            targetFov = 68.0f + speedNorm * 12.0f + tuck * 4.0f
+            targetFov = 57.0f + speedNorm * 12.0f + tuck * 4.0f
                       + (sk.skitching ? 4.5f : 0.0f)
                       + (sk.sprintingOnFoot ? 3.5f : 0.0f)
                       - (sk.slowMo ? 4.5f : 0.0f);
@@ -304,7 +325,17 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
         }
     }
 
-    targetFov = clampf(targetFov + m_fovOffsetDeg, 50.0f, 118.0f);
+    // Handheld: a slow drift, a little more of it at speed
+    if (m_mode == CAM_LOW && !m_dropperActive) {
+        const float hand = (0.010f + 0.018f * speedNorm) * clampf(m_shakeScale, 0.0f, 1.5f);
+        const float tm = m_time;
+        desiredPos.y += (std::sin(tm * 1.9f) * 0.6f + std::sin(tm * 3.7f + 1.3f) * 0.4f) * hand;
+        desiredTarget.x += std::sin(tm * 1.3f + 0.7f) * hand;
+        desiredTarget.y += std::sin(tm * 2.3f + 2.1f) * hand * 0.8f;
+        targetRoll += std::sin(tm * 1.1f) * hand * 0.25f;
+    }
+
+    targetFov = clampf(targetFov + m_fovOffsetDeg, 44.0f, 118.0f);
 
     // Enforce terrain, bowl-wall, culvert, and solid-box clearance along the entire sightline.
     // Use tight +1.45m vertical probe outside bowls so overhead bridges/culverts/gantries

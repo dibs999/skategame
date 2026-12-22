@@ -1,6 +1,6 @@
 // Procedural PBR Material Library: high-craft Albedo (sRGB RGBA8) + Tangent-Space Normal
 // (Sobel heightmap-derived) + packed ORM (R = AO, G = Roughness, B = Metallic) synthesis
-// for all 41 MatId entries in Port Carverton / EA Skate 3 style.
+// for all 41 MatId entries in Varnhaven / style.
 // Uses separable power-of-2 lattice fBm grids, squared-distance SDF text stamping, buffer
 // reuse, and shared normal/ORM maps across colorway variants for < 0.6s startup on CPU & WASM.
 #include "texgen.h"
@@ -638,7 +638,7 @@ static void addScuffArcs(Scratch& s, int w, int h, int count, uint32_t seed,
     }
 }
 
-// Glossy skate wax smears (localized near control joints/edges for subtle Skate 3 specular gleam).
+// Glossy skate wax smears (localized near control joints/edges for subtle specular gleam).
 static void addWaxSmears(Scratch& s, int w, int h, int count, uint32_t seed,
                          bool nearSeams, int seamDiv = 2, float waxRough = 0.38f) {
     unsigned rng = seed;
@@ -818,7 +818,7 @@ static Material buildConcretePlaza(Scratch& s) {
             float bevelMask = 1.0f - smoothstep(0.0065f, 0.0170f, edgeDist);
             float spall = smoothstep(0.76f, 0.94f, grain) * bevelMask * 0.22f;
 
-            // Sun-bleached Port Carverton warm troweled concrete
+            // Sun-bleached Varnhaven warm troweled concrete
             Vec3 baseCol = rgb(146, 143, 137) * slabTint;
             float tone = 0.91f + blotch * 0.14f + (grain - 0.5f) * 0.07f + (micro - 0.5f) * 0.045f;
             Vec3 c = baseCol * tone;
@@ -1317,7 +1317,7 @@ static Material buildChainlink(Scratch& s) {
 }
 
 // ============================================================================
-// Group 3: Port Carverton Architecture, Graffiti & Sponsor Banners
+// Group 3: Varnhaven Architecture, Graffiti & Sponsor Banners
 // ============================================================================
 static Material buildBrick(Scratch& s) {
     const int W = 512;
@@ -1512,7 +1512,7 @@ static void buildGraffitiMurals(Scratch& s, Material& outG1, Material& outG2) {
 
     const float invW = 1.0f / W;
 
-    // ---- Mural 1: Vibrant Wildstyle "CARVERTON / SKATE 3" Neon Cyan/Magenta/Gold on Concrete ----
+    // ---- Mural 1: Vibrant Wildstyle "VARNHAVEN / KANTSTEIN" Neon Cyan/Magenta/Gold on Concrete ----
     for (int y = 0; y < W; y++) {
         float v = y * invW;
         for (int x = 0; x < W; x++) {
@@ -1544,10 +1544,10 @@ static void buildGraffitiMurals(Scratch& s, Material& outG1, Material& outG2) {
             }
         }
     }
-    stampText(s, W, W, "CARVERTON", 0.50f, 0.58f, 0.082f, 0.22f, 0.014f,
+    stampText(s, W, W, "VARNHAVEN", 0.50f, 0.58f, 0.082f, 0.22f, 0.014f,
               0.018f, 0.030f, rgb(255, 240, 68), rgb(255, 92, 34), rgb(16, 18, 24),
               true, 0.22f, true, 0.36f);
-    stampText(s, W, W, "SKATE 3", 0.50f, 0.28f, 0.072f, 0.14f, 0.018f,
+    stampText(s, W, W, "KANTSTEIN", 0.50f, 0.28f, 0.072f, 0.14f, 0.018f,
               0.014f, 0.024f, rgb(92, 248, 255), rgb(28, 138, 224), rgb(16, 18, 24),
               true, 0.16f, true, 0.38f);
     addPaintDrips(s, W, W, 18, 2999u, rgb(255, 92, 34));
@@ -1645,7 +1645,7 @@ static void buildBanners(Scratch& s, Material& outB1, Material& outB2) {
     GLuint sharedNorm = uploadTex(s.normal, W, W, true, true);
     GLuint sharedOrm  = uploadTex(s.orm, W, W, true, true);
 
-    // ---- Banner 1: Port Carverton Orange/Black/White Sponsor Banner ----
+    // ---- Banner 1: Varnhaven Orange/Black/White Sponsor Banner ----
     for (int y = 0; y < W; y++) {
         float v = y * invW;
         float gv = std::min(std::fabs(v - 0.045f), std::fabs(v - 0.955f));
@@ -1667,7 +1667,7 @@ static void buildBanners(Scratch& s, Material& outB1, Material& outB2) {
             s.setAlbedo(y * W + x, c);
         }
     }
-    stampText(s, W, W, "PORT CARVERTON", 0.50f, 0.58f, 0.048f, 0.14f, 0.011f,
+    stampText(s, W, W, "VARNHAVEN", 0.50f, 0.58f, 0.048f, 0.14f, 0.011f,
               0.011f, 0.016f, rgb(252, 250, 245), rgb(232, 228, 220), rgb(16, 18, 22),
               false, 0.08f, false, 0.5f);
     stampText(s, W, W, "SKATE PRO TOUR", 0.50f, 0.39f, 0.044f, 0.10f, 0.012f,
@@ -1676,7 +1676,7 @@ static void buildBanners(Scratch& s, Material& outB1, Material& outB2) {
     outB1 = makeMat(uploadAlbedo(s.albedo, W, W, true, true), sharedNorm, sharedOrm,
                     0.56f, 0.0f, 0.65f, 1.0f, false, true);
 
-    // ---- Banner 2: Super Ultra Mega Park Teal/Gold/Navy Banner ----
+    // ---- Banner 2: Quarry Yard Teal/Gold/Navy Banner ----
     for (int y = 0; y < W; y++) {
         float v = y * invW;
         float gv = std::min(std::fabs(v - 0.045f), std::fabs(v - 0.955f));
@@ -1706,7 +1706,7 @@ static void buildBanners(Scratch& s, Material& outB1, Material& outB2) {
             s.setAlbedo(y * W + x, c);
         }
     }
-    stampText(s, W, W, "SUPER ULTRA", 0.50f, 0.60f, 0.052f, 0.13f, 0.011f,
+    stampText(s, W, W, "QUARRY", 0.50f, 0.60f, 0.052f, 0.13f, 0.011f,
               0.011f, 0.016f, rgb(252, 224, 88), rgb(236, 168, 28), rgb(12, 24, 42),
               false, 0.10f, false, 0.5f);
     stampText(s, W, W, "MEGA PARK", 0.50f, 0.39f, 0.062f, 0.14f, 0.013f,
@@ -1785,7 +1785,7 @@ static void buildDeckGraphics(Scratch& s, Material outDecks[4]) {
         s.setAlbedo(idx, c);
     };
 
-    // ---- Deck 0: Port Carverton Sunset Wave ----
+    // ---- Deck 0: Varnhaven Sunset Wave ----
     for (int y = 0; y < W; y++) {
         float v = y * invW;
         float ev = std::min(v, 1.0f - v);
@@ -1811,12 +1811,12 @@ static void buildDeckGraphics(Scratch& s, Material outDecks[4]) {
             finishDeckPixel(idx, c);
         }
     }
-    stampText(s, W, W, "CARVERTON", 0.50f, 0.72f, 0.056f, 0.14f, 0.010f,
+    stampText(s, W, W, "VARNHAVEN", 0.50f, 0.72f, 0.056f, 0.14f, 0.010f,
               0.011f, 0.018f, rgb(252, 248, 236), rgb(250, 198, 72), rgb(24, 18, 42),
               true, 0.14f, false, 0.2f);
     outDecks[0] = makeMat(uploadAlbedo(s.albedo, W, W, true, true), sharedNorm, sharedOrm, 0.22f, 0.0f, 0.55f);
 
-    // ---- Deck 1: Hall of Meat Skull over Electric Zigzag Lightning Bolt ----
+    // ---- Deck 1: Slam Clinic Skull over Electric Zigzag Lightning Bolt ----
     for (int y = 0; y < W; y++) {
         float v = y * invW;
         float hy = std::fmod(v * 32.0f, 1.0f) - 0.5f;
@@ -1862,7 +1862,7 @@ static void buildDeckGraphics(Scratch& s, Material outDecks[4]) {
             finishDeckPixel(idx, c);
         }
     }
-    stampText(s, W, W, "HALL OF MEAT", 0.50f, 0.14f, 0.046f, 0.10f, 0.008f,
+    stampText(s, W, W, "SLAM CLINIC", 0.50f, 0.14f, 0.046f, 0.10f, 0.008f,
               0.009f, 0.015f, rgb(252, 240, 224), rgb(238, 72, 42), rgb(14, 14, 18),
               true, 0.12f, false, 0.2f);
     outDecks[1] = makeMat(uploadAlbedo(s.albedo, W, W, true, true), sharedNorm, sharedOrm, 0.22f, 0.0f, 0.55f);
@@ -2520,7 +2520,7 @@ static Material buildOceanWater(Scratch& s) {
 }
 
 // ============================================================================
-// Group 7: 6-District Port Carverton Open-World Procedural Materials & Fallbacks
+// Group 7: 6-District Varnhaven Open-World Procedural Materials & Fallbacks
 // ============================================================================
 static Material buildMarblePlaza(Scratch& s) {
     const int W = 256;
@@ -2700,7 +2700,7 @@ static Material buildSignSkateshopFallback(Scratch& s) {
             s.setOrm(idx, 0.94f, 0.38f, 0.24f);
         }
     }
-    stampText(s, W, W, "CARVERTON", 0.50f, 0.62f, 0.068f, 0.18f, 0.012f,
+    stampText(s, W, W, "VARNHAVEN", 0.50f, 0.62f, 0.068f, 0.18f, 0.012f,
               0.014f, 0.020f, rgb(246, 240, 224), rgb(228, 218, 196), rgb(14, 34, 42),
               false, 0.04f, false, 0.36f);
     stampText(s, W, W, "SKATE SHOP", 0.50f, 0.34f, 0.056f, 0.13f, 0.012f,
@@ -3526,7 +3526,7 @@ void MaterialLibrary::init(const char* assetDir) {
 
     // Group 1: Park ground, ramps & curbs (8)
     if (!loadMaterialFromPng(scratch, assetDir, "concrete_plaza.png", ORM_CONCRETE, 2.2f,
-                             0.82f, 0.0f, 0.95f, true, false, mats[MAT_CONCRETE_PLAZA], true)) {
+                             0.82f, 0.0f, 0.42f, true, false, mats[MAT_CONCRETE_PLAZA], true)) {
         mats[MAT_CONCRETE_PLAZA] = buildConcretePlaza(scratch);
     }
     mats[MAT_CONCRETE_BOWL] = buildConcreteBowl(scratch);
@@ -3550,7 +3550,7 @@ void MaterialLibrary::init(const char* assetDir) {
     mats[MAT_METAL_STEEL]  = buildMetalSteel(scratch);
     mats[MAT_CHAINLINK]    = buildChainlink(scratch);
 
-    // Group 3: Port Carverton architecture & signage (7 + 2 open-world extensions)
+    // Group 3: Varnhaven architecture & signage (7 + 2 open-world extensions)
     if (!loadMaterialFromPng(scratch, assetDir, "brick_campus.png", ORM_BRICK, 3.0f,
                              0.82f, 0.0f, 1.25f, true, false, mats[MAT_BRICK], false)) {
         mats[MAT_BRICK] = buildBrick(scratch);
@@ -3600,7 +3600,7 @@ void MaterialLibrary::init(const char* assetDir) {
     mats[MAT_GRASS]        = buildGrass(scratch);
     mats[MAT_OCEAN_WATER]  = buildOceanWater(scratch);
 
-    // Group 7: 6-District Port Carverton open-world extensions (5 -> 46 total)
+    // Group 7: 6-District Varnhaven open-world extensions (5 -> 46 total)
     if (!loadMaterialFromPng(scratch, assetDir, "graffiti_3.png", ORM_GRAFFITI, 1.8f,
                              0.60f, 0.0f, 0.85f, true, false, mats[MAT_GRAFFITI_3], true)) {
         mats[MAT_GRAFFITI_3] = buildGraffiti3Fallback(scratch);

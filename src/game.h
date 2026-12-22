@@ -1,4 +1,4 @@
-// EA Skate 3 Core Gameplay & Physics Simulation Orchestrator.
+// Core Gameplay & Physics Simulation Orchestrator.
 // Zero OpenGL mesh rendering here: emits SkaterRenderState, CameraRenderState,
 // HudTelemetry, AudioFrameState (+ AudioEvent queue), and SpriteBatch particles.
 #pragma once
@@ -9,7 +9,7 @@
 #include "settings.h"
 #include "world.h"
 #include "input.h"
-#include "flickit.h"
+#include "flick_input.h"
 #include "tricks.h"
 #include "ragdoll.h"
 #include "camera.h"
@@ -32,9 +32,9 @@ public:
     void handleEvent(const SDL_Event& ev, int winW, int winH);
     void update(float dt, World& world, LivingWorld* living = nullptr, const MaterialLibrary* mats = nullptr);
 
-    // V3 Skate 3 Career Modes, Live Object Dropper, Decals & Procedural Radio
+    // V3 Career Modes, Live Object Dropper, Decals & Procedural Radio
     const std::vector<DecalQuad>& decals() const { return m_decals; }
-    void startMode(int modeIdx, World& world); // 0=FreeSkate, 1=OwnTheSpot 60s, 2=ObservatoryDeathrace, 3=HallOfMeat
+    void startMode(int modeIdx, World& world); // 0=FreeSkate, 1=ClaimSpot 60s, 2=ObservatoryHill Bomb, 3=SlamClinic
     void toggleObjectDropper();
     void cycleRadioStation(GameSettings& settings);
 
@@ -121,7 +121,7 @@ private:
     void setMarkerHere();
     void teleportMarker(const World& world);
 
-    // V3 Helpers (Board Sales, Decals, Crowd Cheer, Radio, Traffic Collision)
+    // V3 Helpers (Rep, Decals, Crowd Cheer, Radio, Traffic Collision)
     void awardBoardSales(int boards);
     void initScenicPuddles(const World& world);
     void emitDecal(const DecalQuad& q);
@@ -155,7 +155,7 @@ private:
 
     // Subsystems
     InputManager m_input;
-    FlickIt m_flick;
+    FlickInput m_flick;
     LineTracker m_line;
     RagdollSim m_ragdoll;
     CameraController m_camera;
@@ -182,7 +182,7 @@ private:
     float m_lean = 0.0f;
     float m_deckWear = 0.22f;
 
-    // Fluid Skate 3 motion channels (fed into SkaterRenderState!)
+    // Fluid motion channels (fed into SkaterRenderState!)
     float m_landingSquat = 0.0f;
     float m_landingSquatVel = 0.0f;
     float m_boardFlex = 0.0f;
@@ -336,19 +336,19 @@ private:
     bool m_sprintingOnFoot = false;
     float m_throwDownBlend = 0.0f;
 
-    // Bail / Hall of Meat slow-mo & V3 instant manual Slow-Mo
+    // Bail / Slam Clinic slow-mo & V3 instant manual Slow-Mo
     BailPose m_bailPose = BAIL_RAGDOLL;
     float m_slowMoTimer = 0.0f;
     bool m_manualSlowMo = false;
     float m_timeScale = 1.0f;
 
-    // V3 Board Sales Career, Active Modes & Observatory Deathrace
+    // V3 Rep Career, Active Modes & Observatory Hill Bomb
     int m_boardSales = 0;
     int m_nextMilestoneIdx = 0;
     char m_milestoneBanner[64] = {};
     float m_milestoneTimer = 0.0f;
 
-    int m_activeMode = 0;           // 0=FreeSkate, 1=OwnTheSpot 60s, 2=Deathrace, 3=HallOfMeat
+    int m_activeMode = 0;           // 0=FreeSkate, 1=ClaimSpot 60s, 2=Hill Bomb, 3=SlamClinic
     float m_modeTimer = 0.0f;
     int m_raceGate = 0;
     int m_raceGateTotal = 0;
@@ -376,7 +376,7 @@ private:
     bool m_crowdCheerTrigger = false;
     float m_crowdCheerCooldown = 0.0f;
 
-    // 10-District progression, Own The Spot challenges, Gap Discovery & 12 Secret Spots
+    // 10-District progression, Claim the Spot challenges, Gap Discovery & 12 Secret Spots
     DistrictStatus m_districts[HudTelemetry::MAX_DISTRICTS] = {};
     int m_activeDistrictIdx = 0;
     float m_districtBannerTimer = 0.0f;

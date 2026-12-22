@@ -1,12 +1,13 @@
-// Interactive EA Skate 3 Pause & Settings Menu (Play & Fast Travel, Graphics, Audio, Gameplay, Skatepedia).
-// Supports simultaneous Mouse (hover, click, drag sliders) and Keyboard (Arrows/WASD/Tab/Enter/Esc).
+// Title screen and pause menu. Ink navigation on the left, bone paper pages next to it, the
+// frozen scene stays visible on the right. Mouse, keyboard and gamepad all reach everything.
 #pragma once
-
 #include <SDL.h>
 #include "glcore.h"
-#include "font.h"
 #include "settings.h"
 #include "skater_pose.h"
+#include "ui_kit.h"
+#include <functional>
+#include <vector>
 
 enum MenuAction {
     MENU_NONE = 0,
@@ -21,88 +22,73 @@ enum MenuAction {
 
 class PauseMenu {
 public:
-    static constexpr int TAB_FAST_TRAVEL = 0;
-    static constexpr int TAB_GRAPHICS    = 1;
-    static constexpr int TAB_AUDIO       = 2;
-    static constexpr int TAB_GAMEPLAY    = 3;
-    static constexpr int TAB_CONTROLS    = 4;
-    static constexpr int TAB_COUNT       = 5;
+    enum Page { PAGE_SESSION = 0, PAGE_MAP, PAGE_RIDER, PAGE_RIDE, PAGE_CONTROLS, PAGE_CAMERA, PAGE_PICTURE, PAGE_SOUND, PAGE_TRICKS, PAGE_COUNT };
 
-    void init(FontAtlas* font);
-    void open(int tab = 0);
+    void init(ui::Fonts* fonts) { fonts_ = fonts; }
+    void openTitle();
+    void open(int page = PAGE_SESSION);
     void close();
     bool isOpen() const { return open_; }
-    int activeTab() const { return activeTab_; }
+    bool isTitle() const { return open_ && title_; }
     int requestedMode() const { return requestedMode_; }
+    int consumeUiSound() { int s = sound_; sound_ = -1; return s; } // -1 none, 0 tick, 1 confirm, 2 back
 
-    // Optional UI audio feedback cue (-1 = none, 0 = tick, 1 = confirm, 2 = back)
-    int consumeUiSound();
-
-    // Shared top-right HUD [ESC] MENU button hit rect (matches Hud::draw)
-    static void menuTriggerRect(int w, int h, float& outX, float& outY, float& outW, float& outH);
-
-    MenuAction handleEvent(const SDL_Event& ev, int w, int h,
-                           GameSettings& settings, int& outWarpDistrict);
-
-    void draw(QuadBatch& qb, const HudTelemetry& t,
-              const GameSettings& settings, int w, int h);
+    MenuAction handleEvent(const SDL_Event& ev, int w, int h, GameSettings& settings, int& outWarpDistrict);
+    void draw(QuadBatch& qb, const HudTelemetry& t, const GameSettings& settings, GLuint mapTex, int w, int h, float dt);
 
 private:
-    static constexpr int MAX_ROWS = 20;
-
     struct Rect {
-        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
-        bool contains(float px, float py) const {
-            return px >= x && px <= (x + w) && py >= y && py <= (y + h);
-        }
+        float x = 0, y = 0, w = 0, h = 0;
+        bool has(float px, float py) const { return px >= x && px <= x + w && py >= y && py <= y + h; }
+    };
+    struct Row {
+        enum Kind { HEAD, SLIDER, CHOICE, BUTTON } kind = HEAD;
+        const char* label = "";
+        const char* hint = "";
+        std::function<float()> get;             // slider value or choice index
+        std::function<void(float)> set;
+        float lo = 0, hi = 1, step = 0.05f;
+        std::vector<const char*> options;
+        const char* fmt = "%.2f";
+        float shown = 1.0f;                     // factor applied before printing
+        bool graphics = false;
+        MenuAction action = MENU_NONE;
+        int arg = 0;
     };
 
-    enum ItemKind : uint8_t {
-        ITEM_NONE = 0,
-        ITEM_SLIDER,
-        ITEM_SELECTOR,
-        ITEM_TOGGLE
-    };
+    void buildRows(GameSettings& s);
+    void layout(int w, int h);
+    Rect rowRect(int i) const;
+    void sound(int s) { sound_ = std::max(sound_, s); }
+    MenuAction change(Row& r, float v);
+    MenuAction activate(int row, int& warp);
+    void gotoPage(int p);
+    void moveSelection(int dir);
+    void ensureVisible();
+    bool mapPick(float mx, float my, int& out) const;
+    Vec2 mapPos(float x, float z) const;
 
-    struct Layout {
-        float u = 1.0f;
-        Rect panel;
-        Rect header;
-        Rect resumeBtn;
-        Rect quitBtn;
-        Rect resetBtn;
-        Rect tabRects[TAB_COUNT];
-        Rect body;
-        Rect footer;
-        Rect modeBtns[4];           // Tab 1 top row: Free Skate, Own The Spot 60s, Deathrace, Object Dropper
-        Rect cardRects[6];          // Tab 1 2x3 Port Carverton District Fast Travel cards
-        Rect rowRects[MAX_ROWS];    // Settings rows (Graphics / Audio / Gameplay)
-        Rect ctrlRects[MAX_ROWS];   // Control interactive area on right half of each row
-        int  rowCount = 0;
-    };
+    void drawTitle(QuadBatch& qb);
+    void drawRows(QuadBatch& qb);
+    void drawMap(QuadBatch& qb, const HudTelemetry& t, GLuint tex);
+    void drawTricks(QuadBatch& qb);
+    void drawSession(QuadBatch& qb, const HudTelemetry& t);
+    void drawKeys(QuadBatch& qb, float y);
 
-    FontAtlas* font_ = nullptr;
-    bool open_ = false;
-    int activeTab_ = 0;
-    int selectedIdx_ = 0;
-    int hoveredTab_ = -1;
-    int hoveredItem_ = -1;
-    int hoveredBtn_ = -1; // 0=resume, 1=reset, 2=quit
-    int draggingRow_ = -1;
+    ui::Fonts* fonts_ = nullptr;
+    bool open_ = false, title_ = false;
+    int page_ = PAGE_SESSION;
+    int sel_ = 0;
+    int hoverNav_ = -1;
+    int drag_ = -1;
+    int mapSel_ = 0;
     int requestedMode_ = -1;
-    float mouseX_ = -1000.0f;
-    float mouseY_ = -1000.0f;
-    int pendingSound_ = -1;
+    int sound_ = -1;
+    float scroll_ = 0.0f, scrollShown_ = 0.0f;
+    float time_ = 0.0f, pageAge_ = 0.0f;
+    float mx_ = -1, my_ = -1;
 
-    void queueSound(int kind);
-    void computeLayout(int w, int h, Layout& out) const;
-    int itemCountForTab(int tab) const;
-    ItemKind itemKindForRow(int tab, int row) const;
-    float getSliderNorm(int tab, int row, const GameSettings& settings) const;
-    MenuAction setSliderNorm(int tab, int row, float norm, GameSettings& settings);
-    MenuAction stepRow(int tab, int row, int dir, GameSettings& settings);
-    MenuAction resetCurrentTab(GameSettings& settings);
-    void formatRowText(int tab, int row, const GameSettings& settings,
-                       const char*& outLabel, char* outVal, size_t valCap,
-                       bool& outAccentOn) const;
+    std::vector<Row> rows_;
+    float u_ = 1.0f, w_ = 1280.0f, h_ = 720.0f;
+    Rect nav_, page_r_, body_, map_;
 };

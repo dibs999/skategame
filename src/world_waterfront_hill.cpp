@@ -1,6 +1,6 @@
-// Port Carverton Open-World District Builder:
+// Varnhaven Open-World District Builder:
 //   - District 5: Waterfront Boardwalk, Pier & Marina (X[-186, +186], Z[+78, +148])
-//   - District 6: Observatory Hill Downhill Bomb "Deathrace" (X[-186, -100], Z[-146, +74])
+//   - District 6: Observatory Hill Downhill Bomb "Hill Bomb" (X[-186, -100], Z[-146, +74])
 #include "world_internal.h"
 #include "world_props.h"
 #include <algorithm>
@@ -172,7 +172,7 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
     // 5A. PALM-LINED OCEANVIEW BLVD WATERFRONT PROMENADE (Z[78, 94] & Z~110)
     // ------------------------------------------------------------------------
     {
-        // Keep Oceanview Blvd roadway (Z[79.5, 90.5]) and Observatory Hill Deathrace exit
+        // Keep Oceanview Blvd roadway (Z[79.5, 90.5]) and Observatory Hill Hill Bomb exit
         // corridor (X[-118, -86], Z[74, 94]) completely open for 100 km/h runouts!
         unsigned palmSeed = 5001;
         const float southPalmXs[] = {
@@ -296,7 +296,7 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
         world_props::addTrashBin(ctx, { 22.2f, 0.0f, 96.2f}, 0.0f);
         world_props::addElectricalBox(ctx, {-61.8f, 0.0f, 95.4f}, 0.0f);
 
-        // Classic Skate 3 angled yellow street pole jam launching East along West Promenade!
+        // Classic angled yellow street pole jam launching East along West Promenade!
         world_props::addPoleJam(ctx, {-60.0f, 0.0f, 104.2f}, 0.08f, 1.05f);
     }
 
@@ -1101,7 +1101,7 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
 }
 
 // ============================================================================
-// DISTRICT 6: OBSERVATORY HILL DOWNHILL BOMB "DEATHRACE" (X[-186,-100], Z[-146,+74])
+// DISTRICT 6: OBSERVATORY HILL DOWNHILL BOMB "HILL BOMB" (X[-186,-100], Z[-146,+74])
 // ============================================================================
 void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
     using namespace WorldLayout;
@@ -1209,7 +1209,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
         domeM.setUVScale(0.22f);
         domeM.lathe(obsC, {0, 1, 0}, domeProf, 24, false, true);
 
-        // Metallic Telescope Dome Shutter Slit arching SE toward Port Carverton & Pacific!
+        // Metallic Telescope Dome Shutter Slit arching SE toward Varnhaven & Pacific!
         steel.setColor({0.34f, 0.39f, 0.45f}, 1.0f);
         Vec3 seDir = fwdFromYaw(0.78f);
         Vec3 seRgt = rightFromYaw(0.78f);
@@ -1232,7 +1232,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
         ctx.addSolid({{obsC.x - 7.6f, sumY, obsC.z - 7.4f}, {obsC.x + 6.0f, sumY + 12.0f, obsC.z + 6.0f}, SURF_CONCRETE});
 
         // ---- Summit Plaza Panoramic Vista Railings (grindable!) & Overlook Ledge ----
-        // North rim (Z = -135.5) leaves an 8m scenic trailhead opening X[-159.0, -151.0] down toward Carverton Dam!
+        // North rim (Z = -135.5) leaves an 8m scenic trailhead opening X[-159.0, -151.0] down toward Varnhaven Dam!
         ctx.addDeckRail({sumX0 + 0.4f, sumY, sumZ0 + 0.4f}, {-159.0f,      sumY, sumZ0 + 0.4f}, 1.02f, true, LOD_OBSTACLE);
         ctx.addDeckRail({-151.0f,      sumY, sumZ0 + 0.4f}, {sumX1 - 0.4f, sumY, sumZ0 + 0.4f}, 1.02f, true, LOD_OBSTACLE);
         ctx.addDeckRail({sumX0 + 0.4f, sumY, sumZ0 + 0.4f}, {sumX0 + 0.4f, sumY, sumZ1 - 0.4f}, 1.02f, true, LOD_OBSTACLE);
@@ -1269,7 +1269,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
     }
 
     // ------------------------------------------------------------------------
-    // 6B. 245m CONTINUOUS BANKED S-CURVE ASPHALT DOWNHILL HIGHWAY ("DEATHRACE")
+    // 6B. 245m CONTINUOUS BANKED S-CURVE ASPHALT DOWNHILL HIGHWAY ("HILL BOMB")
     //     +24.0m Summit Plaza -> 8-14 deg Superelevated Hairpins -> Flush Merge (-102, 0.0, +68)!
     // ------------------------------------------------------------------------
     std::vector<SplineRibbonNode> roadNodes;
@@ -1295,7 +1295,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
             { -162.5f,   22.5f }, // 9: Hairpin 2 exit heading SE (Kicker #2: CANYON HAIRPIN LAUNCH)
             { -143.0f,   33.0f }, // 10: Lower S-curve sweeping SE
             { -121.0f,   40.5f }, // 11: Final bend entry (curving right toward South)
-            { -105.0f,   53.5f }, // 12: Final straightaway (Kicker #3: DEATHRACE FINISHER GAP)
+            { -105.0f,   53.5f }, // 12: Final straightaway (Kicker #3: HILL BOMB FINISHER GAP)
             { -102.0f,   68.0f }, // 13: Exact flush merge point (-102, 0.0, +68)!
             { -101.0f,   74.0f }  // 14: Flat 6m runout apron merging flush into Downtown & Waterfront
         };
@@ -1419,7 +1419,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
         highway.isDitch = false;
         ctx.addRibbon(std::move(highway));
 
-        // Register 10 Observatory Hill Deathrace RaceGates evenly spaced by arc-length along
+        // Register 10 Observatory Hill Hill Bomb RaceGates evenly spaced by arc-length along
         // the 246m S-curve highway from Summit Roll-In Arch (+24m) down to Finish (-102, 0.014, +68)!
         {
             constexpr int kGateCount = 10;
@@ -1435,7 +1435,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
                 gFwd.y = 0.0f;
                 if (gFwd.len2() > 1e-6f) gFwd = gFwd.normalized();
                 else gFwd = {0.0f, 0.0f, 1.0f};
-                ctx.addDeathraceGate(gPos, gFwd, 6.2f);
+                ctx.addRaceGate(gPos, gFwd, 6.2f);
             }
         }
 
@@ -1701,12 +1701,12 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
         // 3) Mid-Course Launch Kicker #2: CANYON HAIRPIN LAUNCH (1300 pts, exiting Hairpin 2!)
         addHighwayKicker(8 * subPerSpan + 3, 3, -2.9f, 2.10f, 1.35f, "CANYON HAIRPIN LAUNCH", 1300);
 
-        // 4) Mid-Course Launch Kicker #3: DEATHRACE FINISHER GAP (1500 pts) + Finish Line Truss Arch!
+        // 4) Mid-Course Launch Kicker #3: HILL BOMB FINISHER GAP (1500 pts) + Finish Line Truss Arch!
         {
             const int kFinIdx = 11 * subPerSpan + 2;
-            addHighwayKicker(kFinIdx, 3, 2.7f, 2.15f, 1.45f, "DEATHRACE FINISHER GAP", 1500);
+            addHighwayKicker(kFinIdx, 3, 2.7f, 2.15f, 1.45f, "HILL BOMB FINISHER GAP", 1500);
 
-            // Dramatic Overhead Deathrace Finish Line Truss Gantry Arch right past Kicker #3!
+            // Dramatic Overhead Hill Bomb Finish Line Truss Gantry Arch right past Kicker #3!
             const int finArchIdx = 12 * subPerSpan + 2;
             Vec3 fC = roadNodes[finArchIdx].pos;
             Vec3 rH = rightH[finArchIdx];
@@ -1956,7 +1956,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
                                             base, yawFromDir(-rightH[idxH2]), 7.8f, false);
             ctx.addFloodlight({-162.0f, 15.5f, 8.0f});
         }
-        // #4: (-116, 8.5, 58) — Deathrace Finisher Arch Floodlight
+        // #4: (-116, 8.5, 58) — Hill Bomb Finisher Arch Floodlight
         {
             world_props::addFloodlightTower(B, W, spatialCell(-115.5f, 59.5f),
                                             {-115.5f, 0.0f, 59.5f}, 0.25f, 9.2f, false);
@@ -1965,11 +1965,11 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
     }
 
     // ------------------------------------------------------------------------
-    // 6F. V4 SCENIC NORTHERN OBSERVATORY-TO-CARVERTON-DAM CONNECTION TRAIL
+    // 6F. V4 SCENIC NORTHERN OBSERVATORY-TO-VARNHAVEN-DAM CONNECTION TRAIL
     //     Leaves Observatory Summit North Gateway (-155, 24.0, -136), crosses
     //     dramatically overhead above Foothill Blvd (Z[-164,-152]) as an arched
     //     mountain concrete viaduct, and sweeps down onto Foothill Blvd right at
-    //     the D7 Carverton Dam East Gateway (-184.5, 0.012, -162)!
+    //     the D7 Varnhaven Dam East Gateway (-184.5, 0.012, -162)!
     // ------------------------------------------------------------------------
     {
         const Vec3 ctrlPts[] = {
@@ -1978,7 +1978,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
             { -147.0f, 20.60f, -158.0f }, // 2: High viaduct span cleanly 20m OVER Foothill Blvd!
             { -146.5f, 16.50f, -181.0f }, // 3: North canyon scenic overlook
             { -156.0f, 12.20f, -199.5f }, // 4: Ridge hairpin bend heading West
-            { -173.5f,  8.00f, -201.5f }, // 5: West vista facing the 38m Carverton Dam!
+            { -173.5f,  8.00f, -201.5f }, // 5: West vista facing the 38m Varnhaven Dam!
             { -184.0f,  3.80f, -184.0f }, // 6: Lower switchback descent chute
             { -184.5f,  0.02f, -162.5f }, // 7: Flush merge onto Foothill Blvd at D7 East Gate!
             { -184.5f,  0.01f, -158.0f }  // 8: Short flat runout apron onto Foothill Blvd

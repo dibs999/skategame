@@ -1,7 +1,7 @@
 // Unified Graphics, Audio & Gameplay Settings Contract, Quality Presets & Persistence.
 // Header-only POD contract shared by Renderer, AudioEngine, Game, Camera, HUD, Settings Menu & main.
-// Persists to browser localStorage["skategame_settings_v1"] on Emscripten WebGL2
-// and ~/.config/skategame.cfg (key=value) on Native Linux with zero external dependencies.
+// Persists to browser localStorage["kantstein_settings_v1"] on Emscripten WebGL2
+// and ~/.config/kantstein.cfg (key=value) on Native Linux with zero external dependencies.
 #pragma once
 
 #include <algorithm>
@@ -88,13 +88,13 @@ struct AudioSettings {
     float rollVolume    = 0.85f; // continuous wheel rumble, powerslide, wind
     float ambientVolume = 0.60f; // coastal / city ambience
     float musicVolume   = 0.55f; // 0.0 .. 1.0 procedural skate radio
-    int   radioStation  = 1;     // 0=OFF, 1=SKATE PUNK, 2=LO-FI CARVERTON, 3=COASTAL SURF
+    int   radioStation  = 1;     // 0=OFF, 1=SKATE PUNK, 2=LO-FI VARNHAVEN, 3=COASTAL SURF
 };
 
 struct GameplaySettings {
     int   defaultStance     = 0;     // 0=Regular, 1=Goofy
     int   defaultCamera     = 0;     // 0=Low Filmer, 1=High Tactical, 2=Free Orbit
-    int   timeOfDay         = 0;     // 0=Noon, 1=Golden Hour, 2=Sunset Floodlights
+    int   timeOfDay         = 1;     // 0=Noon, 1=Golden Hour, 2=Sunset Floodlights
     float fovOffsetDeg      = 0.0f;  // -10 .. +15 deg
     float cameraShakeScale  = 1.0f;  // 0.0 .. 1.5
     float mouseSensitivity  = 1.0f;  // 0.3 .. 3.0 flick sensitivity (mouse = board control)
@@ -121,7 +121,7 @@ struct GameplaySettings {
     bool  showFlickAnalyzer = true;
     bool  showTrickFeed     = true;
     bool  showWhisperHints  = true;
-    bool  trafficEnabled    = true;  // Living Port Carverton road traffic & skitching
+    bool  trafficEnabled    = true;  // Living Varnhaven road traffic & skitching
     bool  aiSkatersEnabled  = true;  // Ambient AI skaters shredding districts
     bool  showMinimap       = true;  // Corner district radar / minimap
     int   speedUnit         = 0;     // 0=KM/H, 1=MPH
@@ -182,10 +182,10 @@ inline const char* difficultyName(int d) {
 inline const char* radioStationName(int s) {
     switch (s) {
     case 0:  return "OFF";
-    case 1:  return "SKATE PUNK";
-    case 2:  return "LO-FI CARVERTON";
-    case 3:  return "COASTAL SURF";
-    default: return "SKATE PUNK";
+    case 1:  return "GARAGE";
+    case 2:  return "TAPE DECK";
+    case 3:  return "SHORELINE";
+    default: return "GARAGE";
     }
 }
 
@@ -595,15 +595,15 @@ struct GameSettings {
 #ifdef _WIN32
         const char* appdata = std::getenv("APPDATA");
         if (appdata && appdata[0] != '\0') {
-            return std::string(appdata) + "\\PortCarvertonSessions\\skategame.cfg";
+            return std::string(appdata) + "\\Kantstein\\kantstein.cfg";
         }
-        return "skategame_settings.cfg";
+        return "kantstein.cfg";
 #else
         const char* home = std::getenv("HOME");
         if (home && home[0] != '\0') {
-            return std::string(home) + "/.config/skategame.cfg";
+            return std::string(home) + "/.config/kantstein.cfg";
         }
-        return "skategame_settings.cfg";
+        return "kantstein.cfg";
 #endif
     }
 
@@ -612,7 +612,7 @@ struct GameSettings {
         char buf[4096];
         int len = EM_ASM_INT({
             try {
-                var s = window.localStorage.getItem("skategame_settings_v1");
+                var s = window.localStorage.getItem("kantstein_settings_v1");
                 if (!s) return 0;
                 var n = Math.min(s.length, $1 - 1);
                 for (var i = 0; i < n; i++) {
@@ -652,7 +652,7 @@ struct GameSettings {
                 for (var i = 0; i < $1; i++) {
                     s += String.fromCharCode(HEAPU8[$0 + i]);
                 }
-                window.localStorage.setItem("skategame_settings_v1", s);
+                window.localStorage.setItem("kantstein_settings_v1", s);
                 return 1;
             } catch (e) {
                 return 0;
@@ -663,7 +663,7 @@ struct GameSettings {
 #ifdef _WIN32
         const char* appdata = std::getenv("APPDATA");
         if (appdata && appdata[0] != '\0') {
-            std::string dir = std::string(appdata) + "\\PortCarvertonSessions";
+            std::string dir = std::string(appdata) + "\\Kantstein";
             ::_mkdir(dir.c_str());
         }
 #else

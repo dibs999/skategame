@@ -1,5 +1,5 @@
 // 15-Joint Articulated XPBD Ragdoll, Capsule-vs-World Stair Tumbling,
-// Multi-Contact Cartwheeling Loose Skateboard & Hall of Meat Physics.
+// Multi-Contact Cartwheeling Loose Skateboard & Slam Clinic Physics.
 #include "ragdoll.h"
 #include <cmath>
 #include <algorithm>
@@ -413,7 +413,7 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
     Vec3 tFwd, tUp, tRgt;
     solveTorsoFrame(tFwd, tUp, tRgt);
 
-    // Compute approximate COM & check whether airborne for Hall of Meat mid-air torque!
+    // Compute approximate COM & check whether airborne for Slam Clinic mid-air torque!
     Vec3 com = (m_nodes[RJ_PELVIS].pos + m_nodes[RJ_SPINE].pos + m_nodes[RJ_CHEST].pos) * (1.0f / 3.0f);
     SupportInfo comSup = world.supportInfo(com.x, com.z, com.y + 0.6f);
     bool airborne = (com.y - comSup.y) > 0.42f;
@@ -458,7 +458,7 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
             Vec3 rel = n.pos - com;
             Vec3 spinAxis = tRgt * (airTorqueInput.y * 16.0f) + tUp * (airTorqueInput.x * 16.0f);
             poseForce += spinAxis.cross(rel);
-            // Small aerial nudge so player can steer onto stairs/rails in Hall of Meat
+            // Small aerial nudge so player can steer onto stairs/rails in Slam Clinic
             if (i == RJ_PELVIS || i == RJ_CHEST) {
                 poseForce += Vec3(tRgt.x, 0.0f, tRgt.z) * (airTorqueInput.x * 3.5f);
             }

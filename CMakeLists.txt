@@ -24,7 +24,7 @@ set(SKATEGAME_SOURCES
     src/world_northside.cpp
     src/living_world.cpp
     src/input.cpp
-    src/flickit.cpp
+    src/flick_input.cpp
     src/tricks.cpp
     src/ragdoll.cpp
     src/camera.cpp
@@ -156,7 +156,7 @@ else()
     option(SKATEGAME_TESTS "Build the headless gesture test" OFF)
     if(SKATEGAME_TESTS)
         enable_testing()
-        add_executable(flick_test tests/flick_test.cpp src/flickit.cpp)
+        add_executable(flick_test tests/flick_test.cpp src/flick_input.cpp)
         target_include_directories(flick_test PRIVATE src ${SDL2_INCLUDE_DIRS})
         target_link_libraries(flick_test PRIVATE ${SDL2_LIBRARIES})
         add_test(NAME flick_gestures COMMAND flick_test)

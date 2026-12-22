@@ -1,5 +1,5 @@
 // Zero-allocation 2D CSR (Compressed Sparse Row) flat SpatialHashGrid.
-// Default domain: 10m x 10m cells covering X[-420,+420], Z[-340,+340] (84x68 cells, Port Carverton V4 10-District 800m x 640m open world).
+// Default domain: 10m x 10m cells covering X[-420,+420], Z[-340,+340] (84x68 cells, Varnhaven V4 10-District 800m x 640m open world).
 // Accelerates World::supportInfo, collideSphere, raycast (2D Amanatides-Woo DDA),
 // and findNearestGrind from O(N) to O(1) with generation-stamp deduplication and zero heap allocs on query.
 #pragma once

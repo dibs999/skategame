@@ -7,7 +7,7 @@ enum MatId {
     // Park ground, ramps & curbs
     MAT_CONCRETE_PLAZA = 0,     // weathered concrete tiles w/ joints, scuffs & wax sheen
     MAT_CONCRETE_BOWL,          // smooth troweled skatepark bowl concrete
-    MAT_POOL_TILE,              // classic Skate 3 blue/teal pool waterline tile band
+    MAT_POOL_TILE,              // classic blue/teal pool waterline tile band
     MAT_ASPHALT,                // coarse dark asphalt w/ cracks & faded parking lines
     MAT_SKATELITE,              // layered mega-ramp Skatelite/wood sheets w/ screw grid
     MAT_WOOD_SLAT,              // weathered timber planks (benches, picnic tables)
@@ -19,19 +19,19 @@ enum MatId {
     MAT_METAL_STEEL,            // dark painted structural I-beams, trusses & light poles
     MAT_CHAINLINK,              // alpha-cutout diamond chain-link fence
 
-    // Port Carverton architecture & signage
+    // Varnhaven architecture & signage
     MAT_BRICK,                  // terracotta/red brick (planters & downtown walls)
     MAT_ARCH_CONCRETE,          // ribbed architectural concrete & seawall
     MAT_GLASS_TOWER,            // reflective coastal glass curtain-wall skyline
     MAT_GRAFFITI_1,             // vibrant street-art mural #1
     MAT_GRAFFITI_2,             // vibrant street-art mural #2
-    MAT_BANNER_1,               // Port Carverton sponsor/event banner (orange/black)
-    MAT_BANNER_2,               // Super Ultra Mega Park banner (teal/gold)
+    MAT_BANNER_1,               // Varnhaven sponsor/event banner (orange/black)
+    MAT_BANNER_2,               // Quarry Yard banner (teal/gold)
 
     // Skateboard materials
     MAT_GRIPTAPE,               // gritty silicon-carbide griptape w/ bolt wear
-    MAT_DECK_ART_0,             // pro deck graphic 0: Port Carverton sunset wave
-    MAT_DECK_ART_1,             // pro deck graphic 1: Hall of Meat skull/bolt
+    MAT_DECK_ART_0,             // pro deck graphic 0: Varnhaven sunset wave
+    MAT_DECK_ART_1,             // pro deck graphic 1: Slam Clinic skull/bolt
     MAT_DECK_ART_2,             // pro deck graphic 2: retro diagonal stripe graphic
     MAT_DECK_ART_3,             // pro deck graphic 3: teal/gold street graphic
     MAT_DECK_PLY,               // 7-ply stained laminated maple deck edge
@@ -57,9 +57,9 @@ enum MatId {
     MAT_GRASS,                  // manicured park grass & planter mulch
     MAT_OCEAN_WATER,            // ocean wave normal + deep coastal tint (isWater=true)
 
-    // 6-District Port Carverton open-world extensions
+    // 6-District Varnhaven open-world extensions
     MAT_GRAFFITI_3,             // vibrant street-art mural #3 (Memorial Park / Quarry)
-    MAT_SIGN_SKATESHOP,         // Carverton Skate Shop storefront signage
+    MAT_SIGN_SKATESHOP,         // Varnhaven Skate Shop storefront signage
     MAT_MARBLE_PLAZA,           // warm travertine/granite civic plaza stone (marble_civic.png)
     MAT_CORRUGATED_METAL,       // ribbed industrial steel (Quarry shipping containers/warehouses)
     MAT_SAND_BEACH,             // California coastal beach sand (Waterfront Marina)

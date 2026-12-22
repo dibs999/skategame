@@ -2,8 +2,8 @@
 // Synthesizes urethane wheel rolling rumble + sidewalk slab clack-clack pulses, surface-specific
 // acoustics (concrete, asphalt, wood Skatelite, metal, grass), rail/ledge/coping grind scrape,
 // powerslide urethane screech, high-speed wind rush, moving-car Doppler engine hum, real-time
-// stereo Schroeder concrete tunnel reverb, 3 original procedural Skate 3 radio stations with
-// slow-mo/bail lowpass ducking, Hall of Meat sub-bass drop + heartbeat, and 21 one-shot SFX voices.
+// stereo Schroeder concrete tunnel reverb, 3 original procedural radio stations with
+// slow-mo/bail lowpass ducking, Slam Clinic sub-bass drop + heartbeat, and 21 one-shot SFX voices.
 #include "audio.h"
 
 #include <SDL.h>
@@ -244,9 +244,9 @@ struct ClackResonator {
     }
 };
 
-// ---- 3-Station Procedural Skate 3 Music Synthesizer (Zero External Audio Files!) ----
+// ---- 3-Station Procedural Music Synthesizer (Zero External Audio Files!) ----
 // Station 1: SKATE PUNK (168 BPM — palm-muted power chords, punchy punk beat, lead hook)
-// Station 2: LO-FI CARVERTON (88 BPM — Rhodes jazz 7th/9th chords, sub-bass, swung boom-bap)
+// Station 2: LO-FI VARNHAVEN (88 BPM — Rhodes jazz 7th/9th chords, sub-bass, swung boom-bap)
 // Station 3: COASTAL SURF (136 BPM — twangy spring-reverb surf guitar, walking bass, upbeat drums)
 struct SkateRadioSynth {
     int   curStation = 0;
@@ -348,7 +348,7 @@ struct SkateRadioSynth {
             chordLpL.setCoeffs(2450.0f, 1.1f, sr);
             chordLpR.setCoeffs(2550.0f, 1.1f, sr);
             leadLp.setCoeffs(3200.0f, 1.2f, sr);
-        } else if (st == 2) { // LO-FI CARVERTON
+        } else if (st == 2) { // LO-FI VARNHAVEN
             bassLp.setCoeffs(260.0f, 0.80f, sr);
             chordLpL.setCoeffs(1750.0f, 0.75f, sr);
             chordLpR.setCoeffs(1820.0f, 0.75f, sr);
@@ -450,7 +450,7 @@ struct SkateRadioSynth {
                 if (note > 0) triggerLead(note, 0.55f, 180.0f, sr);
             }
         } else if (st == 2) {
-            // ---- STATION 2: LO-FI CARVERTON (88 BPM, Jazz 7th/9th Rhodes + Boom-Bap) ----
+            // ---- STATION 2: LO-FI VARNHAVEN (88 BPM, Jazz 7th/9th Rhodes + Boom-Bap) ----
             static const int kLofiChords[8][4] = {
                 {53, 57, 60, 64}, // Dm9  (F3, A3, C4, E4)
                 {53, 57, 59, 64}, // G13  (F3, A3, B3, E4)
@@ -757,7 +757,7 @@ struct SkateRadioSynth {
     }
 };
 
-// ---- Polyphonic One-Shot Procedural Voice (21 Skate 3 Event Types) ----
+// ---- Polyphonic One-Shot Procedural Voice (21 Event Types) ----
 struct OneShotVoice {
     bool active = false;
     AudioEventType type = AUD_POP;
@@ -1166,7 +1166,7 @@ struct OneShotVoice {
                 return;
             }
             case AUD_GATE_PASS: {
-                // Deathrace checkpoint chime (E5 -> B5 -> E6 sparkling bell + aerodynamic boost whoosh)
+                // Hill Bomb checkpoint chime (E5 -> B5 -> E6 sparkling bell + aerodynamic boost whoosh)
                 static constexpr float notes[3] = {659.25f, 987.77f, 1318.51f};
                 static constexpr float onset[3] = {0.00f,   0.045f,  0.095f};
                 float* ph[3] = {&phase1, &phase2, &phase3};
@@ -1209,7 +1209,7 @@ struct OneShotVoice {
                 break;
             }
             case AUD_MILESTONE: {
-                // Grand Skate 3 Board Sales Milestone Fanfare (C4 -> G4 -> C5 -> E5 -> G5 shimmering triad)
+                // Grand Rep Milestone Fanfare (C4 -> G4 -> C5 -> E5 -> G5 shimmering triad)
                 static constexpr float notes[5] = {261.63f, 392.00f, 523.25f, 659.25f, 783.99f};
                 static constexpr float onset[5] = {0.00f,   0.065f,  0.130f,  0.195f,  0.260f};
                 float* ph[5] = {&phase1, &phase2, &phase3, &phase4, &phase5};
@@ -1257,7 +1257,7 @@ struct OneShotVoice {
     }
 };
 
-// ---- Lightweight Tactile Skate 3 UI Sound Voice ----
+// ---- Lightweight Tactile UI Sound Voice ----
 struct UiVoice {
     bool active = false;
     int kind = 0; // 0=tick, 1=confirm, 2=back
@@ -1364,7 +1364,7 @@ struct AudioEngine::Impl {
     SVF   carEngLp;
     SVF   carTireBp;
 
-    // Hall of Meat / Slow-Mo Sub-Bass Drop + Heartbeat state
+    // Slam Clinic / Slow-Mo Sub-Bass Drop + Heartbeat state
     float slowMoDropEnv = 0.0f;
     float slowMoDropTime = 0.0f;
     float slowMoDropPhase = 0.0f;
@@ -1409,7 +1409,7 @@ struct AudioEngine::Impl {
 
     SVF windF1L, windF1R;
 
-    // Port Carverton coastal ocean surf & city breeze ambient filter bank
+    // Varnhaven coastal ocean surf & city breeze ambient filter bank
     SVF ambSurfL, ambSurfR;
     SVF ambBreezeL, ambBreezeR;
     SVF ambCityLp;
@@ -1420,7 +1420,7 @@ struct AudioEngine::Impl {
     // Real-time stereo Schroeder concrete tunnel reverb bus
     SchroederReverb reverb;
 
-    // 3-station procedural Skate 3 soundtrack synthesizer
+    // 3-station procedural soundtrack synthesizer
     SkateRadioSynth radio;
 
     // Master DC blocker
@@ -1557,7 +1557,7 @@ struct AudioEngine::Impl {
         windF1L.setCoeffs(windHz, 1.35f, sr);
         windF1R.setCoeffs(windHz * 1.08f, 1.35f, sr);
 
-        // 5. Port Carverton coastal ocean surf & airy breeze ambient filter bank
+        // 5. Varnhaven coastal ocean surf & airy breeze ambient filter bank
         float surfLHz = 250.0f + 165.0f * (0.5f + 0.5f * std::sin(ambTime * TAU * 0.115f));
         float surfRHz = 260.0f + 170.0f * (0.5f + 0.5f * std::sin(ambTime * TAU * 0.088f + 1.3f));
         ambSurfL.setCoeffs(surfLHz, 0.78f, sr);
@@ -1778,7 +1778,7 @@ struct AudioEngine::Impl {
                 rollBusR += wr * wa;
             }
 
-            // ---- 5. Port Carverton Coastal Ocean Surf & Warm City Breeze (Ambient Bus) ----
+            // ---- 5. Varnhaven Coastal Ocean Surf & Warm City Breeze (Ambient Bus) ----
             if (sAmbVol > 0.0005f) {
                 float swellL = 0.45f + 0.55f * (0.5f + 0.5f * std::sin(ambTime * TAU * 0.115f));
                 float swellR = 0.45f + 0.55f * (0.5f + 0.5f * std::sin(ambTime * TAU * 0.088f + 1.3f));
@@ -1814,7 +1814,7 @@ struct AudioEngine::Impl {
                 carBusR = carSig * (0.85f + pan * 0.5f);
             }
 
-            // ---- 5C. Hall of Meat / Slow-Mo Cinematic Sub-Bass Drop + Heartbeat ----
+            // ---- 5C. Slam Clinic / Slow-Mo Cinematic Sub-Bass Drop + Heartbeat ----
             if (slowMoDropEnv > 0.001f) {
                 slowMoDropTime += invSr;
                 float dropHz = 32.0f + 64.0f * std::exp(-slowMoDropTime * 6.5f);
@@ -1874,14 +1874,14 @@ struct AudioEngine::Impl {
                 }
             }
 
-            // ---- 8. Crisp Skate 3 UI Menu Voices ----
+            // ---- 8. Crisp UI Menu Voices ----
             for (int u = 0; u < MAX_UI_VOICES; ++u) {
                 if (uiVoices[u].active) {
                     uiVoices[u].render(sr, uiBusL, uiBusR);
                 }
             }
 
-            // ---- 9. 3-Station Procedural Skate 3 Radio Synth (Music Bus) ----
+            // ---- 9. 3-Station Procedural Radio Synth (Music Bus) ----
             if (sMusicVol > 0.0005f || radio.stationFade > 0.001f) {
                 radio.tick(target.radioStation, dramaticState, target.slowMoActive, sr,
                            musicBusL, musicBusR);
@@ -2074,7 +2074,7 @@ void AudioEngine::update(const AudioFrameState& state) {
             impl_->crowdCheerCooldown = 1.8f;
         }
 
-        // Dramatic Hall of Meat / Slow-Mo Sub-Bass Drop on rising edge
+        // Dramatic Slam Clinic / Slow-Mo Sub-Bass Drop on rising edge
         bool enteringDramatic = (!prev.slowMoActive && state.slowMoActive) ||
                                 (!prev.bailed && state.bailed);
         if (enteringDramatic && impl_->slowMoDropCooldown <= 0.0f) {

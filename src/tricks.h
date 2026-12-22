@@ -1,4 +1,4 @@
-// EA Skate 3 Trick Database (64+ named flip/stance combos, 15 grabs, 15 grinds/slides,
+// Trick Database (64+ named flip/stance combos, 15 grabs, 15 grinds/slides,
 // 8 lip tricks), board kinematics specs, stance prefix formatter, and Line/Flow scoring tracker.
 #pragma once
 #include "math3d.h"
@@ -63,14 +63,14 @@ GrindKind classifyGrind(float absAlign, bool frontside, const Vec2& tilt, bool d
 // Classify lip trick on coping from grab/tilt/spin
 LipKind classifyLip(bool grabbing, const Vec2& tilt, float airSpinDeg);
 
-// Format authentic Skate 3 callout (e.g. "FS 360 SWITCH KICKFLIP", "FAKIE 360 FLIP", "BS NOSEBLUNT SLIDE")
+// Format authentic callout (e.g. "FS 360 SWITCH KICKFLIP", "FAKIE 360 FLIP", "BS NOSEBLUNT SLIDE")
 std::string formatFlipCallout(FlipKind k, bool isSwitch, bool isFakie, bool isNollie,
                               int spinDeg, bool frontside, bool darkcatch);
 std::string formatGrindCallout(GrindKind k, bool isSwitch, bool frontside);
 std::string formatGrabCallout(GrabKind k, int spinDeg, bool frontside);
 std::string formatManualCallout(bool noseManual, bool isSwitch, bool isFakie);
 
-// Skate 3 Line, Flow Multiplier (1X -> 2X -> 3X -> 4X -> 5X), Repetition Decay & Trick Feed
+// Line, Flow Multiplier (1X -> 2X -> 3X -> 4X -> 5X), Repetition Decay & Trick Feed
 class LineTracker {
 public:
     void resetAll();

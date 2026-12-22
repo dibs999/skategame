@@ -1,9 +1,9 @@
 // Internal open-world builder contract shared by world.cpp, world_props.cpp,
-// and the 5 parallel Port Carverton V4 district modules:
+// and the 5 parallel Varnhaven V4 district modules:
 //   - src/world_downtown_uni.cpp     (Districts 1 & 2: Downtown Civic Plaza + University & Ditch)
-//   - src/world_park_mega.cpp        (Districts 3 & 4: Memorial Skatepark/Pools + Mega Park & Quarry)
+//   - src/world_park_mega.cpp        (Districts 3 & 4: Kettle Bowls/Pools + Mega Park & Quarry)
 //   - src/world_waterfront_hill.cpp  (Districts 5 & 6: Waterfront/Pier/Marina + Observatory Hill)
-//   - src/world_dam_suburbs.cpp      (Districts 7 & 9: Carverton Dam/Spillway + Sunset Suburbs & Backyard Pools)
+//   - src/world_dam_suburbs.cpp      (Districts 7 & 9: Varnhaven Dam/Spillway + Sunset Suburbs & Backyard Pools)
 //   - src/world_harbor_island.cpp    (Districts 8 & 10: Industrial Harbor/Drydock + Coastal Bridge & Pelican Island)
 #pragma once
 #include "world.h"
@@ -16,7 +16,7 @@
 #include <vector>
 
 // ============================================================================
-// FROZEN 800m x 640m PORT CARVERTON V4 10-DISTRICT OPEN-WORLD LAYOUT CONSTANTS
+// FROZEN 800m x 640m VARNHAVEN V4 10-DISTRICT OPEN-WORLD LAYOUT CONSTANTS
 // ============================================================================
 namespace WorldLayout {
     inline constexpr float MIN_X = World::WORLD_MIN_X; // -400.0f
@@ -40,28 +40,28 @@ namespace WorldLayout {
 
     // Seamless rideable arterial road network (y = 0.0, flush curb-cuts)
     inline constexpr float OCEANVIEW_Z0     =  78.0f, OCEANVIEW_Z1     =  92.0f; // E-W Coastal Blvd
-    inline constexpr float CARVERTON_AVE_X0 = -98.0f, CARVERTON_AVE_X1 = -86.0f; // N-S West Ave
+    inline constexpr float VARNHAVEN_AVE_X0 = -98.0f, VARNHAVEN_AVE_X1 = -86.0f; // N-S West Ave
     inline constexpr float MEMORIAL_WAY_Z0  = -64.0f, MEMORIAL_WAY_Z1  = -52.0f; // E-W Mid Cross St
     inline constexpr float PARKWAY_X0       =  -2.0f, PARKWAY_X1       =  10.0f; // N-S Promenade Mall
     inline constexpr float INDUSTRIAL_DR_X0 =  82.0f, INDUSTRIAL_DR_X1 =  94.0f; // N-S Quarry Road
     // Non-overlapping Core District Bounding Boxes (Districts 1-6 inside X[-190,+190], Z[-150,+150])
-    // D1: Downtown Carverton Plaza & Civic Center
+    // D1: Downtown Varnhaven Plaza & Civic Center
     inline constexpr float D1_X0 = -86.0f, D1_X1 =  -2.0f, D1_Z0 =  -52.0f, D1_Z1 =  76.0f;
     // D2: University District & Concrete Spillway Ditch
     inline constexpr float D2_X0 = -86.0f, D2_X1 =  82.0f, D2_Z0 = -146.0f, D2_Z1 = -64.0f;
-    // D3: Carverton Memorial Skatepark & Pool Complex
+    // D3: Varnhaven Kettle Bowls & Pool Complex
     inline constexpr float D3_X0 =  10.0f, D3_X1 =  82.0f, D3_Z0 =  -52.0f, D3_Z1 =  32.0f;
-    // D4: Industrial Quarry & Super Ultra Mega Park
+    // D4: Industrial Quarry & Quarry Yard
     inline constexpr float D4_QUARRY_X0 =  94.0f, D4_QUARRY_X1 = 186.0f, D4_QUARRY_Z0 = -146.0f, D4_QUARRY_Z1 = 32.0f;
     inline constexpr float D4_MEGA_X0   =  52.0f, D4_MEGA_X1   = 186.0f, D4_MEGA_Z0   =   36.0f, D4_MEGA_Z1   = 76.0f;
     // D5: Waterfront Boardwalk, Pier & Marina (Pier extends over ocean Z = 112..148)
     inline constexpr float D5_X0 = -186.0f, D5_X1 = 186.0f, D5_Z0 = 78.0f, D5_Z1 = 148.0f;
     inline constexpr float PIER_X0 = -28.0f, PIER_X1 = 12.0f, PIER_Z0 = 112.0f, PIER_Z1 = 148.0f, PIER_Y = 0.55f;
-    // D6: Observatory Hill Downhill Bomb ("Deathrace", +24m -> 0m)
+    // D6: Observatory Hill Downhill Bomb ("Hill Bomb", +24m -> 0m)
     inline constexpr float D6_X0 = -186.0f, D6_X1 = -100.0f, D6_Z0 = -146.0f, D6_Z1 = 74.0f;
 
     // Non-overlapping V4 Outer District Bounding Boxes (Districts 7-10 cleanly linked to D1-D6)
-    // D7: Carverton Hydroelectric Dam & 38m Mountain Spillway (connected S->D6 Observatory, E->D2 University)
+    // D7: Varnhaven Hydroelectric Dam & 38m Mountain Spillway (connected S->D6 Observatory, E->D2 University)
     inline constexpr float D7_X0 = -390.0f, D7_X1 = -190.0f, D7_Z0 = -310.0f, D7_Z1 = -150.0f;
     // D8: Industrial Harbor, Container Yard & Drydock Shipyard (connected W->D4 Mega Park & D5 Waterfront)
     inline constexpr float D8_X0 =  190.0f, D8_X1 =  390.0f, D8_Z0 =   60.0f, D8_Z1 =  270.0f;
@@ -76,7 +76,7 @@ namespace WorldLayout {
     inline constexpr float AMPHI_CUT_X0 = -80.0f, AMPHI_CUT_X1 = -48.0f, AMPHI_CUT_Z0 =  32.0f, AMPHI_CUT_Z1 =  64.0f;
     // 2) Memorial Park Connected Clover + Kidney Pools
     inline constexpr float POOL_CUT_X0  =  16.0f, POOL_CUT_X1  =  64.0f, POOL_CUT_Z0  = -44.0f, POOL_CUT_Z1  =  -8.0f;
-    // 3) Super Ultra Mega Park Concrete Vert Bowl
+    // 3) Quarry Yard Concrete Vert Bowl
     inline constexpr float MBOWL_CUT_X0 = 152.0f, MBOWL_CUT_X1 = 184.0f, MBOWL_CUT_Z0 =  56.0f, MBOWL_CUT_Z1 =  76.0f;
 
     // Canonical Connected Clover + Kidney Flow Bowl parameters (shared by collision, mesh & Warp #3)
@@ -488,7 +488,7 @@ struct SplineRibbon {
     std::vector<SplineRibbonNode> nodes;
     std::vector<SegCache> segs;
     SurfaceType surf = SURF_CONCRETE;
-    bool alwaysOnRamp = true; // enables Skate 3 downhill speed tuck & transition energy conservation
+    bool alwaysOnRamp = true; // enables downhill speed tuck & transition energy conservation
     bool isDitch      = false;
 
     void finalize() {
@@ -593,7 +593,7 @@ struct WorldBuildContext {
         ribbons.push_back(std::move(sr));
     }
 
-    // Living-city traffic, AI skater routes, Deathrace gates & spatial reverb zones
+    // Living-city traffic, AI skater routes, Hill Bomb gates & spatial reverb zones
     void addTrafficLane(const RoadLane& lane) { world.addTrafficLane(lane); }
     void addTrafficLane(std::vector<Vec3> waypoints, bool closed, float speed) {
         world.addTrafficLane(std::move(waypoints), closed, speed);
@@ -602,9 +602,9 @@ struct WorldBuildContext {
     void addAiSkaterPath(std::vector<Vec3> waypoints, bool closed, float speed) {
         world.addAiSkaterPath(std::move(waypoints), closed, speed);
     }
-    void addDeathraceGate(const RaceGate& g) { world.addDeathraceGate(g); }
-    void addDeathraceGate(const Vec3& pos, const Vec3& fwd, float halfWidth) {
-        world.addDeathraceGate(pos, fwd, halfWidth);
+    void addRaceGate(const RaceGate& g) { world.addRaceGate(g); }
+    void addRaceGate(const Vec3& pos, const Vec3& fwd, float halfWidth) {
+        world.addRaceGate(pos, fwd, halfWidth);
     }
     void addReverbZone(const AABB& box, float amount = 0.85f) {
         world.addReverbZone(box, amount);

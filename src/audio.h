@@ -1,7 +1,7 @@
 // Pure C++17 procedural skateboarding DSP synthesizer (SDL2 AUDIO_F32SYS, 44.1kHz stereo).
 // Works identically on Native Linux, Windows MinGW, and Emscripten WebAudio with zero external audio files.
-// Features real-time stereo Schroeder tunnel reverb, 3 original procedural Skate 3 radio stations,
-// moving-car Doppler engine audio, Hall of Meat slow-mo sub-bass drop + heartbeat, multi-bus mixing,
+// Features real-time stereo Schroeder tunnel reverb, 3 original procedural radio stations,
+// moving-car Doppler engine audio, Slam Clinic slow-mo sub-bass drop + heartbeat, multi-bus mixing,
 // and 21 polyphonic procedural one-shot SFX voices.
 #pragma once
 
@@ -10,7 +10,7 @@
 class AudioEngine {
 public:
     enum UiSoundKind {
-        UI_SOUND_TICK    = 0, // Subtle Skate 3 hover / navigation / slider step tick
+        UI_SOUND_TICK    = 0, // Subtle hover / navigation / slider step tick
         UI_SOUND_CONFIRM = 1, // Crisp confirm / toggle / fast-travel chime
         UI_SOUND_BACK    = 2  // Soft back / close tap
     };

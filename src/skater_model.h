@@ -1,8 +1,8 @@
 // V4 Continuous 22-Bone CPU-Skinned 3D Skater, Sculpted Face (MAT_SKATER_FACE),
 // Dynamic Board Flex/Wear & Bushing Squish, Analytical 2-Bone IK,
-// Board-in-Hand Walking Carry, EA Skate 3 Sprint Under-Arm Tuck, On-Foot Jump Tuck,
+// Board-in-Hand Walking Carry, Sprint Under-Arm Tuck, On-Foot Jump Tuck,
 // Running/Mid-Air Caveman Throw-Down, Clean Fakie/Ramp Rollback Posture,
-// Skate 3 Wallride/Skitch/Push/Carve/Speed-Tuck/Trick/Grab/Grind/Lip Animations,
+// Wallride/Skitch/Push/Carve/Speed-Tuck/Trick/Grab/Grind/Lip Animations,
 // 15-Joint XPBD Ragdoll Skinning, Lightweight AI Skater LOD Rig, and Session Marker.
 #pragma once
 
@@ -138,7 +138,7 @@ private:
 
     // ---- Session Marker Beacon meshes ----
     Mesh mMarkerBase;                 // Weighted ground collar + dark vertical beacon pole
-    Mesh mMarkerGlow;                 // Glowing Skate 3 orange ground ring + cap + directional pennant
+    Mesh mMarkerGlow;                 // Glowing orange ground ring + cap + directional pennant
 
     bool mInitialized = false;
     int mBoardTriCount = 0;

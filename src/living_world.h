@@ -1,11 +1,11 @@
-// V3 Living Port Carverton Ecosystem:
+// V3 Living Varnhaven Ecosystem:
 // - Stylized California coastal moving traffic (hatchback/sedan, surf-van, pickup)
 //   with glossy clearcoat paint, spinning wheels, dynamic lights, skitching rear bumper
 //   anchor, and honk/ragdoll collision response.
 // - 6 ambient AI skaters cruising & popping tricks across Downtown, Memorial Park, and Waterfront.
 // - 14 soaring animated seagulls circling the Wooden Pier, Pacific Ocean, and Bay Bridge.
-// - Observatory Hill Deathrace glowing checkpoint gate arches (active + next preview).
-// - Skate 3 Object Dropper crisp cyan hologram wireframe preview (Kicker/QP/Flatbar/Ledge/Funbox).
+// - Observatory Hill Hill Bomb glowing checkpoint gate arches (active + next preview).
+// - Object Dropper crisp cyan hologram wireframe preview (Kicker/QP/Flatbar/Ledge/Funbox).
 // - Zero per-frame heap allocations.
 #pragma once
 
@@ -39,7 +39,7 @@ public:
     void nearestCarInfo(const Vec3& pos, float& outDist, float& outSpeed) const;
 
     void setDropperPreview(bool active, int kind, Vec3 pos, float yaw);
-    void setActiveRaceGate(int activeGateIdx); // -1 if not in Deathrace
+    void setActiveRaceGate(int activeGateIdx); // -1 if not in Hill Bomb
     void setDiscoveredSecrets(uint32_t mask);  // bit i = world.secretSpots()[i] discovered
 
     void collectDrawItems(const MaterialLibrary& mats,
@@ -175,7 +175,7 @@ private:
     Mesh mGullWingL;
     Mesh mGullWingR;
 
-    // Deathrace glowing checkpoint gate meshes
+    // Hill Bomb glowing checkpoint gate meshes
     Mesh mGatePillar;
     Mesh mGateBeacon;
     Mesh mGateBeam;
@@ -189,7 +189,7 @@ private:
     Mesh mSecretDeck;
     Mesh mSecretAura;
 
-    // Live runtime state for dropper, Deathrace & Secret Spots
+    // Live runtime state for dropper, Hill Bomb & Secret Spots
     bool mDropperActive = false;
     int mDropperKind = 0;
     Vec3 mDropperPos{0.0f, 0.0f, 0.0f};

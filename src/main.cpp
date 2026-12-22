@@ -1,4 +1,4 @@
-// Port Carverton Sessions — Skate 3-inspired 3D skateboarding engine.
+// Varnhaven Sessions — 3D skateboarding engine.
 // Portable entry point for Native Windows / Linux (SDL2 + OpenGL 3.3 Core)
 // and WebAssembly (Emscripten + SDL2 + WebGL2 / OpenGL ES 3.0).
 
@@ -112,6 +112,10 @@ struct App {
     std::string scriptShotPath;
     Vec2 scriptStroke{0.0f, 0.0f};
     int scriptStrokeLeft = 0;
+    float titleTime = 0.0f;
+    float hudDt = 0.0f;
+    bool relCam = false;
+    Vec3 relCamOff;
 };
 
 App* g_app = nullptr;
@@ -300,6 +304,20 @@ void runScriptFrame(App& app) {
             const int n = (c.op == "stroke") ? std::max(1, (int)num(c, 2, 1.0f)) : 1;
             app.scriptStrokeLeft = n;
             app.scriptStroke = Vec2{num(c, 0, 0.0f), num(c, 1, 0.0f)} * (1.0f / (210.0f * (float)n));
+        } else if (c.op == "menu") {
+            if (a0 == "title") app.menu.openTitle(); else if (a0 == "close") app.menu.close(); else app.menu.open((int)num(c, 0, 0.0f));
+        } else if (c.op == "camrel") {
+            // camrel <dx> <dy> <dz>: look at the skater from a fixed offset (close-ups)
+            app.relCam = !c.args.empty();
+            app.relCamOff = Vec3{num(c, 0, 0.0f), num(c, 1, 0.0f), num(c, 2, 0.0f)};
+        } else if (c.op == "hud") {
+            app.settings.gameplay.hudMode = (int)num(c, 0, 1.0f);
+            app.game.applySettings(app.settings);
+        } else if (c.op == "look") {
+            app.settings.graphics.filmLook = (int)num(c, 0, 1.0f);
+        } else if (c.op == "tod") {
+            app.settings.gameplay.timeOfDay = (int)num(c, 0, 1.0f);
+            app.game.applySettings(app.settings);
         } else if (c.op == "diff") {
             app.settings.gameplay.difficulty = (int)num(c, 0, 1.0f);
             app.game.applySettings(app.settings);
@@ -466,30 +484,15 @@ void tickFrame(void* arg) {
                 break;
             }
         } else {
-            // Clickable top-right [ESC] MENU HUD trigger (when pointer is not locked)
-            bool hitMenuBtn = false;
-            if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT &&
-                !app.game.hudTelemetry().pointerLocked) {
-                float bx = 0.0f, by = 0.0f, bw = 0.0f, bh = 0.0f;
-                PauseMenu::menuTriggerRect(app.winW, app.winH, bx, by, bw, bh);
-                float mx = (float)ev.button.x;
-                float my = (float)ev.button.y;
-                if (mx >= bx && mx <= bx + bw && my >= by && my <= by + bh) {
-                    hitMenuBtn = true;
-                    toggleMenuTab(app, PauseMenu::TAB_FAST_TRAVEL);
-                }
-            }
-            if (!hitMenuBtn) {
-                app.game.handleEvent(ev, app.winW, app.winH);
-            }
+            app.game.handleEvent(ev, app.winW, app.winH);
         }
     }
 
-    // Consume Pause Menu / Skatepedia Controls toggles from keyboard/gamepad
+    // Consume Pause Menu / Trick Book Controls toggles from keyboard/gamepad
     if (app.game.consumeToggleMenu()) {
-        toggleMenuTab(app, 0);
+        toggleMenuTab(app, PauseMenu::PAGE_SESSION);
     } else if (app.game.consumeToggleGuide()) {
-        toggleMenuTab(app, 4);
+        toggleMenuTab(app, PauseMenu::PAGE_TRICKS);
     }
 
     app.game.setPaused(app.menu.isOpen());
@@ -503,7 +506,7 @@ void tickFrame(void* arg) {
     // Sync discovered secret spots mask before minimap blip generation
     app.living.setDiscoveredSecrets(app.game.discoveredSecretsMask());
 
-    // Update living Port Carverton traffic, AI skaters & seagulls before gameplay skitch/collision
+    // Update living Varnhaven traffic, AI skaters & seagulls before gameplay skitch/collision
     if (!app.menu.isOpen()) {
         const float livingDt = app.game.renderState().slowMo ? (frameDt * 0.35f) : frameDt;
         app.living.update(livingDt, app.world, app.game.renderState().pos,
@@ -548,6 +551,7 @@ void tickFrame(void* arg) {
         app.audio.update(app.game.audioState());
     }
 
+    app.hudDt += frameDt; // scripted runs skip frames, the overlay still has to keep time
     if (renderThisFrame) {
         // 3D PBR scene + CSM shadows + Half-Res SSAO + decals/puddles + LUT sky + ocean + bloom + Post-FX
         CameraRenderState camState = app.game.cameraState();
@@ -556,6 +560,24 @@ void tickFrame(void* arg) {
             camState.target = app.cliCamTarget;
             camState.fovDeg = 70.0f;
             camState.roll = 0.0f;
+        }
+        if (app.relCam) {
+            const SkaterRenderState& r = app.game.renderState();
+            const Vec3 f = (r.state == S_BAIL && r.ragdoll.active) ? r.ragdoll.joints[RJ_PELVIS] : r.pos + Vec3(0.0f, 0.85f, 0.0f);
+            camState.pos = f + app.relCamOff;
+            camState.target = f;
+            camState.fovDeg = 40.0f;
+            camState.roll = 0.0f;
+        }
+        if (app.menu.isTitle()) {
+            // Slow circle around the waiting skater behind the title
+            const float a = app.titleTime * 0.10f + 2.3f;
+            const Vec3 p = app.game.renderState().pos;
+            camState.pos = p + Vec3(std::cos(a) * 4.6f, 1.05f, std::sin(a) * 4.6f);
+            camState.target = p + Vec3(std::cos(a + 1.35f) * 0.9f, 1.05f, std::sin(a + 1.35f) * 0.9f);
+            camState.fovDeg = 46.0f;
+            camState.roll = 0.0f;
+            app.titleTime += frameDt;
         }
         app.renderer.renderFrame(
             app.world,
@@ -573,9 +595,10 @@ void tickFrame(void* arg) {
         const Renderer::PerfStats ps = app.renderer.stats();
         app.game.setPerfStats(ps.drawCalls, ps.triangles, ps.frameMs);
 
-        // Native-resolution 2D EA Skate 3 HUD + Pause/Settings Menu overlay
+        // Native-resolution 2D HUD + Pause/Settings Menu overlay
         FBO::bindDefault(app.winW, app.winH);
-        app.hud.draw(app.game.hudTelemetry(), app.settings, &app.menu, app.winW, app.winH);
+        app.hud.draw(app.game.hudTelemetry(), app.settings, &app.menu, app.winW, app.winH, app.hudDt);
+        app.hudDt = 0.0f;
 
         SDL_GL_SwapWindow(app.win);
     }
@@ -605,12 +628,12 @@ EMSCRIPTEN_KEEPALIVE void skategame_resize(int w, int h) {
 
 EMSCRIPTEN_KEEPALIVE void skategame_toggle_menu() {
     if (!g_app) return;
-    toggleMenuTab(*g_app, 0);
+    toggleMenuTab(*g_app, PauseMenu::PAGE_SESSION);
 }
 
 EMSCRIPTEN_KEEPALIVE void skategame_toggle_guide() {
     if (!g_app) return;
-    toggleMenuTab(*g_app, 4);
+    toggleMenuTab(*g_app, PauseMenu::PAGE_TRICKS);
 }
 }
 #endif
@@ -664,7 +687,7 @@ int main(int argc, char** argv) {
         if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
             std::fprintf(stderr, "SDL init failed: %s\n", SDL_GetError());
 #ifdef _WIN32
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Port Carverton Sessions",
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Varnhaven Sessions",
                                      "Failed to initialize SDL2 video subsystem.", nullptr);
 #endif
             return 1;
@@ -701,14 +724,14 @@ int main(int argc, char** argv) {
 #endif
 
     app.win = SDL_CreateWindow(
-        "Port Carverton Sessions — Skate 3",
+        "Varnhaven Sessions —",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         app.winW, app.winH, winFlags
     );
     if (!app.win) {
         std::fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
 #ifdef _WIN32
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Port Carverton Sessions",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Varnhaven Sessions",
                                  "Failed to create OpenGL 3.3 window. Please update your graphics driver.", nullptr);
 #endif
         SDL_Quit();
@@ -722,7 +745,7 @@ int main(int argc, char** argv) {
     if (!app.ctx) {
         std::fprintf(stderr, "SDL_GL_CreateContext failed: %s\n", SDL_GetError());
 #ifdef _WIN32
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Port Carverton Sessions",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Varnhaven Sessions",
                                  "OpenGL 3.3 Core context creation failed. Please update your GPU driver.", app.win);
 #endif
         SDL_DestroyWindow(app.win);
@@ -743,7 +766,7 @@ int main(int argc, char** argv) {
     if (glewInit() != GLEW_OK) {
         std::fprintf(stderr, "GLEW init failed\n");
 #ifdef _WIN32
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Port Carverton Sessions",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Varnhaven Sessions",
                                  "Failed to initialize OpenGL extensions (GLEW).", app.win);
 #endif
         SDL_GL_DeleteContext(app.ctx);
@@ -781,6 +804,7 @@ int main(int argc, char** argv) {
     // Resolve EXE-relative asset paths on desktop (works regardless of launch working directory)
     std::string texDir = "assets/textures";
     std::string fontFile = "assets/fonts/ui_bold.ttf";
+    std::string displayFontFile = "assets/fonts/ui_display.otf";
 #ifndef __EMSCRIPTEN__
     if (char* basePath = SDL_GetBasePath()) {
         std::string base(basePath);
@@ -794,6 +818,7 @@ int main(int argc, char** argv) {
         if (FILE* f = std::fopen(probeFont.c_str(), "rb")) {
             std::fclose(f);
             fontFile = probeFont;
+            displayFontFile = base + "assets/fonts/ui_display.otf";
         }
     }
 #endif
@@ -806,14 +831,15 @@ int main(int argc, char** argv) {
     if (!app.renderer.init(app.winW, app.winH, app.settings.graphics)) {
         std::fprintf(stderr, "Renderer init failed\n");
 #ifdef _WIN32
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Port Carverton Sessions",
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Varnhaven Sessions",
                                  "3D Renderer initialization failed.", app.win);
 #endif
         return 1;
     }
     app.particles.init();
-    app.hud.init(fontFile.c_str());
-    app.menu.init(app.hud.font());
+    app.hud.init(fontFile.c_str(), displayFontFile.c_str());
+    app.hud.buildMap(app.world);
+    app.menu.init(app.hud.fonts());
     app.game.init(app.world, app.settings);
     if (app.cliWarp >= 1 && app.cliWarp <= 10) {
         app.game.warpToDistrict(app.cliWarp - 1, app.world);
@@ -823,6 +849,11 @@ int main(int argc, char** argv) {
         if (app.audioReady) {
             app.audio.setMuted(app.settings.audio.muted);
         }
+    }
+
+    if (!app.scriptActive && app.screenshotPath.empty()) {
+        app.menu.openTitle();
+        app.game.setPaused(true);
     }
 
     snapshotQuickState(app);

@@ -29,7 +29,7 @@ struct FlickContext {
     bool canManual = false;         // rolling: a resting half pull is a manual, not hand drift
 };
 
-class FlickIt {
+class FlickInput {
 public:
     void reset();
 

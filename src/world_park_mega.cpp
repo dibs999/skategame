@@ -1,5 +1,5 @@
-// District 3 (Carverton Memorial Skatepark & Pool Complex) and
-// District 4 (Super Ultra Mega Park & Industrial Quarry) world builder.
+// District 3 (Varnhaven Kettle Bowls & Pool Complex) and
+// District 4 (Quarry Yard & Industrial Quarry) world builder.
 // Strict single-file module implementing buildMemorialParkAndMegaQuarry(WorldBuildContext&).
 #include "world_internal.h"
 #include "world_props.h"
@@ -535,7 +535,7 @@ void buildIndustrialWarehouse(WorldBuildContext& ctx,
 }
 
 // ============================================================================
-// DISTRICT 3: CARVERTON MEMORIAL SKATEPARK & POOL COMPLEX (X[10,82], Z[-52,32])
+// DISTRICT 3: VARNHAVEN KETTLE BOWLS & POOL COMPLEX (X[10,82], Z[-52,32])
 // ============================================================================
 
 void buildMemorialSkatepark(WorldBuildContext& ctx) {
@@ -601,7 +601,7 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
                             kidney.depth, kidney.transW, kidney.curveK,
                             segsK, 12, 0.0f, 0.865f, true, thK_start, thK_end);
 
-        // 2) Glazed Skate 3 blue pool tile upper band extending FLUSH to u = 1.000 (Bug D Fix: ZERO sliver!)
+        // 2) Glazed blue pool tile upper band extending FLUSH to u = 1.000 (Bug D Fix: ZERO sliver!)
         auto& tileBand = ctx.batcher.get(poolCell, MAT_POOL_TILE, false, LOD_MACRO);
         tileBand.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
         tileBand.setUVScale(0.95f);
@@ -1132,7 +1132,7 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
             ctx.addEdgeChain(rbPts, {0, 1, 0}, EDGE_RAIL, false);
         }
 
-        // 3) Classic Skate 3 Bump-to-Trashcan / Bar Combo Line (X[32.5, 44.2], Z[+22.0, +24.2], clears AI Path 4!)
+        // 3) Classic Bump-to-Trashcan / Bar Combo Line (X[32.5, 44.2], Z[+22.0, +24.2], clears AI Path 4!)
         {
             conc.setColor({0.97f, 0.96f, 0.93f}, 1.0f);
             conc.setUVScale(0.42f);
@@ -1185,7 +1185,7 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
             steel.cylinder({px, roofY - 0.10f, 29.35f}, {px, roofY - 0.10f, 25.3f}, 0.075f, 8, true);
             steel.cylinder({px, roofY - 1.10f, 29.35f}, {px, roofY - 0.12f, 27.0f}, 0.055f, 6, false);
         }
-        corr.setColor({0.22f, 0.44f, 0.64f}, 1.0f); // Port Carverton coastal blue canopy
+        corr.setColor({0.22f, 0.44f, 0.64f}, 1.0f); // Varnhaven coastal blue canopy
         corr.setUVScale(0.55f);
         corr.bevelBoxMinMax({54.8f, roofY - 0.14f, 25.2f}, {69.2f, roofY + 0.06f, 29.5f}, 0.03f, true, 0.86f);
         // Solid roof slab strictly at canopy level so skaters can ride across the roof or drop in!
@@ -1235,7 +1235,7 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
         world_props::addCafeUmbrella(ctx, {12.8f, 0.0f, -15.5f}, 0.0f,  {0.16f, 0.62f, 0.76f}); // poolside west lounge
         world_props::addCafeUmbrella(ctx, {73.8f, 0.0f, -45.2f}, 1.1f,  {0.92f, 0.74f, 0.18f}); // poolside NE lounge
 
-        // Angled Yellow Skate 3 Pole Jams connecting Pool Deck, Spine & Street Plaza
+        // Angled Yellow Pole Jams connecting Pool Deck, Spine & Street Plaza
         world_props::addPoleJam(ctx, {29.5f, 0.0f, -3.5f},  0.00f, 1.05f);
         world_props::addPoleJam(ctx, {54.0f, 0.0f, 15.5f}, -0.35f, 1.05f);
         world_props::addPoleJam(ctx, {67.5f, 0.0f, 19.5f},  0.25f, 1.02f);
@@ -1281,7 +1281,7 @@ void buildMemorialSkatepark(WorldBuildContext& ctx) {
 }
 
 // ============================================================================
-// DISTRICT 4A: SUPER ULTRA MEGA PARK (X[52, 186], Z[36, 76])
+// DISTRICT 4A: QUARRY YARD (X[52, 186], Z[36, 76])
 // ============================================================================
 
 void buildSuperUltraMegaPark(WorldBuildContext& ctx) {
@@ -1473,7 +1473,7 @@ void buildSuperUltraMegaPark(WorldBuildContext& ctx) {
         stG.trussSpan({gantryX, gantryH - 0.6f, zAll0 - 1.2f}, {gantryX, gantryH - 0.6f, zAll1 + 1.2f},
                       1.25f, 1.25f, 12, 0.090f, 0.044f);
 
-        // Giant double-sided UN-MIRRORED SUPER ULTRA MEGA PARK banner hung high across Line A!
+        // Giant double-sided UN-MIRRORED QUARRY YARD banner hung high across Line A!
         auto& gBan = ctx.batcher.getAt(gantryX, zAC, MAT_BANNER_2, false, LOD_MACRO);
         gBan.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
         gBan.quadUV({gantryX - 0.65f, 12.6f, zA0 + 0.6f}, {gantryX - 0.65f, 12.6f, zA1 - 0.6f},
@@ -1482,7 +1482,7 @@ void buildSuperUltraMegaPark(WorldBuildContext& ctx) {
         gBan.quadUV({gantryX + 0.65f, 12.6f, zA1 - 0.6f}, {gantryX + 0.65f, 12.6f, zA0 + 0.6f},
                     {gantryX + 0.65f, 15.2f, zA0 + 0.6f}, {gantryX + 0.65f, 15.2f, zA1 - 0.6f},
                     { 1, 0, 0}, {0, 0}, {1, 0}, {1, 1}, {0, 1});
-        // Secondary Port Carverton banner spanning Line B on the same gantry!
+        // Secondary Varnhaven banner spanning Line B on the same gantry!
         auto& gBanB = ctx.batcher.getAt(gantryX, zBC, MAT_BANNER_1, false, LOD_MACRO);
         gBanB.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
         gBanB.quadUV({gantryX - 0.65f, 12.6f, zB0 + 0.5f}, {gantryX - 0.65f, 12.6f, zB1 - 0.5f},
@@ -1503,8 +1503,8 @@ void buildSuperUltraMegaPark(WorldBuildContext& ctx) {
             ctx.addFloodlight({112.0f, 16.5f, 46.0f});
         }
 
-        // GapZone #1 (D4): SUPER ULTRA MEGA GAP (2500 pts!)
-        ctx.addGap({{kickX1 + 0.5f, 1.5f, zA0}, {landApexX + 1.0f, 32.0f, zA1}, "SUPER ULTRA MEGA GAP", 2500});
+        // GapZone #1 (D4): QUARRY GIANT GAP (2500 pts!)
+        ctx.addGap({{kickX1 + 0.5f, 1.5f, zA0}, {landApexX + 1.0f, 32.0f, zA1}, "QUARRY GIANT GAP", 2500});
 
         // Wide 33.5m Sweeping Landing Ramp (X[117.5, 151.0], apex at X=119.0, y=3.05m -> 0.0m!)
         auto& skLand = getSk(134.0f, zAC, LOD_MACRO);

@@ -1,48 +1,57 @@
-// Authentic EA Skate 3 Broadcast HUD overlay (hardware TrueType FontAtlas + persistent QuadBatch).
-// Minimalist skate-video aesthetic with zero per-frame heap allocations.
+// In-game overlay. The picture belongs to the skating: by default only the running line is
+// shown, everything else appears when it has something to say and leaves again.
 #pragma once
-
 #include "glcore.h"
 #include "font.h"
 #include "settings.h"
 #include "skater_pose.h"
-#include <cstdint>
+#include "ui_kit.h"
 
 class PauseMenu;
+struct World;
 
 class Hud {
 public:
-    void init(const char* fontPath = "assets/fonts/ui_bold.ttf");
+    void init(const char* textFont, const char* displayFont);
     void destroy();
+    // Renders the city map once from the real surface data (used by the menu and the mini map)
+    void buildMap(const World& world);
 
-    FontAtlas* font() { return &font_; }
-    QuadBatch& quadBatch() { return qb_; }
+    ui::Fonts* fonts() { return &fonts_; }
+    GLuint mapTexture() const { return mapTex_.id; }
 
-    void draw(const HudTelemetry& t, const GameSettings& settings, PauseMenu* menu, int w, int h);
-    // Backward-compatible overload for callers not yet passing settings/menu
-    void draw(const HudTelemetry& t, int w, int h);
+    void draw(const HudTelemetry& t, const GameSettings& settings, PauseMenu* menu, int w, int h, float dt);
 
 private:
-    QuadBatch qb_;
-    FontAtlas font_;
-    bool initialized_ = false;
+    void drawLine(const HudTelemetry& t, const GameSettings& s);
+    void drawFlickPad(const HudTelemetry& t, const GameSettings& s);
+    void drawPlace(const HudTelemetry& t);
+    void drawMode(const HudTelemetry& t);
+    void drawNotices(const HudTelemetry& t);
+    void drawPrompts(const HudTelemetry& t);
+    void drawLessons(const HudTelemetry& t, const GameSettings& s);
+    void drawSlam(const HudTelemetry& t);
+    void drawFullExtras(const HudTelemetry& t, const GameSettings& s);
+    void drawBalance(const HudTelemetry& t);
 
-    // Frame-rate independent smooth HUD animation state (zero heap allocs)
-    float animTime_ = 0.0f;
-    float displayedScore_ = 0.0f;
-    float smoothSpeed_ = 0.0f;
-    float smoothRadarYaw_ = 0.0f;
-    bool hasRadarYaw_ = false;
+    QuadBatch qb_;
+    ui::Fonts fonts_;
+    Texture mapTex_;
+    bool ready_ = false;
+
+    float w_ = 1280.0f, h_ = 720.0f, u_ = 1.0f, m_ = 28.0f;
+    float time_ = 0.0f, dt_ = 0.0f;
+    float shownScore_ = 0.0f;
+    float lineAlpha_ = 0.0f;
+    float trickAge_ = 10.0f;
+    char trick_[96] = {};
+    float padAlpha_ = 0.0f;
+    float slamAge_ = 0.0f;
     float multPulse_ = 0.0f;
     int lastMult_ = 1;
-    float trickPop_ = 0.0f;
-    char lastTrick_[96] = {};
-    float gapPop_ = 0.0f;
-    char lastGap_[96] = {};
-    float challengePop_ = 0.0f;
-    char lastChallenge_[96] = {};
-    float milestonePop_ = 0.0f;
-    char lastMilestone_[64] = {};
-    bool hasTimeSample_ = false;
-    uint64_t lastSteadyUs_ = 0;
+
+    // First steps: one lesson at a time, ticked off by doing it
+    int lesson_ = 0;
+    float lessonDone_ = -1.0f;
+    float lessonAge_ = 0.0f;
 };

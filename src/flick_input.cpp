@@ -1,5 +1,5 @@
 // Board gesture recognizer implementation.
-#include "flickit.h"
+#include "flick_input.h"
 #include <cmath>
 #include <algorithm>
 
@@ -21,15 +21,15 @@ constexpr float kRefractory     = 0.16f;
 constexpr float kLoadIdleRelease = 2.5f;  // mouse left alone while crouched: stand back up
 }
 
-void FlickIt::reset() { *this = FlickIt{}; }
+void FlickInput::reset() { *this = FlickInput{}; }
 
-FlickResult FlickIt::take() {
+FlickResult FlickInput::take() {
     FlickResult r = m_pending;
     m_pending = FlickResult{};
     return r;
 }
 
-FlipKind FlickIt::classifyKeyboardDir(int dx, int dy, bool doubleTap, bool grabbing,
+FlipKind FlickInput::classifyKeyboardDir(int dx, int dy, bool doubleTap, bool grabbing,
                                       bool lateFlip, bool goofyEffective) {
     // Mirror X for goofy/switch stance so Left/Right stay intuitive relative to toe/heel
     int mx = goofyEffective ? -dx : dx;
@@ -69,7 +69,7 @@ FlipKind FlickIt::classifyKeyboardDir(int dx, int dy, bool doubleTap, bool grabb
     return FLIP_KICKFLIP;
 }
 
-FlipKind FlickIt::classifyFlick(Vec2 start, Vec2 dir, float sweep) {
+FlipKind FlickInput::classifyFlick(Vec2 start, Vec2 dir, float sweep) {
     // Angle from straight ahead, negative = toe side (kickflip), positive = heel side
     const float a = std::atan2(dir.x, std::max(dir.y, 1e-4f)) * RAD2DEG;
     const float side = start.x;
@@ -95,7 +95,7 @@ FlipKind FlickIt::classifyFlick(Vec2 start, Vec2 dir, float sweep) {
     return FLIP_FS_SHUVIT;
 }
 
-void FlickIt::fire(FlipKind kind, bool nollie, float peakSpeed, Vec2 dir) {
+void FlickInput::fire(FlipKind kind, bool nollie, float peakSpeed, Vec2 dir) {
     m_pending.triggered = true;
     m_pending.flip = (kind == FLIP_OLLIE && nollie) ? FLIP_NOLLIE : kind;
     m_pending.isNollie = nollie;
@@ -110,7 +110,7 @@ void FlickIt::fire(FlipKind kind, bool nollie, float peakSpeed, Vec2 dir) {
     m_refractory = kRefractory;
 }
 
-void FlickIt::update(const InputState& in, float realDt, const FlickContext& ctx) {
+void FlickInput::update(const InputState& in, float realDt, const FlickContext& ctx) {
     const float dt = clampf(realDt, 1e-4f, 0.05f);
     m_catchPulse = false;
 
@@ -183,7 +183,7 @@ void FlickIt::update(const InputState& in, float realDt, const FlickContext& ctx
     }
 }
 
-void FlickIt::step(Vec2 target, Vec2 delta, float dt, const FlickContext& ctx) {
+void FlickInput::step(Vec2 target, Vec2 delta, float dt, const FlickContext& ctx) {
     m_time += dt;
     m_delta = delta;
     m_prevStick = m_stick;
@@ -202,7 +202,7 @@ void FlickIt::step(Vec2 target, Vec2 delta, float dt, const FlickContext& ctx) {
     else              stepGround(dt, m_vel.len(), ctx);
 }
 
-void FlickIt::stepAir(float speed, const FlickContext& ctx) {
+void FlickInput::stepAir(float speed, const FlickContext& ctx) {
     m_phase = PH_IDLE;
     m_crouchLoad = 0.0f;
 
@@ -231,7 +231,7 @@ void FlickIt::stepAir(float speed, const FlickContext& ctx) {
     m_pending.popPower = 0.7f;
 }
 
-void FlickIt::stepGround(float dt, float speed, const FlickContext& ctx) {
+void FlickInput::stepGround(float dt, float speed, const FlickContext& ctx) {
     // Manual zone: a held half pull while rolling
     m_manualIntent = 0;
     if (m_phase == PH_IDLE && std::fabs(m_stick.x) < 0.45f && speed < 2.2f &&
@@ -325,7 +325,7 @@ void FlickIt::stepGround(float dt, float speed, const FlickContext& ctx) {
     }
 }
 
-void FlickIt::pushTrail() {
+void FlickInput::pushTrail() {
     if (!m_active && m_stick.len() < 0.05f) return;
     bool pushNew = (m_ringCount == 0);
     if (!pushNew) {
@@ -339,7 +339,7 @@ void FlickIt::pushTrail() {
     }
 }
 
-void FlickIt::fillHudTrail(Vec2* outTrail, int maxCount, int& outCount) const {
+void FlickInput::fillHudTrail(Vec2* outTrail, int maxCount, int& outCount) const {
     outCount = 0;
     if (!outTrail || maxCount <= 0 || m_ringCount == 0 || !m_active) return;
 

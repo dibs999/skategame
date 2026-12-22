@@ -123,18 +123,18 @@ enum EdgeType {
 };
 
 enum CameraMode {
-    CAM_LOW = 0,    // Skate 3 signature low-angle fisheye filmer cam
+    CAM_LOW = 0,    // signature low-angle fisheye filmer cam
     CAM_HIGH,       // High tactical line-sight cam
     CAM_ORBIT       // Free orbit inspection cam
 };
 
 enum TimeOfDay {
     TOD_NOON = 0,
-    TOD_GOLDEN,     // Default Port Carverton golden hour
+    TOD_GOLDEN,     // Default Varnhaven golden hour
     TOD_SUNSET      // Dusk with glowing park floodlights
 };
 
-// ---- 15-Joint Articulated Ragdoll Pose (Hall of Meat) ----
+// ---- 15-Joint Articulated Ragdoll Pose (Slam Clinic) ----
 
 enum RagdollJoint {
     RJ_PELVIS = 0,
@@ -206,7 +206,7 @@ struct SkaterRenderState {
     float popPhase = 0.0f;          // 0..1 tail snap animation
     float airTime = 0.0f;
 
-    // Enhanced Skate 3 motion & dynamic animation parameters
+    // Enhanced motion & dynamic animation parameters
     float landingSquat = 0.0f;      // 0..1 elastic shock-absorption knee squat
     float speedTuck = 0.0f;         // 0..1 downhill / mega-ramp aerodynamic speed tuck
     float windmilling = 0.0f;       // -1..+1 reactive balance arm windmilling intensity
@@ -309,7 +309,7 @@ struct HudTelemetry {
     int lineScore = 0;
     int totalScore = 0;
     int bestLine = 0;
-    int mult = 1;                   // 1..3 (Skate 3 flow multiplier) or higher
+    int mult = 1;                   // 1..3 (flow multiplier) or higher
     float comboTimer = 0.0f;
     float comboMax = 4.5f;
     float flowProgress = 0.0f;      // 0..1 gauge toward next multiplier
@@ -334,15 +334,15 @@ struct HudTelemetry {
     float gapBannerTimer = 0.0f;
     std::vector<TrickFeedItem> feed;
 
-    // Flick-It Trick Analyzer (normalized -1..1 stick/mouse space)
+    // Flick Trick Analyzer (normalized -1..1 stick/mouse space)
     static constexpr int MAX_FLICK_TRAIL = 24;
     Vec2 flickTrail[MAX_FLICK_TRAIL];
     int flickTrailCount = 0;
     Vec2 flickStick{0, 0};
     bool flickActive = false;
 
-    // Hall of Meat telemetry
-    bool hallOfMeatActive = false;
+    // Slam Clinic telemetry
+    bool slamClinicActive = false;
     std::string bailReason;
     int bailScore = 0;
     float peakGForce = 0.0f;
@@ -358,7 +358,7 @@ struct HudTelemetry {
     int activeDistrictIdx = 0;
     float compassYaw = 0.0f;
 
-    // Gap & Own-The-Spot challenge progress (10 districts)
+    // Gap & Claim the Spot challenge progress (10 districts)
     static constexpr int MAX_DISTRICTS = 10;
     int gapsFound = 0;
     int gapsTotal = 28;
@@ -412,8 +412,8 @@ struct HudTelemetry {
     char milestoneBanner[64] = "";
     float milestoneTimer = 0.0f;
 
-    // Active Challenge / Deathrace
-    int activeMode = 0;             // 0=FreeSkate, 1=OwnTheSpot, 2=Deathrace, 3=HallOfMeat
+    // Active Challenge / Hill Bomb
+    int activeMode = 0;             // 0=FreeSkate, 1=ClaimSpot, 2=Hill Bomb, 3=SlamClinic
     float modeTimer = 0.0f;
     int raceGate = 0;
     int raceGateTotal = 0;

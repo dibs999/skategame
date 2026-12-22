@@ -1,12 +1,12 @@
-// V3 Living Port Carverton Ecosystem implementation:
+// V3 Living Varnhaven Ecosystem implementation:
 // - 10 Stylized California Coastal Vehicles (Hatchback/Sedan, Surf-Van w/ Roof Surfboard,
 //   Pickup Truck w/ Chrome Rollbar) with MAT_CAR_PAINT clearcoat, tinted glass, spinning
 //   alloy wheel axles, glowing headlights/taillights, lane-following, spacing, Skitching,
 //   and honk/bounce collision.
-// - 6 Ambient AI Skaters cruising & popping tricks across Port Carverton via SkaterModel.
+// - 6 Ambient AI Skaters cruising & popping tricks across Varnhaven via SkaterModel.
 // - 14 Animated Soaring Seagulls circling the Wooden Pier, Pacific Ocean, and Bay Bridge.
-// - Observatory Hill Deathrace Glowing Checkpoint Gate Arches (active + next preview).
-// - Skate 3 Object Dropper Hologram Preview (Kicker, Quarterpipe, Flatbar, Ledge, Funbox).
+// - Observatory Hill Hill Bomb Glowing Checkpoint Gate Arches (active + next preview).
+// - Object Dropper Hologram Preview (Kicker, Quarterpipe, Flatbar, Ledge, Funbox).
 // - Zero per-frame heap allocations!
 #include "living_world.h"
 #include "geom.h"
@@ -670,7 +670,7 @@ void LivingWorld::buildSeagullMeshes() {
 }
 
 // ============================================================================
-// 3. Observatory Hill Deathrace Glowing Checkpoint Gate Arches
+// 3. Observatory Hill Hill Bomb Glowing Checkpoint Gate Arches
 // ============================================================================
 
 void LivingWorld::buildRaceGateMeshes() {
@@ -740,7 +740,7 @@ void LivingWorld::buildRaceGateMeshes() {
 }
 
 // ============================================================================
-// 4. Skate 3 Object Dropper Hologram Preview Meshes (5 Obstacles)
+// 4. Object Dropper Hologram Preview Meshes (5 Obstacles)
 //    0=Kicker, 1=Quarterpipe, 2=Flatbar, 3=Ledge, 4=Funbox
 // ============================================================================
 
@@ -1057,7 +1057,7 @@ void LivingWorld::initDefaultTrafficLanes(const World& world) {
         mTrafficLanes.push_back(std::move(ld));
     }
 
-    // Lane 1: Carverton Ave N-S Arterial Loop (X=-88.8 north, X=-95.2 south)
+    // Lane 1: Varnhaven Ave N-S Arterial Loop (X=-88.8 north, X=-95.2 south)
     {
         RoadLane lane;
         lane.closed = true;
@@ -1127,7 +1127,7 @@ void LivingWorld::initDefaultAiPaths(const World& world) {
         { -8.0f, 0.0f,  64.0f}, {-40.0f, 0.0f,  64.0f}
     }, 6.8f);
 
-    // 3. Memorial Skatepark Street Plaza Cruise
+    // 3. Kettle Bowls Street Plaza Cruise
     addPath({
         { 16.0f, 0.0f,   8.0f}, { 72.0f, 0.0f,   8.0f},
         { 72.0f, 0.0f,  24.0f}, { 16.0f, 0.0f,  24.0f}
@@ -1330,7 +1330,7 @@ void LivingWorld::init(const World& world, const MaterialLibrary& mats) {
         }
     }
 
-    // 3) Cache Observatory Hill Deathrace Gates & V4 Discoverable Secret Spots
+    // 3) Cache Observatory Hill Hill Bomb Gates & V4 Discoverable Secret Spots
     mRaceGates = world.deathraceGates();
     mSecretSpots = world.secretSpots();
     mDiscoveredSecretsMask = 0u;
@@ -1739,7 +1739,7 @@ bool LivingWorld::collideCar(Vec3& pos, Vec3& vel, float radius,
             float bounce = (closing > 6.5f) ? 1.32f : 1.15f;
             vel.x += worldN.x * closing * bounce;
             vel.z += worldN.z * closing * bounce;
-            // Subtle upward pop on hard car impacts for dramatic Hall of Meat ragdolls
+            // Subtle upward pop on hard car impacts for dramatic Slam Clinic ragdolls
             if (closing > 6.0f && vel.y < 2.2f) {
                 vel.y = std::max(vel.y, clampf(closing * 0.24f, 1.0f, 3.8f));
             }
@@ -1940,7 +1940,7 @@ void LivingWorld::collectDrawItems(const MaterialLibrary& mats,
     }
 
     // ------------------------------------------------------------------------
-    // 4. Observatory Hill Deathrace Glowing Checkpoint Gate Arches
+    // 4. Observatory Hill Hill Bomb Glowing Checkpoint Gate Arches
     // ------------------------------------------------------------------------
     if (mActiveRaceGate >= 0 && !mRaceGates.empty()) {
         const Material steelMat = mats.get(MAT_METAL_STEEL);
@@ -2006,7 +2006,7 @@ void LivingWorld::collectDrawItems(const MaterialLibrary& mats,
     }
 
     // ------------------------------------------------------------------------
-    // 5. Skate 3 Object Dropper Hologram Preview (Floating Cyan Wireframe)
+    // 5. Object Dropper Hologram Preview (Floating Cyan Wireframe)
     // ------------------------------------------------------------------------
     if (mDropperActive) {
         const float hover = 0.05f + 0.035f * std::sin(timeSec * 4.2f);
@@ -2090,7 +2090,7 @@ void LivingWorld::collectDrawItems(const MaterialLibrary& mats,
 }
 
 // ============================================================================
-// EA Skate 3 Circular Mini-Map Blip Filler (Zero Heap Allocations!)
+// Circular Mini-Map Blip Filler (Zero Heap Allocations!)
 // ============================================================================
 
 void LivingWorld::fillMinimapBlips(const World& world, const Vec3& playerPos,
@@ -2106,7 +2106,7 @@ void LivingWorld::fillMinimapBlips(const World& world, const Vec3& playerPos,
         }
     };
 
-    // Priority 1: Active Deathrace Checkpoint Gate (+ next preview gate) -> kind = 4
+    // Priority 1: Active Hill Bomb Checkpoint Gate (+ next preview gate) -> kind = 4
     {
         const auto& gates = !world.deathraceGates().empty() ? world.deathraceGates() : mRaceGates;
         if (activeRaceGate >= 0 && activeRaceGate < (int)gates.size()) {

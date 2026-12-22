@@ -117,6 +117,7 @@ private:
         GLint exposure = -1, flash = -1, motionBlur = -1;
         GLint sunScreenPos = -1, sunShaftStrength = -1, sunShaftColor = -1;
         GLint slowMo = -1, time = -1;
+        GLint filmLook = -1, grain = -1;
         GLint gradeShadows = -1, gradeHighlights = -1;
     };
 

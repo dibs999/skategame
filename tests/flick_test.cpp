@@ -1,7 +1,7 @@
 // Headless test of the mouse gesture recognizer: plays hand-like mouse strokes at several frame
 // rates and checks which trick comes out. No window, no GL.
-//   g++ -std=c++17 -Isrc $(sdl2-config --cflags) tests/flick_test.cpp src/flickit.cpp -o flick_test
-#include "flickit.h"
+//   g++ -std=c++17 -Isrc $(sdl2-config --cflags) tests/flick_test.cpp src/flick_input.cpp -o flick_test
+#include "flick_input.h"
 #include <cstdio>
 #include <vector>
 
@@ -15,7 +15,7 @@ constexpr float kUnitsPerPixel = 1.0f / 210.0f;
 struct Outcome { FlickResult flick; int fired = 0; float maxCrouch = 0.0f; int manual = 0; };
 
 Outcome play(const std::vector<Stroke>& strokes, float fps, float mouseHz, FlickContext ctx, unsigned seed) {
-    FlickIt f;
+    FlickInput f;
     f.reset();
     Outcome out;
     const float frame = 1.0f / fps;

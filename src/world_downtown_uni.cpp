@@ -1,5 +1,5 @@
-// Port Carverton Districts 1 & 2 Open-World Builder:
-//   - District 1: Downtown Carverton Plaza & Civic Center  (X[-86, -2], Z[-52, +76])
+// Varnhaven Districts 1 & 2 Open-World Builder:
+//   - District 1: Downtown Varnhaven Plaza & Civic Center  (X[-86, -2], Z[-52, +76])
 //   - District 2: University District & Concrete Spillway  (X[-86, +82], Z[-146, -64])
 //
 // Builds watertight macro terrain/architecture (LOD_MACRO), skate obstacles & chained
@@ -411,7 +411,7 @@ void dressPlazaLot(WorldBuildContext& ctx, float x0, float z0, float x1, float z
 }
 
 // ============================================================================
-// DISTRICT 1: DOWNTOWN CARVERTON PLAZA & CIVIC CENTER (X[-86, -2], Z[-52, +76])
+// DISTRICT 1: DOWNTOWN VARNHAVEN PLAZA & CIVIC CENTER (X[-86, -2], Z[-52, +76])
 // ============================================================================
 
 void buildDistrict1Downtown(WorldBuildContext& ctx) {
@@ -526,7 +526,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         yellow.boxMinMax({-46.78f, 1.28f, -22.5f}, {-46.48f, 1.36f, -18.2f}, false, 0.95f);
         ctx.addGap({{-46.6f, 0.85f, -22.6f}, {-43.8f, 5.6f, -18.0f}, "CIVIC EURO GAP", 650});
 
-        // ---- Iconic Carverton 12-Stair (12 steps x 0.18m rise x 0.46m run = 2.16m x 5.52m) ----
+        // ---- Iconic Varnhaven 12-Stair (12 steps x 0.18m rise x 0.46m run = 2.16m x 5.52m) ----
         const int numSteps = 12;
         const float stepRise = ph / (float)numSteps;     // 0.18m
         const float stepRun  = sD / (float)numSteps;     // 0.46m
@@ -540,13 +540,13 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
                 ctx.addSolid({{sx0, 0.0f, za}, {sx1, topY, za + stepRun}, SURF_CONCRETE});
             }
         }
-        ctx.addGap({{sx0 + 0.2f, 0.35f, sz0 + 0.2f}, {sx1 - 0.2f, 5.8f, sz0 + sD - 0.1f}, "CARVERTON 12-STAIR", 900});
+        ctx.addGap({{sx0 + 0.2f, 0.35f, sz0 + 0.2f}, {sx1 - 0.2f, 5.8f, sz0 + sD - 0.1f}, "VARNHAVEN 12-STAIR", 900});
 
         // ---- 5-Segment Double-Kinked Center Handrail (X = -30.0, EDGE_RAIL chained!) ----
         {
             const float railH = 0.72f;
             const float midZ0 = sz0 + 6.0f * stepRun; // -15.24 (halfway down)
-            const float midZ1 = midZ0 + 0.92f;        // -14.32 (classic Skate 3 flat mid-kink!)
+            const float midZ1 = midZ0 + 0.92f;        // -14.32 (classic flat mid-kink!)
             const float midY  = ph * 0.5f;            //  1.08
             std::vector<Vec3> pts = {
                 {scx, ph   + railH, sz0 - 2.0f},      // flat upper approach
@@ -1085,21 +1085,21 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
     }
 
     // ------------------------------------------------------------------------
-    // 1E. CARVERTON SKATE SHOP, CALIFORNIA RETAIL STOREFRONTS, GLASS SKYSCRAPER
+    // 1E. VARNHAVEN SKATE SHOP, CALIFORNIA RETAIL STOREFRONTS, GLASS SKYSCRAPER
     //     PODIUMS, RHYTHMIC STREET-FLOW COMBOS (BUMP-TO-BAR, BANK-TO-LEDGE,
     //     MANUAL PAD-TO-RAIL, POLE JAMS, PARKED CARS, CAFÉ PATIOS & GRAFFITI_4)
     //     Keeps an 8m+ clean Spawn Runway around Warp #1 (-58, 0, +24)!
     // ------------------------------------------------------------------------
     {
-        // Carverton Skate Shop Storefront (MAT_SIGN_SKATESHOP) along West Downtown Promenade
-        // yaw = -PI/2 -> front (+right) faces East (+X), rear clears Carverton Ave sidewalk X[-85.8,-84.2]!
+        // Varnhaven Skate Shop Storefront (MAT_SIGN_SKATESHOP) along West Downtown Promenade
+        // yaw = -PI/2 -> front (+right) faces East (+X), rear clears Varnhaven Ave sidewalk X[-85.8,-84.2]!
         world_props::addSkateShopFacade(batcher, world, spatialCell(-79.0f, 10.0f),
                                         {-77.0f, 0.0f, 10.0f}, -PI * 0.5f, 14.0f, 7.8f);
 
         // ---- California Retail Storefront Rows w/ Striped Awnings (MAT_STOREFRONT_1 + MAT_AWNING) ----
-        // 1) West Carverton Ave Retail Row North of Skate Shop (faces East +X into Civic Plaza)
+        // 1) West Varnhaven Ave Retail Row North of Skate Shop (faces East +X into Civic Plaza)
         world_props::addStorefrontBlock(ctx, {-76.2f, 0.0f,  -6.5f}, -PI * 0.5f, 13.0f, 7.4f, 9.2f);
-        // 2) West Carverton Ave Retail Row South of Skate Shop (faces East +X toward Spawn Plaza, 18m clear of Warp #1!)
+        // 2) West Varnhaven Ave Retail Row South of Skate Shop (faces East +X toward Spawn Plaza, 18m clear of Warp #1!)
         world_props::addStorefrontBlock(ctx, {-76.2f, 0.0f,  25.5f}, -PI * 0.5f, 10.5f, 7.2f, 8.4f);
         // 3) North Downtown Surf & Coffee Block along Memorial Way (faces South +Z between Triple-Set & Civic Terrace)
         world_props::addStorefrontBlock(ctx, {-49.0f, 0.0f, -43.5f},  0.0f,      10.5f, 7.0f, 9.6f);
@@ -1127,7 +1127,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         addGlassSkyscraperPodium(ctx, -14.0f, -50.5f, -3.5f, -38.0f, 4.8f, 42.0f, {0.50f, 0.72f, 0.80f});
         ctx.addCopingLedge(-14.0f, -38.0f, -4.5f, -36.8f, 0.0f, 0.48f, MAT_MARBLE_PLAZA, true, EDGE_LEDGE);
 
-        // 3) North-West Civic Office Podium flanking Triple-Set Monster Stairs (clears Carverton Ave curb)
+        // 3) North-West Civic Office Podium flanking Triple-Set Monster Stairs (clears Varnhaven Ave curb)
         addGlassSkyscraperPodium(ctx, -83.8f, -50.5f, -75.0f, -34.0f, 4.6f, 32.0f, {0.76f, 0.74f, 0.68f});
 
         // ---- Bus Shelter with Kicker-to-Roof Gap (X[-40, -20], Z[+44, +48]) ----
@@ -1140,7 +1140,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         ctx.addSolid({{-25.8f, 0.0f, 44.5f}, {-25.4f, 1.35f, 47.5f}, SURF_CONCRETE});
         ctx.addGap({{-34.0f, 2.35f, 44.0f}, {-26.0f, 6.6f, 48.0f}, "BUS SHELTER ROOF GAP", 850});
 
-        // ---- V3 Dense Skate 3 Street-Flow Obstacles (Zero 25m Flat Concrete Deserts!) ----
+        // ---- V3 Dense Street-Flow Obstacles (Zero 25m Flat Concrete Deserts!) ----
         // 1) Bank-to-Ledge Granite Street Combo (X[-67.5, -52.0], Z[-2.3, +2.5], linking Triple-Set -> Spawn Plaza!)
         {
             addBankX(ctx, -67.5f, -63.0f, -1.5f, 2.5f, 0.0f, 0.80f, MAT_MARBLE_PLAZA, {0.97f, 0.95f, 0.91f}, false);
@@ -1225,7 +1225,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         ctx.addCopingLedge(-73.5f,  1.0f, -72.75f, 19.0f, 0.0f, 0.24f, MAT_CURB_YELLOW, false, EDGE_LEDGE);
         ctx.addCopingLedge( -6.5f, 22.0f,  -5.75f, 42.0f, 0.0f, 0.24f, MAT_CURB_RED,    false, EDGE_LEDGE);
 
-        // ---- Angled Yellow Skate 3 Pole Jams (6 punchy lines across Downtown!) ----
+        // ---- Angled Yellow Pole Jams (6 punchy lines across Downtown!) ----
         world_props::addPoleJam(ctx, {-50.2f, 0.0f,  26.2f}, -0.35f, 1.02f); // 8.1m from Spawn right sightline!
         world_props::addPoleJam(ctx, {-68.5f, 0.0f,  16.5f},  0.25f, 1.05f); // Skate Shop -> Bump-to-Bar
         world_props::addPoleJam(ctx, {-67.5f, 0.0f, -14.5f},  0.10f, 1.08f); // Triple-Set landing jam
@@ -1239,7 +1239,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         world_props::addParkedCar(ctx, {-32.0f, 0.0f,  70.6f}, 0.0f,      {0.14f, 0.58f, 0.68f}); // ocean teal
         world_props::addParkedCar(ctx, {-22.5f, 0.0f,  70.6f}, PI,        {0.86f, 0.18f, 0.18f}); // cherry red
         world_props::addParkedCar(ctx, {-13.5f, 0.0f,  70.6f}, 0.0f,      {0.92f, 0.72f, 0.16f}); // california gold
-        // West Curbside Bay (X = -78.8, strictly east of Carverton Ave traffic lane X[-98,-86]!)
+        // West Curbside Bay (X = -78.8, strictly east of Varnhaven Ave traffic lane X[-98,-86]!)
         world_props::addParkedCar(ctx, {-78.8f, 0.0f, -26.5f}, PI * 0.5f, {0.92f, 0.92f, 0.90f}); // pearl white
         world_props::addParkedCar(ctx, {-78.8f, 0.0f, -15.8f}, PI * 0.5f, {0.16f, 0.28f, 0.52f}); // coastal navy
 
@@ -1277,8 +1277,8 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         world_props::addElectricalBox(ctx, {-13.5f, 0.0f,  48.0f}, PI * 0.5f);
 
         // ---- Crisp Painted Pedestrian Crosswalks aligned cleanly with arterial curb-cuts ----
-        world_props::addCrosswalk(ctx, {-82.3f, 0.014f,  31.8f}, -PI * 0.5f,  4.8f, 2.8f); // Carverton Ave South
-        world_props::addCrosswalk(ctx, {-82.3f, 0.014f, -29.6f}, -PI * 0.5f,  4.6f, 2.8f); // Carverton Ave North
+        world_props::addCrosswalk(ctx, {-82.3f, 0.014f,  31.8f}, -PI * 0.5f,  4.8f, 2.8f); // Varnhaven Ave South
+        world_props::addCrosswalk(ctx, {-82.3f, 0.014f, -29.6f}, -PI * 0.5f,  4.6f, 2.8f); // Varnhaven Ave North
         world_props::addCrosswalk(ctx, {-30.0f, 0.014f, -50.2f},  0.0f,      10.0f, 2.8f); // Memorial Way Civic
         world_props::addCrosswalk(ctx, { -4.0f, 0.014f,  24.5f}, -PI * 0.5f,  9.0f, 2.8f); // Parkway Promenade
         world_props::addCrosswalk(ctx, {-31.0f, 0.014f,  74.0f},  0.0f,      10.0f, 2.8f); // Oceanview Blvd South
@@ -1367,7 +1367,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
     // ------------------------------------------------------------------------
     // 1F. V4 WALKABLE / SKATABLE DOWNTOWN ROOFTOP ACCESS STAIRS, 3-BUILDING
     //     ROOFTOP LINE, MID-RISE SKYBRIDGE GAP & SECRET SPOT #1!
-    //     Walk up on foot (F) right from the Carverton Skate Shop alley onto
+    //     Walk up on foot (F) right from the Varnhaven Skate Shop alley onto
     //     the rooftops, gap across the Skybridge, or Caveman drop into Plaza!
     // ------------------------------------------------------------------------
     {
@@ -1378,7 +1378,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         auto& skW   = batcher.get(cRoof, MAT_SKATELITE, true, LOD_OBSTACLE);
         auto& yel   = batcher.get(cRoof, MAT_CURB_YELLOW, true, LOD_OBSTACLE);
 
-        const float yShop = 8.10f; // Carverton Skate Shop roof deck (X[-83.7, -77.0], Z[3.0, 17.0])
+        const float yShop = 8.10f; // Varnhaven Skate Shop roof deck (X[-83.7, -77.0], Z[3.0, 17.0])
         const float yS2   = 8.68f; // South Storefront #2 roof deck  (X[-83.3, -76.2], Z[20.25, 30.6])
         const float yS1   = 9.48f; // North Storefront #1 roof deck  (X[-83.5, -76.2], Z[-12.8, 0.0])
 
@@ -1454,7 +1454,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
             // Grindable East rooftop Caveman-drop coping lip overlooking Downtown Plaza!
             chrom.boxMinMax({x1 - 0.04f, ry - 0.01f, z0 + 0.4f}, {x1 + 0.02f, ry + 0.02f, z1 - 0.4f}, false, 0.96f);
             ctx.addEdge({{x1, ry + 0.02f, z0 + 0.4f}, {x1, ry + 0.02f, z1 - 0.4f}, {0, 1, 0}, EDGE_LEDGE, -1, -1});
-            // West safety guardrail overlooking Carverton Ave
+            // West safety guardrail overlooking Varnhaven Ave
             ctx.addDeckRail({x0 + 0.18f, ry, z0 + 0.3f}, {x0 + 0.18f, ry, z1 - 0.3f}, 1.02f, true, LOD_OBSTACLE);
         };
         addRoofTerrace(-83.7f,   3.0f, -77.0f, 17.0f, yShop);
@@ -2253,7 +2253,7 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
     // ------------------------------------------------------------------------
     // 2C. V4 UNIVERSITY UNDERGROUND STORM TUNNEL (X[11.4, 20.6], Z[-151, -121])
     //     Connects the University Concrete Ditch valley straight North-West out
-    //     onto North Foothill Blvd toward Carverton Dam (D7) & Suburbs (D9)!
+    //     onto North Foothill Blvd toward Varnhaven Dam (D7) & Suburbs (D9)!
     //     Curved halfpipe culvert floor + vaulted ceiling + booming ReverbZone
     //     + Secret Spot #2 ("SPILLWAY STORM TUNNEL")!
     // ------------------------------------------------------------------------

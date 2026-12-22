@@ -1,5 +1,5 @@
-// EA Skate 3 Camera System: Low Filmer Fisheye (default), High Tactical, and Free Orbit,
-// with velocity-blended heading (no fakie whip), vert/mega air framing, Hall of Meat bail focus,
+// Camera System: Low Filmer Fisheye (default), High Tactical, and Free Orbit,
+// with velocity-blended heading (no fakie whip), vert/mega air framing, Slam Clinic bail focus,
 // and World::raycast() obstacle push-out.
 #pragma once
 #include "math3d.h"
@@ -55,6 +55,12 @@ private:
     // Settings-driven camera modifiers
     float m_fovOffsetDeg = 0.0f;
     float m_shakeScale   = 1.0f;
+    float m_distScale    = 1.0f;
+    float m_heightOffset = 0.0f;
+    float m_sideSetting  = -1.0f;   // -1 = filmer on the left, 0 = centred, +1 = right
+    float m_side         = -1.0f;   // smoothed
+    float m_smoothY      = 0.0f;    // vertical follow with a dead zone for small hops
+    bool  m_hasSmoothY   = false;
 
     // Free orbit state
     float m_orbitYaw = 0.0f;

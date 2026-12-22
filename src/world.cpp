@@ -1,4 +1,4 @@
-// Port Carverton 10-District 800m x 640m Open World core:
+// Varnhaven 10-District 800m x 640m Open World core:
 //   - WorldSpatialIndex (5x 10m CSR SpatialHashGrids for O(1) collision, raycast DDA, and grind queries)
 //   - Base 800m x 640m 64-cell landmass & ocean bays, connecting arterial highways, sidewalks & curb-cuts
 //   - 10 authoritative WarpPoints (1-9, 0) & District region queries
@@ -153,12 +153,12 @@ inline bool isAsphaltSurface(float x, float z) {
     // Oceanview Blvd (E-W Coastal Boulevard extended flush to X = +/-190 for D10 Bridge & D8 Harbor!)
     if (z >= WorldLayout::OCEANVIEW_Z0 && z <= WorldLayout::OCEANVIEW_Z1 &&
         x >= -190.0f && x <= 190.0f) return true;
-    // Carverton Ave (N-S West Downtown/University Avenue extended north to Foothill Blvd Z = -152)
-    if (x >= WorldLayout::CARVERTON_AVE_X0 && x <= WorldLayout::CARVERTON_AVE_X1 &&
+    // Varnhaven Ave (N-S West Downtown/University Avenue extended north to Foothill Blvd Z = -152)
+    if (x >= WorldLayout::VARNHAVEN_AVE_X0 && x <= WorldLayout::VARNHAVEN_AVE_X1 &&
         z >= -152.0f && z <= WorldLayout::OCEANVIEW_Z1) return true;
     // Memorial Way (E-W Cross Street between University & Downtown/Park + East Quarry Bayshore spur)
     if (z >= WorldLayout::MEMORIAL_WAY_Z0 && z <= WorldLayout::MEMORIAL_WAY_Z1 &&
-        x >= WorldLayout::CARVERTON_AVE_X0 && x <= WorldLayout::INDUSTRIAL_DR_X1) return true;
+        x >= WorldLayout::VARNHAVEN_AVE_X0 && x <= WorldLayout::INDUSTRIAL_DR_X1) return true;
     if (z >= WorldLayout::MEMORIAL_WAY_Z0 && z <= WorldLayout::MEMORIAL_WAY_Z1 &&
         x >= 184.0f && x <= 214.0f) return true;
     // Industrial Dr (N-S Quarry Access Road extended north to Foothill Blvd Z = -152)
@@ -166,7 +166,7 @@ inline bool isAsphaltSurface(float x, float z) {
         z >= -152.0f && z <= 34.0f) return true;
     // Waterfront Street Parking Lot
     if (x >= -168.0f && x <= -68.0f && z >= 92.0f && z <= 110.0f) return true;
-    // V4 North Foothill Blvd (E-W Beltway linking D7 Carverton Dam <-> D2 University <-> D9 Sunset Suburbs!)
+    // V4 North Foothill Blvd (E-W Beltway linking D7 Varnhaven Dam <-> D2 University <-> D9 Sunset Suburbs!)
     if (z >= -164.0f && z <= -152.0f && x >= -190.0f && x <= 190.0f) return true;
     if (z >= -164.0f && z <= -142.0f && x >= 176.0f && x <= 190.0f) return true; // D9 West tie-in flare
     // V4 West Coastal Dam Road (D7 South X[-264,-250], Z=-150 -> Oceanview Blvd & D10 Bridge!)
@@ -323,7 +323,7 @@ void emitSidewalkCurbLine(WorldBuildContext& ctx, float x0, float x1, float z0, 
 
 void buildBaseGroundAndArterialRoads(WorldBuildContext& ctx) {
     // 1) 4m x 4m 64-cell landmass ground grid covering all non-ocean land across X[-400,+400] x Z[-320,+112]:
-    //    - Core Port Carverton (X[-190,+190], Z[-150,+112]): MAT_CONCRETE_PLAZA
+    //    - Core Varnhaven (X[-190,+190], Z[-150,+112]): MAT_CONCRETE_PLAZA
     //    - Outer Dam Valley, Foothills, Suburbs Yards & Coastal Benchlands: lush sunlit MAT_GRASS
     //    Skips ALL registered GroundCutouts (3 Core + 5 D7/D9 Pools) AND open ocean bays (D8 Harbor / D10 Bay)!
     constexpr float PLAZA_UV = 0.18f;
@@ -381,27 +381,27 @@ void buildBaseGroundAndArterialRoads(WorldBuildContext& ctx) {
         }
     }
 
-    // 2) Core & V4 Connecting Arterial Highways linking ALL 10 Port Carverton Districts seamlessly!
+    // 2) Core & V4 Connecting Arterial Highways linking ALL 10 Varnhaven Districts seamlessly!
     //    Nano Banana MAT_ROAD_MARKED split cleanly around plain MAT_ASPHALT intersection boxes!
 
     // Oceanview Blvd (E-W Coastal Boulevard, Z = 78..92, extended flush to X = -190..+190 for D10 & D8!)
     emitMarkedRoadSegment(ctx.batcher, -190.0f, WorldLayout::OCEANVIEW_Z0,
-                          WorldLayout::CARVERTON_AVE_X0, WorldLayout::OCEANVIEW_Z1, true);
-    emitIntersectionBox(ctx.batcher, WorldLayout::CARVERTON_AVE_X0, WorldLayout::OCEANVIEW_Z0,
-                        WorldLayout::CARVERTON_AVE_X1, WorldLayout::OCEANVIEW_Z1);
-    emitMarkedRoadSegment(ctx.batcher, WorldLayout::CARVERTON_AVE_X1, WorldLayout::OCEANVIEW_Z0,
+                          WorldLayout::VARNHAVEN_AVE_X0, WorldLayout::OCEANVIEW_Z1, true);
+    emitIntersectionBox(ctx.batcher, WorldLayout::VARNHAVEN_AVE_X0, WorldLayout::OCEANVIEW_Z0,
+                        WorldLayout::VARNHAVEN_AVE_X1, WorldLayout::OCEANVIEW_Z1);
+    emitMarkedRoadSegment(ctx.batcher, WorldLayout::VARNHAVEN_AVE_X1, WorldLayout::OCEANVIEW_Z0,
                           190.0f, WorldLayout::OCEANVIEW_Z1, true);
 
-    // Carverton Ave (N-S West Downtown/University Ave, extended north to Foothill Blvd Z = -152!)
-    emitMarkedRoadSegment(ctx.batcher, WorldLayout::CARVERTON_AVE_X0, -152.0f,
-                          WorldLayout::CARVERTON_AVE_X1, WorldLayout::MEMORIAL_WAY_Z0, false);
-    emitIntersectionBox(ctx.batcher, WorldLayout::CARVERTON_AVE_X0, WorldLayout::MEMORIAL_WAY_Z0,
-                        WorldLayout::CARVERTON_AVE_X1, WorldLayout::MEMORIAL_WAY_Z1);
-    emitMarkedRoadSegment(ctx.batcher, WorldLayout::CARVERTON_AVE_X0, WorldLayout::MEMORIAL_WAY_Z1,
-                          WorldLayout::CARVERTON_AVE_X1, WorldLayout::OCEANVIEW_Z0, false);
+    // Varnhaven Ave (N-S West Downtown/University Ave, extended north to Foothill Blvd Z = -152!)
+    emitMarkedRoadSegment(ctx.batcher, WorldLayout::VARNHAVEN_AVE_X0, -152.0f,
+                          WorldLayout::VARNHAVEN_AVE_X1, WorldLayout::MEMORIAL_WAY_Z0, false);
+    emitIntersectionBox(ctx.batcher, WorldLayout::VARNHAVEN_AVE_X0, WorldLayout::MEMORIAL_WAY_Z0,
+                        WorldLayout::VARNHAVEN_AVE_X1, WorldLayout::MEMORIAL_WAY_Z1);
+    emitMarkedRoadSegment(ctx.batcher, WorldLayout::VARNHAVEN_AVE_X0, WorldLayout::MEMORIAL_WAY_Z1,
+                          WorldLayout::VARNHAVEN_AVE_X1, WorldLayout::OCEANVIEW_Z0, false);
 
     // Memorial Way (E-W Cross Street, Z = -64..-52)
-    emitMarkedRoadSegment(ctx.batcher, WorldLayout::CARVERTON_AVE_X1, WorldLayout::MEMORIAL_WAY_Z0,
+    emitMarkedRoadSegment(ctx.batcher, WorldLayout::VARNHAVEN_AVE_X1, WorldLayout::MEMORIAL_WAY_Z0,
                           WorldLayout::INDUSTRIAL_DR_X0, WorldLayout::MEMORIAL_WAY_Z1, true);
 
     // Industrial Dr (N-S Quarry Road, extended north to Foothill Blvd Z = -152!)
@@ -414,10 +414,10 @@ void buildBaseGroundAndArterialRoads(WorldBuildContext& ctx) {
 
     // ---- V4 NEW CONNECTING HIGHWAYS (D7 Dam, D8 Harbor, D9 Suburbs & D10 Pelican Bridge!) ----
     // A) North Foothill Blvd (Z[-164, -152], X[-190, +190]): links D7 Dam East <-> D2 Uni <-> D9 Suburbs West!
-    emitMarkedRoadSegment(ctx.batcher, -190.0f, -164.0f, WorldLayout::CARVERTON_AVE_X0, -152.0f, true);
-    emitIntersectionBox(ctx.batcher, WorldLayout::CARVERTON_AVE_X0, -164.0f,
-                        WorldLayout::CARVERTON_AVE_X1, -152.0f);
-    emitMarkedRoadSegment(ctx.batcher, WorldLayout::CARVERTON_AVE_X1, -164.0f,
+    emitMarkedRoadSegment(ctx.batcher, -190.0f, -164.0f, WorldLayout::VARNHAVEN_AVE_X0, -152.0f, true);
+    emitIntersectionBox(ctx.batcher, WorldLayout::VARNHAVEN_AVE_X0, -164.0f,
+                        WorldLayout::VARNHAVEN_AVE_X1, -152.0f);
+    emitMarkedRoadSegment(ctx.batcher, WorldLayout::VARNHAVEN_AVE_X1, -164.0f,
                           WorldLayout::INDUSTRIAL_DR_X0, -152.0f, true);
     emitIntersectionBox(ctx.batcher, WorldLayout::INDUSTRIAL_DR_X0, -164.0f,
                         WorldLayout::INDUSTRIAL_DR_X1, -152.0f);
@@ -479,12 +479,12 @@ void buildBaseGroundAndArterialRoads(WorldBuildContext& ctx) {
     emitCrosswalk(ctx.batcher, -92.0f, -158.0f, 11.5f, true);
     emitCrosswalk(ctx.batcher,  88.0f, -158.0f, 11.5f, true);
 
-    // Raised 0.14m sidewalks w/ flush curb-cut ramps flanking core arterial corridors (skipping Deathrace merge at Z[54,78]!)
+    // Raised 0.14m sidewalks w/ flush curb-cut ramps flanking core arterial corridors (skipping Hill Bomb merge at Z[54,78]!)
     emitSidewalkCurbLine(ctx, -84.0f, -4.0f,  76.2f,  77.8f, true);   // Downtown south curb
     emitSidewalkCurbLine(ctx,  12.0f, 48.0f,  76.2f,  77.8f, true);   // Memorial south curb
     emitSidewalkCurbLine(ctx, -84.0f, -4.0f, -53.8f, -52.2f, true);   // Downtown north curb
     emitSidewalkCurbLine(ctx,  12.0f, 80.0f, -53.8f, -52.2f, true);   // Memorial north curb
-    emitSidewalkCurbLine(ctx, -85.8f, -84.2f, -48.0f, 52.0f, false);  // Downtown west curb along Carverton Ave
+    emitSidewalkCurbLine(ctx, -85.8f, -84.2f, -48.0f, 52.0f, false);  // Downtown west curb along Varnhaven Ave
     emitSidewalkCurbLine(ctx,  80.2f,  81.8f, -48.0f, 30.0f, false);  // Memorial east curb along Industrial Dr
 
     // Low architectural concrete perimeter retaining curbs ONLY along the true outer 800m x 640m land edges
@@ -556,12 +556,12 @@ void World::destroy() {
 int World::districtIndexAt(float x, float z) const {
     // Outer V4 Districts 7..10 cleanly outside Core X[-190,+190], Z[-150,+150]
     if (x < -190.0f && z >= 78.0f) return 9;          // District 10: Coastal Bridge & Pelican Skate Island
-    if (x < -190.0f && z <= -148.0f) return 6;        // District 7:  Carverton Dam & 38m Spillway
+    if (x < -190.0f && z <= -148.0f) return 6;        // District 7:  Varnhaven Dam & 38m Spillway
     if (x >  190.0f && z >= 58.0f) return 7;          // District 8:  Industrial Harbor & Drydock
     if (x >  190.0f && z <= -138.0f) return 8;        // District 9:  Sunset Suburbs & Backyard Pools
     // Connecting highway corridors bridging Core <-> Outer Districts
     if (z < -152.0f) {
-        if (x < -80.0f) return 6;                     // West Foothill Blvd -> Carverton Dam
+        if (x < -80.0f) return 6;                     // West Foothill Blvd -> Varnhaven Dam
         if (x >  80.0f) return 8;                     // East Foothill Blvd -> Sunset Suburbs
         return 1;                                     // North-center Storm Tunnel / University hills
     }
@@ -570,22 +570,22 @@ int World::districtIndexAt(float x, float z) const {
 
     // Core Districts 1..6 (exact preserved boundaries!)
     if (z >= 77.0f) return 4;                         // District 5: Waterfront Boardwalk, Pier & Marina
-    if (x <= -96.0f) return 5;                        // District 6: Observatory Hill Downhill Deathrace
+    if (x <= -96.0f) return 5;                        // District 6: Observatory Hill Downhill Hill Bomb
     if (z <= -58.0f && x <= 88.0f) return 1;          // District 2: University District & Concrete Ditch
     if (x >= 88.0f || (x >= 50.0f && z >= 34.0f)) return 3; // District 4: Industrial Quarry & Mega Park
-    if (x >= 4.0f) return 2;                          // District 3: Carverton Memorial Skatepark & Pools
-    return 0;                                         // District 1: Downtown Carverton Plaza & Civic Center
+    if (x >= 4.0f) return 2;                          // District 3: Varnhaven Kettle Bowls & Pools
+    return 0;                                         // District 1: Downtown Varnhaven Plaza & Civic Center
 }
 
 const char* World::districtAt(float x, float z) const {
     static const char* kNames[World::DISTRICT_COUNT] = {
-        "DOWNTOWN CARVERTON",
+        "DOWNTOWN VARNHAVEN",
         "UNIVERSITY & THE DITCH",
-        "MEMORIAL SKATEPARK",
-        "QUARRY & MEGA PARK",
+        "KETTLE BOWLS",
+        "QUARRY YARD",
         "WATERFRONT & PIER",
         "OBSERVATORY HILL",
-        "CARVERTON DAM",
+        "VARNHAVEN DAM",
         "HARBOR & DRYDOCK",
         "SUNSET SUBURBS",
         "PELICAN SKATE ISLAND"
@@ -946,7 +946,7 @@ int World::findNearestGrind(const Vec3& p, float maxDist, int excludeEdge) const
 }
 
 // ============================================================================
-// V3 LIVE SKATE 3 OBJECT DROPPER (addDynamicProp / clearDynamicProps)
+// V3 LIVE KANTSTEIN OBJECT DROPPER (addDynamicProp / clearDynamicProps)
 // ============================================================================
 
 void World::addDynamicProp(int kind, Vec3 pos, float yaw, const MaterialLibrary& mats) {
@@ -1239,7 +1239,7 @@ void World::clearDynamicProps() {
 }
 
 // ============================================================================
-// PORT CARVERTON 10-DISTRICT 800m x 640m OPEN WORLD BUILD ORCHESTRATOR
+// VARNHAVEN 10-DISTRICT 800m x 640m OPEN WORLD BUILD ORCHESTRATOR
 // ============================================================================
 
 void World::build(const MaterialLibrary& lib) {
@@ -1271,7 +1271,7 @@ void World::build(const MaterialLibrary& lib) {
         m_spatial->cutouts
     };
 
-    // 1) Build ALL 10 Port Carverton districts across all 5 modular builders (registers all cutouts & 12 SecretSpots!)
+    // 1) Build ALL 10 Varnhaven districts across all 5 modular builders (registers all cutouts & 12 SecretSpots!)
     buildDowntownAndUniversity(ctx);
     buildMemorialParkAndMegaQuarry(ctx);
     buildWaterfrontAndObservatoryHill(ctx);
@@ -1283,7 +1283,7 @@ void World::build(const MaterialLibrary& lib) {
     buildBaseGroundAndArterialRoads(ctx);
 
     // 3) Build expanded coastal seawall promenade, North Skyline, Red Bay Bridge, coastal cliffs & Pacific Ocean
-    world_props::buildPortCarvertonBackdrop(ctx, lib);
+    world_props::buildVarnhavenBackdrop(ctx, lib);
 
     // 4) Record static primitive rollback counts (for O(1) Object Dropper clearDynamicProps!)
     //    and build all 5 O(1) CSR spatial hash grids (84x68 10m cells across 800m x 640m)!
@@ -1304,7 +1304,7 @@ void World::build(const MaterialLibrary& lib) {
         {-181.5f, 0.012f, 82.8f}, {-182.8f, 0.012f, 85.0f}, {-181.5f, 0.012f, 87.2f}
     }, true, 13.5f);
 
-    //    Lane 2: Carverton Ave N-S Corridor (Southbound X=-95.0, Northbound X=-89.0)
+    //    Lane 2: Varnhaven Ave N-S Corridor (Southbound X=-95.0, Northbound X=-89.0)
     addTrafficLane({
         {-95.0f, 0.012f, -138.0f}, {-95.0f, 0.012f, -58.0f}, {-95.0f, 0.012f,  16.0f},
         {-95.0f, 0.012f,   76.0f}, {-94.0f, 0.012f,  81.5f}, {-92.0f, 0.012f,  83.0f},
@@ -1351,7 +1351,7 @@ void World::build(const MaterialLibrary& lib) {
         {-16.5f, 0.0f, 67.5f}, {-43.0f, 0.0f, 67.5f}
     }, true, 6.9f);
 
-    //    Path 4: Memorial Skatepark Flow Circuit (framing Bowls, Volcano & Spine!)
+    //    Path 4: Kettle Bowls Flow Circuit (framing Bowls, Volcano & Spine!)
     addAiSkaterPath({
         {13.5f, 0.0f, -5.5f}, {51.5f, 0.0f, -5.5f},
         {51.5f, 0.0f, 21.5f}, {13.5f, 0.0f, 21.5f}
@@ -1369,7 +1369,7 @@ void World::build(const MaterialLibrary& lib) {
         {144.0f, 0.0f, 111.0f}, { 76.0f, 0.0f, 111.0f}
     }, true, 7.1f);
 
-    // 7) Safety fallback: ensure 10 Observatory Hill Deathrace gates exist if not already registered
+    // 7) Safety fallback: ensure 10 Observatory Hill Hill Bomb gates exist if not already registered
     if (m_deathraceGates.empty()) {
         const Vec3 kFallbackPts[10] = {
             {-147.5f, 24.0f, -103.5f}, {-133.0f, 21.5f, -89.0f}, {-116.5f, 18.8f, -68.0f},
@@ -1382,7 +1382,7 @@ void World::build(const MaterialLibrary& lib) {
             d.y = 0.0f;
             Vec3 fwd = (d.len2() > 1e-4f) ? d.normalized() : Vec3(0.0f, 0.0f, 1.0f);
             float y = supportHeight(kFallbackPts[i].x, kFallbackPts[i].z, kFallbackPts[i].y + 4.0f);
-            addDeathraceGate({kFallbackPts[i].x, y, kFallbackPts[i].z}, fwd, 6.2f);
+            addRaceGate({kFallbackPts[i].x, y, kFallbackPts[i].z}, fwd, 6.2f);
         }
     }
 
@@ -1395,20 +1395,20 @@ void World::build(const MaterialLibrary& lib) {
 
     m_warps.clear();
     m_warps.reserve(World::DISTRICT_COUNT);
-    // Warp 1: Downtown Carverton Plaza & Civic Center (Default Hero Spawn!)
-    m_warps.push_back(makeWarp( -58.0f,   24.0f,  4.0f, -0.35f,    "CARVERTON CIVIC PLAZA",     "DOWNTOWN CARVERTON"));
+    // Warp 1: Downtown Varnhaven Plaza & Civic Center (Default Hero Spawn!)
+    m_warps.push_back(makeWarp( -58.0f,   24.0f,  4.0f, -0.35f,    "VARNHAVEN CIVIC PLAZA",     "DOWNTOWN VARNHAVEN"));
     // Warp 2: University District & The Concrete Spillway Ditch (top of spillway looking SW down channel!)
     m_warps.push_back(makeWarp(  64.0f, -132.0f, 12.0f,  2.28f,    "UNIVERSITY SPILLWAY DITCH", "UNIVERSITY & THE DITCH"));
-    // Warp 3: Carverton Memorial Skatepark & Pool Complex (direct drop-in inside Clover transition!)
-    m_warps.push_back(makeWarp(  22.7f,  -26.0f,  4.0f,  0.00f,    "CLOVER & KIDNEY BOWLS",     "MEMORIAL SKATEPARK"));
-    // Warp 4: Industrial Quarry & Super Ultra Mega Park (15m Skatelite Roll-In Tower facing both launch lines!)
-    m_warps.push_back(makeWarp(  55.0f,   46.0f, 25.0f,  0.00f,    "SUPER ULTRA MEGA RAMP",     "QUARRY & MEGA PARK"));
+    // Warp 3: Varnhaven Kettle Bowls & Pool Complex (direct drop-in inside Clover transition!)
+    m_warps.push_back(makeWarp(  22.7f,  -26.0f,  4.0f,  0.00f,    "CLOVER & KIDNEY BOWLS",     "KETTLE BOWLS"));
+    // Warp 4: Industrial Quarry & Quarry Yard (15m Skatelite Roll-In Tower facing both launch lines!)
+    m_warps.push_back(makeWarp(  55.0f,   46.0f, 25.0f,  0.00f,    "QUARRY GIANT RAMP",     "QUARRY YARD"));
     // Warp 5: Waterfront Boardwalk, Pier & Marina (facing South directly out onto the Wooden Ocean Pier!)
     m_warps.push_back(makeWarp(  -8.0f,  104.0f,  4.0f,  PI * 0.5f,"PACIFIC BOARDWALK PIER",    "WATERFRONT & PIER"));
-    // Warp 6: Observatory Hill Downhill Bomb ("Deathrace", +24m summit facing SE down the banked S-curves!)
-    m_warps.push_back(makeWarp(-162.0f, -118.0f, 32.0f,  0.78f,    "OBSERVATORY DEATHRACE",     "OBSERVATORY HILL"));
-    // Warp 7: Carverton Hydroelectric Dam & 38m Spillway (flat +38m Dam Crest looking South down Spillway!)
-    m_warps.push_back(makeWarp(-290.0f, -286.0f, 44.0f,  PI * 0.5f,"CARVERTON DAM SPILLWAY",    "CARVERTON DAM"));
+    // Warp 6: Observatory Hill Downhill Bomb ("Hill Bomb", +24m summit facing SE down the banked S-curves!)
+    m_warps.push_back(makeWarp(-162.0f, -118.0f, 32.0f,  0.78f,    "OBSERVATORY HILL BOMB",     "OBSERVATORY HILL"));
+    // Warp 7: Varnhaven Hydroelectric Dam & 38m Spillway (flat +38m Dam Crest looking South down Spillway!)
+    m_warps.push_back(makeWarp(-290.0f, -286.0f, 44.0f,  PI * 0.5f,"VARNHAVEN DAM SPILLWAY",    "VARNHAVEN DAM"));
     // Warp 8: Industrial Harbor, Cargo Docks & Drydock Shipyard (+0.55m Wharf Entry Promenade facing Cranes & Ship!)
     m_warps.push_back(makeWarp( 206.0f,   88.0f,  1.5f,  0.38f,    "INDUSTRIAL HARBOR",         "HARBOR & DRYDOCK"));
     // Warp 9: Sunset Hillside Suburbs & Backyard Pools ("The Burbs" +8.5m Overlook Cul-de-sac facing WSW!)

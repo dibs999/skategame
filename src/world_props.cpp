@@ -1,4 +1,4 @@
-// Port Carverton open-world props, Skate 3 landmarks, foliage, floodlights,
+// Varnhaven open-world props, landmarks, foliage, floodlights,
 // expanded seawall promenade, city skyline, red Bay Bridge, hills, and ocean water.
 #include "world_props.h"
 #include <algorithm>
@@ -87,7 +87,7 @@ struct LocalFrame {
 
 } // namespace
 
-// Detailed Port Carverton California coastal skyscraper:
+// Detailed Varnhaven California coastal skyscraper:
 // ground-floor retail podium (MAT_STOREFRONT_1) + striped awnings (MAT_AWNING) +
 // glass/stucco/terracotta curtain-wall shaft + structural piers + recessed cornice setbacks +
 // rooftop water towers, helipads, billboards & spires.
@@ -124,7 +124,7 @@ void addSkyscraperTower(ParkBatcher& b, int cell,
     float uTilesZ = std::max(2.0f, std::round((podHZ * 2.0f) / 6.0f));
     float ry0 = basePos.y + 0.15f;
     float ry1 = basePos.y + retailH;
-    // South face (+Z, facing playable Port Carverton districts!)
+    // South face (+Z, facing playable Varnhaven districts!)
     store.quadUV({basePos.x - podHX + 0.25f, ry0, basePos.z + podHZ + 0.04f},
                  {basePos.x + podHX - 0.25f, ry0, basePos.z + podHZ + 0.04f},
                  {basePos.x + podHX - 0.25f, ry1, basePos.z + podHZ + 0.04f},
@@ -630,7 +630,7 @@ void addFireHydrant(ParkBatcher& b, World& w, int cell, const Vec3& pos) {
 }
 
 // ============================================================================
-// NEW EA SKATE 3 STREETSCAPE & LANDMARK PROPS
+// STREETSCAPE & LANDMARK PROPS
 // ============================================================================
 
 void addBusShelter(ParkBatcher& b, World& w, int cell,
@@ -1029,7 +1029,7 @@ void addSkateShopFacade(ParkBatcher& b, World& w, int cell,
     const float depth = 6.8f;
     const float halfD = depth * 0.5f;
 
-    // Main two-story Carverton Skate Shop building volume (centered behind front facade at -right * halfD)
+    // Main two-story Varnhaven Skate Shop building volume (centered behind front facade at -right * halfD)
     brick.setColor({0.92f, 0.84f, 0.78f}, 1.0f);
     brick.setUVScale(0.35f);
     brick.orientedBox(f.pt(0.0f, height * 0.5f, -halfD), f.fwd, f.up, f.right,
@@ -1060,7 +1060,7 @@ void addSkateShopFacade(ParkBatcher& b, World& w, int cell,
         glass.orientedBox(f.pt(wx, height - 1.55f, 0.06f), f.fwd, f.up, f.right, {1.25f, 0.95f, 0.06f}, false, 0.90f);
     }
 
-    // Prominent un-mirrored Carverton Skate Shop Storefront Signboard (MAT_SIGN_SKATESHOP!)
+    // Prominent un-mirrored Varnhaven Skate Shop Storefront Signboard (MAT_SIGN_SKATESHOP!)
     const float signW = std::min(width * 0.62f, 8.2f);
     const float signH = 1.95f;
     const float signY0 = 3.55f;
@@ -1409,7 +1409,7 @@ void addBikeRack(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell) {
     chrom.sphere(railA, 0.034f, 8, 5);
     chrom.sphere(railB, 0.034f, 8, 5);
 
-    // Low unobtrusive base solid + full top EDGE_RAIL for effortless Skate 3 bike-rack grinds!
+    // Low unobtrusive base solid + full top EDGE_RAIL for effortless bike-rack grinds!
     addRotatedSolid(w, pos + Vec3(0, 0.14f, 0), yaw, halfL - 0.05f, 0.14f, 0.16f, SURF_METAL);
     w.addEdge({railA + Vec3(0, 0.015f, 0), railB + Vec3(0, 0.015f, 0), {0, 1, 0}, EDGE_RAIL, -1, -1});
 }
@@ -1522,7 +1522,7 @@ void addPoleJam(WorldBuildContext& ctx, const Vec3& pos, float yaw, float height
     LocalFrame f(pos, yaw);
 
     float h   = clampf(height, 0.65f, 1.65f);
-    float run = h * 1.65f; // classic ~31-deg Skate 3 street pole-jam launch angle!
+    float run = h * 1.65f; // classic ~31-deg street pole-jam launch angle!
 
     auto& conc  = b.get(c, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
     auto& yel   = b.get(c, MAT_CURB_YELLOW, true, LOD_OBSTACLE);
@@ -1550,7 +1550,7 @@ void addPoleJam(WorldBuildContext& ctx, const Vec3& pos, float yaw, float height
     chrom.cylinder(pMid, pTip, 0.065f, 12, true);
     chrom.sphere(pTip, 0.066f, 10, 6);
 
-    // Classic Skate 3 sloped EDGE_RAIL from near-ground up to launch tip (zero blocking wall!)
+    // Classic sloped EDGE_RAIL from near-ground up to launch tip (zero blocking wall!)
     Vec3 poleDir = (pTip - pBase).normalized();
     Vec3 poleNorm = f.right.cross(poleDir).normalized();
     if (poleNorm.y < 0.0f) poleNorm = -poleNorm;
@@ -2898,7 +2898,7 @@ void addSeawallPromenade(ParkBatcher& b, World& w) {
     }
 }
 
-void addPortCarvertonSkyline(ParkBatcher& b) {
+void addVarnhavenSkyline(ParkBatcher& b) {
     const int cell = WorldLayout::CELL_SKYLINE;
     unsigned sd = 2026;
 
@@ -2916,7 +2916,7 @@ void addPortCarvertonSkyline(ParkBatcher& b) {
         {0.70f, 0.73f, 0.77f}  // architectural granite
     };
 
-    // ---- 1) V4 Expanded North Port Carverton Skyline Crescent (Z = -345..-430, strictly outside [-400,+400]x[-320,+320]!) ----
+    // ---- 1) V4 Expanded North Varnhaven Skyline Crescent (Z = -345..-430, strictly outside [-400,+400]x[-320,+320]!) ----
     struct TowerSpec { float x, z, wx, wz, h; int style, gIdx, pIdx; };
     const TowerSpec heroTowers[] = {
         // Front high-rise skyline row (Z = -348..-376) framing D7 Dam, D2 Uni & D9 Suburbs!
@@ -2925,7 +2925,7 @@ void addPortCarvertonSkyline(ParkBatcher& b) {
         {-196, -352, 24, 20,  58, 2, 2, 2},
         {-148, -368, 28, 24,  92, 0, 0, 1},
         { -98, -354, 26, 22,  72, 2, 4, 0},
-        { -48, -372, 30, 26, 114, 1, 0, 3}, // Port Carverton Landmark Spire Tower!
+        { -48, -372, 30, 26, 114, 1, 0, 3}, // Varnhaven Landmark Spire Tower!
         {   6, -360, 28, 24,  94, 0, 1, 0},
         {  58, -374, 30, 26, 108, 1, 3, 1},
         { 112, -358, 26, 22,  78, 2, 2, 2},
@@ -2950,7 +2950,7 @@ void addPortCarvertonSkyline(ParkBatcher& b) {
                            glassPal[t.gIdx % 5], pierPal[t.pIdx % 4], t.style, sd);
     }
 
-    // ---- 2) Iconic Red Port Carverton Suspension Bay Bridge (X = +445, Z = -40..+460, framing D8 Harbor!) ----
+    // ---- 2) Iconic Red Varnhaven Suspension Bay Bridge (X = +445, Z = -40..+460, framing D8 Harbor!) ----
     auto& red   = b.getSkyline(MAT_CURB_RED);
     auto& steel = b.getSkyline(MAT_METAL_STEEL);
     auto& conc  = b.getSkyline(MAT_ARCH_CONCRETE);
@@ -3032,7 +3032,7 @@ void addPortCarvertonSkyline(ParkBatcher& b) {
                 float rf = ridgeFactor(a, j);
                 float px = center.x + std::cos(a) * rx * profR[j] * rf;
                 float pz = center.z + std::sin(a) * rz * profR[j] * rf;
-                // Guarantee ZERO skyline cliff intrusion inside 800m x 640m playable Port Carverton!
+                // Guarantee ZERO skyline cliff intrusion inside 800m x 640m playable Varnhaven!
                 if (center.x < -405.0f && px > -404.0f) px = -404.0f;
                 if (center.x >  405.0f && px <  406.0f) px =  406.0f;
                 if (center.z < -325.0f && pz > -324.0f) pz = -324.0f;
@@ -3227,9 +3227,9 @@ void addOceanWater(World& w, const MaterialLibrary& lib) {
     buildOceanPatch( 222.0f,  780.0f, -141.0f, 60.0f, 18, 14);
 }
 
-void buildPortCarvertonBackdrop(WorldBuildContext& ctx, const MaterialLibrary& lib) {
+void buildVarnhavenBackdrop(WorldBuildContext& ctx, const MaterialLibrary& lib) {
     addSeawallPromenade(ctx.batcher, ctx.world);
-    addPortCarvertonSkyline(ctx.batcher);
+    addVarnhavenSkyline(ctx.batcher);
     addOceanWater(ctx.world, lib);
 }
 
