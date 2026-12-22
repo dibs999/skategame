@@ -4,7 +4,7 @@
 #include <vector>
 
 GLuint shore::buildMap(const ParkBatcher& b, float seaLevel) {
-    struct Near { float x = 1.0e9f, z = 1.0e9f, dx = 0.0f, dz = 0.0f; unsigned char sand = 0; };     // dx, dz: uphill
+    struct Near { float x = 1.0e9f, z = 1.0e9f; signed char dx = 0, dz = 0; unsigned char sand = 0; };     // dx, dz: uphill
     std::vector<Near> grid((size_t)SIZE * SIZE);
     const float texel = 2.0f * HALF / SIZE;
     auto worldOf = [&](int i) { return (i + 0.5f) * texel - HALF; };
@@ -13,7 +13,7 @@ GLuint shore::buildMap(const ParkBatcher& b, float seaLevel) {
     // Waterline: exact nearest point for the texels around every cut
     for (const auto& kv : b.buckets) {
         const MatId mat = kv.first.mat;
-        if (mat == MAT_OCEAN_WATER || mat == MAT_FAR_TREE || mat == MAT_FOLIAGE_LEAF || mat == MAT_WAX || kv.first.lod == LOD_FAR) continue;
+        if (mat == MAT_OCEAN_WATER || mat == MAT_FAR_TREE || mat == MAT_FOLIAGE_LEAF || mat == MAT_WAX || mat == MAT_STENCIL || kv.first.lod == LOD_FAR) continue;
         const MeshBuilder& m = kv.second;
         for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
             const Vec3* p[3] = {&m.v[m.idx[t]].pos, &m.v[m.idx[t + 1]].pos, &m.v[m.idx[t + 2]].pos};
@@ -31,12 +31,13 @@ GLuint shore::buildMap(const ParkBatcher& b, float seaLevel) {
             const float r = 1.6f * texel;
             Vec3 up = (*p[1] - *p[0]).cross(*p[2] - *p[0]);
             if (up.y > 0.0f) up = -up;      // its flat part points up the slope
+            up = Vec3(up.x, 0, up.z).normalized() * 100.0f;
             const int i0 = std::max(0, (int)((std::min(cut[0].x, cut[1].x) - r + HALF) / texel)), i1 = std::min(SIZE - 1, (int)((std::max(cut[0].x, cut[1].x) + r + HALF) / texel));
             const int j0 = std::max(0, (int)((std::min(cut[0].y, cut[1].y) - r + HALF) / texel)), j1 = std::min(SIZE - 1, (int)((std::max(cut[0].y, cut[1].y) + r + HALF) / texel));
             const float dx = cut[1].x - cut[0].x, dz = cut[1].y - cut[0].y, len2 = std::max(dx * dx + dz * dz, 1.0e-8f);
             for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) {
                 const float x = worldOf(i), z = worldOf(j), k = clampf(((x - cut[0].x) * dx + (z - cut[0].y) * dz) / len2, 0.0f, 1.0f);
-                const Near q{cut[0].x + dx * k, cut[0].y + dz * k, up.x, up.z, (unsigned char)(mat == MAT_SAND_BEACH)};
+                const Near q{cut[0].x + dx * k, cut[0].y + dz * k, (signed char)up.x, (signed char)up.z, (unsigned char)(mat == MAT_SAND_BEACH)};
                 Near& g = grid[(size_t)j * SIZE + i];
                 const float d = dist2(q, x, z);
                 if (d < r * r && d < dist2(g, x, z)) g = q;

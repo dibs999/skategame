@@ -5,7 +5,7 @@
 
 namespace shore {
 
-constexpr int SIZE = 1024;          // texels along each side
+constexpr int SIZE = 2048;          // texels along each side
 constexpr float HALF = 480.0f;      // metres from the middle to the border of the map
 constexpr float REACH = 32.0f;      // distance that reads as 1
 

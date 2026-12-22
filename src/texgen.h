@@ -75,9 +75,11 @@ enum MatId {
     MAT_TRIM,
     MAT_ROOF_SHINGLE,       // both roofs take their own UVs in metres, v runs up to the ridge
     MAT_ROOF_TILE,
+    MAT_QUAY,               // big poured slabs of the port
+    MAT_STENCIL,            // letters and arrows on the ground, see field() in world_harbor_dress.cpp
     MAT_ROAD_PAINT,         // zebra crossings and court lines, worn down to the asphalt
     MAT_PROP_0,
-    MAT_PROP_LAST = MAT_PROP_0 + 63,
+    MAT_PROP_LAST = MAT_PROP_0 + 95,
 
     MAT_COUNT
 };

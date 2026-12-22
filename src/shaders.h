@@ -875,7 +875,7 @@ void main() {
         float breaker = smoothstep(0.62, 0.93, set) * smoothstep(1.0, 0.95, set) * smoothstep(17.0, 5.0, off) * smoothstep(0.0, 1.2, off);
         float wash = smoothstep(2.6 + 0.9 * sin(uTime * 0.55 + along * 1.3), 0.0, off);
         float beach = clamp(breaker * (0.45 + 0.75 * lace) + wash * (0.30 + 0.70 * lace), 0.0, 1.0) * sandy;
-        float wall = smoothstep(0.62 + 0.30 * sin(uTime * 0.9 + along * 2.0), 0.05, off) * (0.25 + 0.75 * lace) * (1.0 - sandy);
+        float wall = smoothstep(0.85 + 0.30 * sin(uTime * 0.9 + along * 2.0), 0.0, off) * (0.25 + 0.75 * lace) * (1.0 - sandy);
         col = mix(col, foamCol, clamp(beach * 0.88 + wall * 0.62, 0.0, 0.92) * (1.0 - smoothstep(160.0, 420.0, dist) * 0.6));
     }
 

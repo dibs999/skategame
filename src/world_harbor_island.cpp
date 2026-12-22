@@ -3,6 +3,7 @@
 //   - District 10: Coastal Arch Causeway Bridge & Pelican Skate Island (X[-390, -190], Z[+80, +300])
 // Strict single-file module implementing buildHarborAndPelicanIsland(WorldBuildContext&).
 #include "world_internal.h"
+#include "prop_models.h"
 #include "trees.h"
 #include "world_props.h"
 #include <algorithm>
@@ -251,15 +252,7 @@ void addCoastalLanternPost(ParkBatcher& batcher, const Vec3& basePos, float heig
 
 // Emits a heavy cast-iron marine mooring cleat / harbor bollard (grindable / bonkable).
 void addHarborMooringBollard(WorldBuildContext& ctx, const Vec3& pos) {
-    int cell = spatialCell(pos.x, pos.z);
-    auto& steel = ctx.batcher.get(cell, MAT_METAL_STEEL, true, LOD_DETAIL);
-    auto& yel   = ctx.batcher.get(cell, MAT_CURB_YELLOW, true, LOD_DETAIL);
-
-    steel.setColor({0.24f, 0.26f, 0.30f}, 1.0f);
-    steel.bevelBox({pos.x, pos.y + 0.06f, pos.z}, {0.32f, 0.06f, 0.32f}, 0.015f, false, 0.72f);
-    yel.setColor({0.95f, 0.78f, 0.18f}, 1.0f);
-    yel.cylinderTaper(pos + Vec3(0, 0.10f, 0), pos + Vec3(0, 0.62f, 0), 0.19f, 0.17f, 10, false, true);
-    yel.cylinder(pos + Vec3(0, 0.58f, 0), pos + Vec3(0, 0.72f, 0), 0.24f, 10, true);
+    props::add(ctx.batcher, spatialCell(pos.x, pos.z), "own_poller", pos, pos.x + pos.z);
     ctx.addSolid({{pos.x - 0.26f, pos.y, pos.z - 0.26f},
                   {pos.x + 0.26f, pos.y + 0.72f, pos.z + 0.26f}, SURF_METAL});
 }
@@ -471,13 +464,13 @@ void buildDistrict8IndustrialHarbor(WorldBuildContext& ctx) {
         //   3) East Quay & Harbor Point:     X[324, 384], Z[126, 224]
         //   4) South Drydock Caisson Apron:  X[252, 324], Z[206, 224]
         addChunkedDeckSlab(ctx, 196.0f,  62.0f, 252.0f, 224.0f, -2.20f, WHARF_Y,
-                           MAT_CONCRETE_PLAZA, {0.93f, 0.92f, 0.89f}, 0.16f, SURF_CONCRETE, true, 32.0f);
+                           MAT_QUAY, {0.93f, 0.92f, 0.89f}, 0.16f, SURF_CONCRETE, true, 32.0f);
         addChunkedDeckSlab(ctx, 252.0f,  62.0f, 384.0f, 126.0f, -2.20f, WHARF_Y,
-                           MAT_CONCRETE_PLAZA, {0.93f, 0.92f, 0.89f}, 0.16f, SURF_CONCRETE, true, 32.0f);
+                           MAT_QUAY, {0.93f, 0.92f, 0.89f}, 0.16f, SURF_CONCRETE, true, 32.0f);
         addChunkedDeckSlab(ctx, 324.0f, 126.0f, 384.0f, 224.0f, -2.20f, WHARF_Y,
-                           MAT_CONCRETE_PLAZA, {0.93f, 0.92f, 0.89f}, 0.16f, SURF_CONCRETE, true, 32.0f);
+                           MAT_QUAY, {0.93f, 0.92f, 0.89f}, 0.16f, SURF_CONCRETE, true, 32.0f);
         addChunkedDeckSlab(ctx, 252.0f, 206.0f, 324.0f, 224.0f, -2.20f, WHARF_Y,
-                           MAT_CONCRETE_PLAZA, {0.91f, 0.90f, 0.87f}, 0.16f, SURF_CONCRETE, true, 32.0f);
+                           MAT_QUAY, {0.91f, 0.90f, 0.87f}, 0.16f, SURF_CONCRETE, true, 32.0f);
 
         // Asphalt Harbor Avenue spine running East from Oceanview Blvd entry (Z[78,94], X[196,356])
         // Warp #8 spawns cleanly at (206.0, 0.55, 88.0), yaw=0.38 -> 10m+ wide-open concrete/asphalt!
@@ -589,20 +582,6 @@ void buildDistrict8IndustrialHarbor(WorldBuildContext& ctx) {
         world_props::addPortCrane(ctx, {223.4f, WHARF_Y, 134.0f}, 0.0f,      30.0f);
         world_props::addPortCrane(ctx, {223.4f, WHARF_Y, 174.0f}, 0.0f,      30.0f);
         world_props::addPortCrane(ctx, {288.0f, WHARF_Y,  92.0f}, PI * 0.5f, 30.0f);
-
-        // Steel crane runway rail tracks embedded flush along wharf concrete under Cranes #1/#2 & #3
-        {
-            auto emitCraneTrack = [&](const Vec3& a, const Vec3& b) {
-                MeshBuilder st;
-                st.setColor({0.36f, 0.39f, 0.43f}, 1.0f);
-                st.cylinder(a, b, 0.045f, 6, true);
-                distributeMeshByCell(st, B, MAT_METAL_STEEL, false, LOD_DETAIL);
-            };
-            emitCraneTrack({217.5f, WHARF_Y + 0.02f, 114.0f}, {217.5f, WHARF_Y + 0.02f, 206.0f});
-            emitCraneTrack({229.3f, WHARF_Y + 0.02f, 114.0f}, {229.3f, WHARF_Y + 0.02f, 206.0f});
-            emitCraneTrack({256.0f, WHARF_Y + 0.02f,  86.0f}, {336.0f, WHARF_Y + 0.02f,  86.0f});
-            emitCraneTrack({256.0f, WHARF_Y + 0.02f,  98.0f}, {336.0f, WHARF_Y + 0.02f,  98.0f});
-        }
 
         // Maritime container palette
         const Vec3 cBlue  {0.16f, 0.44f, 0.72f};

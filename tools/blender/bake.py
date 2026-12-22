@@ -46,7 +46,7 @@ def dilate(img, mask, n=12):
     return img
 
 MISS = None
-def bake(kind, low, high, size, extrude=.012, samples=32, hide=()):
+def bake(kind, low, high, size, extrude=.012, samples=32, hide=(), reach=.25):
     """kind: NORMAL | AO | POINTY ; high may be None (bake from itself)"""
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 1 if kind == 'NORMAL' else samples; sc.cycles.use_denoising = False
     img = bpy.data.images.new('b_' + kind, size, size, alpha=False, float_buffer=True); img.colorspace_settings.name = 'Non-Color'
@@ -60,7 +60,7 @@ def bake(kind, low, high, size, extrude=.012, samples=32, hide=()):
     activate(low)
     if high is not None: high.hide_render = False; high.select_set(True); bpy.context.view_layer.objects.active = low
     if kind == 'AO':
-        w = sc.world or bpy.data.worlds.new('w'); sc.world = w; w.light_settings.distance = .25
+        w = sc.world or bpy.data.worlds.new('w'); sc.world = w; w.light_settings.distance = reach
     bpy.ops.object.bake(type=typ, use_selected_to_active=high is not None, cage_extrusion=extrude, max_ray_distance=extrude * 2.5, margin=0, normal_space='TANGENT', use_clear=True)
     a = np.array(img.pixels[:], np.float32).reshape(size, size, 4)[..., :3]; bpy.data.images.remove(img)
     global MISS     # texels whose ray hit nothing: neutral instead of black
@@ -75,8 +75,8 @@ def height_to_normal(nrm, h, texel):
     n = nrm * 2 - 1; n[..., 0] -= np.clip(gx, -1.5, 1.5); n[..., 1] -= np.clip(gy, -1.5, 1.5); n /= np.linalg.norm(n, axis=2, keepdims=True)
     return n * .5 + .5
 
-def texel_size(P, M):
-    dx = np.linalg.norm(np.roll(P, -1, 1) - P, axis=2); ok = M & np.roll(M, -1, 1) & (dx < .02); return float(np.median(dx[ok]))
+def texel_size(P, M, most=.02):
+    dx = np.linalg.norm(np.roll(P, -1, 1) - P, axis=2); ok = M & np.roll(M, -1, 1) & (dx < most); return float(np.median(dx[ok]))
 
 # ---- noise on positions ----
 def _h(x, y, z, s): 

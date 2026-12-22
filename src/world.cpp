@@ -1298,6 +1298,8 @@ void World::build(const MaterialLibrary& lib) {
         WorldGroundQuery q{isAsphaltSurface, isOpenOceanRegion,
             {{-58, 24}, {64, -132}, {22.7f, -26}, {55, 46}, {-8, 104}, {-162, -118}, {-290, -286}, {206, 88}, {358, -290}, {-192, 99}}};
         buildStreetSpots(ctx, q);
+        dressHarbor(ctx);
+        dressPromenade(ctx);
     }
 
     // 4) Record static primitive rollback counts (for O(1) Object Dropper clearDynamicProps!)

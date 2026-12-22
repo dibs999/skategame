@@ -738,3 +738,6 @@ struct WorldGroundQuery {
     std::vector<Vec2> keepClear;    // warp points
 };
 void buildStreetSpots(WorldBuildContext& ctx, const WorldGroundQuery& ground);
+// Port and seafront furniture, see world_harbor_dress.cpp; after the street spots, it changes no random numbers
+void dressHarbor(WorldBuildContext& ctx);
+void dressPromenade(WorldBuildContext& ctx);

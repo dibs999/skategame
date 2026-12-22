@@ -1744,6 +1744,7 @@ void MaterialLibrary::init(const char* assetDir) {
     surface(MAT_SIDING, "gen_siding", 1.2f, {1, 1, 1}, {1, 1, 1}, 1.0f);
     surface(MAT_TRIM, "gen_trim", 0.6f, {1, 1, 1}, {1, 1, 1}, 0.8f);
     surface(MAT_ROOF_SHINGLE, "gen_shingle", 0.0f, {1, 1, 1}, {1, 1, 1}, 1.0f);
+    surface(MAT_QUAY, "gen_quay", 6.0f, {1.86f, 1.80f, 1.70f}, {1, 1, 1}, 1.0f);
     surface(MAT_ROAD_PAINT, "gen_paint", 2.1f, {1, 1, 1}, {1, 1, 1}, 1.0f);
     surface(MAT_ROOF_TILE, "gen_tile", 0.0f, {1, 1, 1}, {1, 1, 1}, 1.0f);
     mats[MAT_ROAD_MARKED].grain = 1;
@@ -1777,6 +1778,10 @@ void MaterialLibrary::init(const char* assetDir) {
     mats[MAT_WAX] = models::material("wax", "", false);
     mats[MAT_WAX].alpha = 0.98f;
     mats[MAT_WAX].grain = 0;
+    mats[MAT_STENCIL] = models::material("stencil", "", false);
+    mats[MAT_STENCIL].alpha = 0.98f;
+    mats[MAT_STENCIL].grain = 0;
+    mats[MAT_STENCIL].roughness = 0.62f;
     mats[MAT_WAX].roughness = 0.34f;
     mats[MAT_FAR_TREE] = models::material("fartree", "", true);
     mats[MAT_FAR_TREE].grain = 6;
@@ -1808,7 +1813,7 @@ void MaterialLibrary::destroy() {
     whiteTex = flatNormTex = defaultOrmTex = wearTex = 0;
 
     for (int i = 0; i < MAT_PROP_0; i++) {
-        if (i == MAT_FOLIAGE_LEAF || i == MAT_PALM_FROND || (i >= MAT_CAR_A && i <= MAT_WAX)) continue;     // belong to the model cache
+        if (i == MAT_FOLIAGE_LEAF || i == MAT_PALM_FROND || i == MAT_STENCIL || (i >= MAT_CAR_A && i <= MAT_WAX)) continue;     // belong to the model cache
         pushId(mats[i].albedoTex);
         pushId(mats[i].normalTex);
         pushId(mats[i].ormTex);

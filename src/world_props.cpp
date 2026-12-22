@@ -32,7 +32,7 @@ void ParkBatcher::flush(World& world, const MaterialLibrary& lib) {
 
     // Paving belongs on the ground: ledges, stairs and plinths are cast concrete
     for (auto it = buckets.begin(); it != buckets.end(); ++it) {
-        if (it->first.mat != MAT_CONCRETE_PLAZA && it->first.mat != MAT_MARBLE_PLAZA) continue;
+        if (it->first.mat != MAT_CONCRETE_PLAZA && it->first.mat != MAT_MARBLE_PLAZA && it->first.mat != MAT_QUAY) continue;
         MeshBuilder& from = it->second;
         Key k = it->first;
         k.mat = MAT_ARCH_CONCRETE;
@@ -638,44 +638,11 @@ void addShippingContainer(ParkBatcher& b, World& w, int cell,
                           bool addRoofEdges) {
     int c = resolveCell(cell, pos.x, pos.z);
     LocalFrame f(pos, yaw);
-    auto& body  = b.get(c, MAT_CORRUGATED_METAL, true, LOD_OBSTACLE);
-    auto& steel = b.get(c, MAT_METAL_STEEL, true, LOD_OBSTACLE);
-    auto& chrom = b.get(c, MAT_METAL_CHROME, true, LOD_OBSTACLE);
-
     const float halfL = length * 0.5f;
     const float halfW = width * 0.5f;
-
-    // Corrugated main cargo box
-    body.setColor(tint, 1.0f);
-    body.setUVScale(0.42f);
-    body.orientedBox(f.pt(0.0f, height * 0.5f, 0.0f), f.fwd, f.up, f.right,
-                     {halfL - 0.08f, height * 0.5f - 0.04f, halfW - 0.04f}, false, 0.72f);
-
-    // Structural perimeter frame beams & heavy ISO corner castings
-    steel.setColor(tint * 0.78f, 1.0f);
-    steel.setUVScale(0.55f);
-    for (float sx : {-halfL + 0.09f, halfL - 0.09f}) {
-        for (float sz : {-halfW + 0.08f, halfW - 0.08f}) {
-            steel.orientedBox(f.pt(sx, height * 0.5f, sz), f.fwd, f.up, f.right,
-                              {0.10f, height * 0.5f, 0.09f}, false, 0.74f);
-        }
-    }
-    for (float sy : {0.09f, height - 0.09f}) {
-        for (float sz : {-halfW + 0.06f, halfW - 0.06f}) {
-            steel.orientedBox(f.pt(0.0f, sy, sz), f.fwd, f.up, f.right,
-                              {halfL, 0.095f, 0.075f}, false, 0.80f);
-        }
-        for (float sx : {-halfL + 0.06f, halfL - 0.06f}) {
-            steel.orientedBox(f.pt(sx, sy, 0.0f), f.fwd, f.up, f.right,
-                              {0.075f, 0.095f, halfW}, false, 0.80f);
-        }
-    }
-
-    // Twin cargo door vertical chrome lock bars at +fwd end
-    chrom.setColor({0.88f, 0.90f, 0.94f}, 1.0f);
-    for (float sz : {-0.52f, -0.20f, 0.20f, 0.52f}) {
-        chrom.cylinder(f.pt(halfL + 0.01f, 0.16f, sz), f.pt(halfL + 0.01f, height - 0.16f, sz), 0.022f, 6, true);
-    }
+    // Two lines own the boxes; the paint of the model is grey, so the tint has to be brighter than the colour wanted
+    const bool other = ((int)std::fabs(pos.x * 3.0f + pos.y * 7.0f + pos.z) & 1) != 0;
+    props::add(b, c, other ? "own_container_b" : "own_container", pos, yaw, {length / 12.0f, height / 2.6f, width / 2.5f}, LOD_OBSTACLE, tint * 1.5f);
 
     // Solid roof + collision box
     addRotatedSolid(w, pos + Vec3(0, height * 0.5f, 0), yaw, halfL, height * 0.5f, halfW, SURF_METAL);
@@ -1649,7 +1616,7 @@ void addSuburbanHouse(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     addWindow(f.pt(-3.1f, 2.15f, -halfD - 0.03f), f.fwd, -f.right, 1.00f, 0.72f, false);
     addWindow(f.pt( 3.7f, 2.15f, -halfD - 0.03f), f.fwd, -f.right, 0.85f, 0.72f, false);
     addWindow(f.pt(-halfL - 0.03f, 2.15f, -1.4f), f.right, -f.fwd,  0.95f, 0.72f, false);
-    props::add(b, c, "prop_aircon", f.pt(-halfL - 0.30f, 0.05f, 2.2f), std::atan2(f.fwd.z, -f.fwd.x));
+    props::add(b, c, "prop_aircon", f.pt(-halfL - 0.30f, 0.05f, 2.2f), std::atan2(-f.fwd.z, -f.fwd.x));
 
     // Beds along the front, stepping stones to the pavement
     for (int k = 0; k < 9; k++) {
@@ -2513,7 +2480,9 @@ void addSeawallPromenade(ParkBatcher& b, World& w) {
 
     struct Span { float x0, x1; bool hasRailing; bool hasWallDrop; };
     const Span spans[] = {
-        {-180.0f, WorldLayout::PIER_X0, true,  true },  // West seawall & Waterfront Lot coast (open West for D10!)
+        {-180.0f, -90.6f, true,  true },  // West seawall & Waterfront Lot coast (open West for D10!)
+        {-90.6f, -87.2f, false, true},    // Gangway to the marina pontoon, see dressPromenade
+        {-87.2f, WorldLayout::PIER_X0, true,  true },
         {WorldLayout::PIER_X0, WorldLayout::PIER_X1, false, true}, // Pier mouth (open deck entry!)
         {WorldLayout::PIER_X1,  26.0f, true,  true },  // Mid-coast seawall between Pier & Beach
         { 26.0f, 156.0f, false, false},                // Sandy Beach coast (low promenade curb!)

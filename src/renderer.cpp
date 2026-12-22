@@ -1251,7 +1251,7 @@ void Renderer::renderFrame(const World& world,
             switch (mat) {
             case MAT_GLASS: case MAT_GLASS_TOWER: case MAT_SAND_BEACH: return 7;
             case MAT_ARCH_CONCRETE: return 6;
-            case MAT_CONCRETE_PLAZA: return 5;
+            case MAT_CONCRETE_PLAZA: case MAT_QUAY: return 5;
             case MAT_MARBLE_PLAZA: return 4;
             case MAT_GRASS: return 3;
             case MAT_ASPHALT: case MAT_CONCRETE_BOWL: case MAT_METAL_STEEL: case MAT_BRICK: return 2;
@@ -1413,7 +1413,7 @@ void Renderer::renderFrame(const World& world,
             }
             const Mat4 one;
             const float nm[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
-            const bool flat = ss.batch->matId == MAT_WAX;      // lies on another surface
+            const bool flat = ss.batch->matId == MAT_WAX || ss.batch->matId == MAT_STENCIL;      // lies on another surface
             if (flat) { glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(-1.0f, -3.0f); }
             bindPbrMaterial(ss.batch->mat, st);
             m_lit.setMat4(m_litLoc.mvp, vp);

@@ -192,6 +192,24 @@ def paint():
     c = flat(h, w, 'dedbd2') * (.90 + .14 * big + .04 * lum)[..., None]; c = mix(c, rgb('6e6a63'), ss(.50, .85, mid) * .35 + ss(.50, .575, k) * .25); c = mix(base * 1.32, c, on); a = normal(on * .0012, w / 2.1); n = np.concatenate([(nr[..., :2] - .5) * (1 - .5 * on)[..., None] + (a[..., :2] - .5), np.zeros((h, w, 1))], -1) * 2; n[..., 2] = np.sqrt(np.clip(1 - n[..., 0] ** 2 - n[..., 1] ** 2, .05, 1)); n = n * .5 + .5
     save('paint', c, n, o[..., 0], np.where(on > .5, .55 + .15 * mid, o[..., 1]), np.zeros((h, w)))
 
-ALL = {'wax': wax, 'paint': paint, 'wear': wear, 'stucco': stucco, 'siding': siding, 'trim': trim, 'shingle': shingle, 'tile': tile, 'palm': palm, 'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
+def quay():
+    """Port paving, 6 m square on ph_concrete_floor_worn_001: poured slabs with tarred joints, tyre dirt, rust runs"""
+    N = 2048; m = N / 6; b, nr, o = (np.asarray(Image.fromarray((np.tile(load(f'ph_concrete_floor_worn_001_{s}.jpg'), (2, 2, 1)) * 255).astype(np.uint8)).resize((N, N), Image.LANCZOS), np.float32) / 255 for s in 'cno'); yy, xx = np.mgrid[0:N, 0:N]; X = (xx + .5) / m; Y = (yy + .5) / m; wob = (noise(N, N, 12, 90, 171) - .5) * .010
+    jx = np.abs((X + wob + 3) % 6 - 3); jy = np.abs((Y + wob + 3) % 6 - 3); mid = np.abs(X + wob - 3); j = 1 - ss(.008, .014, np.minimum(jx, jy)); cut = (1 - ss(.0025, .005, np.minimum(mid, np.abs(Y + wob - 3)))) * .8; near = np.exp(-np.minimum(jx, jy) / .10); r = np.random.default_rng(172); tone = r.uniform(.92, 1.07, (2, 2))[(Y > 3).astype(int), (X > 3).astype(int)]
+    big = noise(N, N, 120, 900, 173); a = noise(N, N, 10, 90, 174); chip = ss(.70, .76, noise(N, N, 3, 16, 175)) * (np.minimum(jx, jy) < .035); c = b * (tone * (.90 + .24 * big))[..., None]; c = mix(c, c * .72, ss(.62, .90, a) * .30); c = c * (1 - .16 * near)[..., None]; c = mix(c, rgb('232220'), np.clip(j + chip * .7, 0, 1) * .92); c = c * (1 - .55 * cut)[..., None]
+    ht = -j * .004 - cut * .002 - chip * .003; h_ = normal(soft(ht), m); n = nr.copy(); n[..., :2] += h_[..., :2] - .5; save('quay', c, n, o[..., 0] * (1 - .3 * j), np.clip(o[..., 1] - .12 * j - .10 * ss(.6, .8, a), 0, 1), np.zeros((N, N)), 86)
+
+def stencil():
+    """Letters, digits and arrows for the yard, 4 x 4 fields on clear ground: worn paint. Goes to assets/models, it needs alpha"""
+    from PIL import ImageDraw, ImageFont
+    N = 1024; q = N // 4; im = Image.new('L', (N, N)); d = ImageDraw.Draw(im); f = ImageFont.truetype(os.path.join(OUT, '..', 'fonts', 'ui_display.otf'), 250)
+    for i, t in enumerate('ABCD1234567890'): x0, y0, x1, y1 = f.getbbox(t); d.text((i % 4 * q + q / 2 - (x0 + x1) / 2, i // 4 * q + q / 2 - (y0 + y1) / 2), t, 255, font=f)
+    x, y = 2 * q, 3 * q; d.polygon([(x + 128, y + 14), (x + 212, y + 118), (x + 156, y + 118), (x + 156, y + 242), (x + 100, y + 242), (x + 100, y + 118), (x + 44, y + 118)], fill=255)
+    x += q; d.rectangle([x + 18, y + 18, x + 238, y + 238], outline=255, width=16); d.line([(x + 26, y + 26), (x + 230, y + 230)], fill=255, width=16); d.line([(x + 230, y + 26), (x + 26, y + 230)], fill=255, width=16)
+    k = np.asarray(im, np.float32) / 255; bridge = np.ones((N, N), np.float32); yy, xx = np.mgrid[0:N, 0:N]; u, v = xx % q, yy % q; first = (yy // q * 4 + xx // q) < 14; bridge[first & (np.abs(u - q / 2) < 6)] = 0   # stencils need their bridges
+    w = noise(N, N, 40, 300, 181) * .35 + noise(N, N, 4, 30, 182) * .40 + noise(N, N, 1.2, 4, 183) * .25; a = k * bridge * (1 - ss(.56, .62, w)) * .94; c = flat(N, N, 'e4dfd2') * (.88 + .2 * noise(N, N, 10, 90, 184))[..., None]
+    Image.fromarray((np.clip(np.concatenate([c, a[..., None]], -1), 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, '..', 'models', 'stencil_c.png'), optimize=True)
+
+ALL = {'wax': wax, 'quay': quay, 'stencil': stencil, 'paint': paint, 'wear': wear, 'stucco': stucco, 'siding': siding, 'trim': trim, 'shingle': shingle, 'tile': tile, 'palm': palm, 'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
 if __name__ == '__main__':
     for k in sys.argv[1:] or ALL: ALL[k](); print(k)

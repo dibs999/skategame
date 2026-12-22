@@ -11,7 +11,7 @@ unsigned next(unsigned& s) {
     return s >> 12;
 }
 float unit(unsigned& s) { return (next(s) & 1023u) / 1023.0f; }
-float yawOf(const Vec3& d) { return std::atan2(-d.z, d.x); }
+float yawOf(const Vec3& d) { return std::atan2(d.z, d.x); }
 }
 
 void facade::window(ParkBatcher& b, int cell, const Vec3& c, const Vec3& along, const Vec3& out, float w, float h,
