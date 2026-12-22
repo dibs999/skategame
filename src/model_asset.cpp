@@ -70,6 +70,7 @@ bool models::load(const std::string& name, std::vector<ModelPart>& out) {
             v.norm = Vec3(r.n[0] * q, r.n[1] * q, r.n[2] * q).normalized();
             v.tangent = {r.t[0] * q, r.t[1] * q, r.t[2] * q, r.t[3] < 0 ? -1.0f : 1.0f};
             v.uv = {r.uv[0], r.uv[1]};
+            v.region = (uint8_t)r.n[3];
             for (int j = 0; j < 4; j++) { v.bone[j] = r.b[j]; v.weight[j] = r.w[j] / 255.0f; }
         }
         out.push_back(std::move(part));

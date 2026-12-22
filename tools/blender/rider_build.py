@@ -14,10 +14,10 @@ H = rig.PELVIS_H; HD = np.array(rig.GAME['head'][0]); ROOT = os.path.join(os.pat
 G = lambda P: np.stack([-P[..., 1], P[..., 2] - H, -P[..., 0]], -1)          # Blender -> game
 
 def load(path, names=None):
-    with bpy.data.libraries.load(path) as (a, b): b.objects = [n for n in a.objects if names is None or n in names]
+    with bpy.data.libraries.load(path) as (a, b): want = [n for n in a.objects if names is None or n in names]; b.objects = list(want)
     r = {}
-    for o in b.objects:
-        if o is not None and o.type == 'MESH': bpy.context.scene.collection.objects.link(o); r[o.name] = o
+    for n, o in zip(want, b.objects):      # Blender may rename, the file's own name counts
+        if o is not None and o.type == 'MESH': bpy.context.scene.collection.objects.link(o); r[n] = o
     return r
 
 def tag(o, v):

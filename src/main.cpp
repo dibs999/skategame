@@ -576,6 +576,13 @@ void tickFrame(void* arg) {
         who.vel = (rs.state == S_BAIL) ? Vec3(0, 0, 0) : rs.vel;
         who.doingTrick = rs.state == S_GRIND || (rs.state == S_AIR && rs.airTime > 0.25f);
         who.down = rs.state == S_BAIL;
+        const CameraRenderState& cs = app.game.cameraState();
+        who.camPos = app.replay.active() ? app.replay.camera().pos : (app.relCam ? rs.pos + app.relCamOff : cs.pos);
+        who.camDir = ((app.replay.active() ? app.replay.camera().target : (app.relCam ? rs.pos : cs.target)) - who.camPos).normalized();
+        if (app.crowdCam >= 0 && app.crowdCam < app.living.crowd().count()) {
+            who.camPos = app.living.crowd().position(app.crowdCam) + Vec3(0.0f, 0.95f, 0.0f) + app.relCamOff;
+            who.camDir = -app.relCamOff.normalized();
+        }
         who.cheer = app.game.audioState().crowdCheerTrigger;
         app.living.update(livingDt, app.world, who,
                           app.settings.gameplay.trafficEnabled,

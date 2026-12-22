@@ -1,12 +1,14 @@
 // People of Varnhaven: passers-by and other skaters around the player. Everyone is simulated on
 // the real surface (no fixed rails), walks with a foot-planted gait, gets out of the way, stops to
-// watch and claps for a good line. Bodies are generated per frame into one vertex buffer, so the
-// whole crowd is a single draw call.
+// watch and claps for a good line. Five bodies from tools/blender/people.py in three levels of
+// detail, tinted per person and skinned on the CPU; one draw call per body.
 #pragma once
 #include "glcore.h"
 #include "math3d.h"
 #include "texgen.h"
 #include "world.h"
+#include "model_asset.h"
+#include <array>
 #include <vector>
 
 struct CrowdPlayer {
@@ -15,6 +17,7 @@ struct CrowdPlayer {
     bool doingTrick = false;    // airborne or grinding
     bool cheer = false;         // something worth clapping for happened this frame
     bool down = false;          // lying on the ground
+    Vec3 camPos{0, 1.5f, 0}, camDir{1, 0, 0};   // what is out of sight is not built
 };
 
 class Crowd {
@@ -36,8 +39,7 @@ private:
 
     struct Look {
         Vec3 skin, hair, top, bottom, shoe, extra;
-        float height = 1.0f, girth = 1.0f;
-        bool longCoat = false, hat = false, bag = false, longHair = false;
+        float height = 1.0f;
     };
     struct Person {
         Look look;
@@ -52,6 +54,9 @@ private:
         float actTime = 0.0f, cheer = 0.0f, lean = 0.0f, dodgeSide = 1.0f, ignore = 0.0f;
         float air = 0.0f, airVel = 0.0f, nextTrick = 3.0f, crouch = 0.0f, flip = 0.0f; // skaters
         float idleSeed = 0.0f;
+        int kind = 0, style = 0, lod = 2;
+        bool woman = false, drawn = false;
+        Mat4 board;
     };
 
     bool walkable(const World& w, float x, float z, float refY, float& y, bool skater) const;
@@ -59,26 +64,24 @@ private:
     bool place(const World& w, Person& p, const CrowdPlayer& pl, float minDist, float maxDist);
     void chooseTarget(const World& w, Person& p);
     void step(float dt, const World& w, Person& p, const CrowdPlayer& pl, size_t self);
-    void buildBody(const Person& p);
-
-    // geometry helpers (append to m_verts, record topology on the first body)
-    void beginPart() { m_partStart = (int)m_verts.size(); m_partRings = 0; }
-    void ring(const Vec3& c, const Vec3& u, const Vec3& v, float ru, float rv, int n, const Vec3& color,
-              float slope = 0.0f, float ao = 1.0f);
-    void endPart(int n);
-    void tube(const Vec3& a, const Vec3& b, float ra, float rb, int n, const Vec3& c, const Vec3& hint);
-    void limb(const Vec3& a, const Vec3& mid, const Vec3& b, float ra, float rm, float rb, int n,
-              const Vec3& cA, const Vec3& cB, const Vec3& hint);
+    void pose(Person& p, Mat4 bones[]) const;
+    void rebuild(const CrowdPlayer& view);
 
     std::vector<Person> m_people;
     unsigned m_rng = 1u;
     float m_time = 0.0f;
     bool m_enabled = true;
 
-    std::vector<Vertex> m_verts;
-    std::vector<unsigned> m_index;
-    size_t m_vertsPerBody = 0;
-    bool m_recording = false;
-    int m_partStart = 0, m_partRings = 0;
-    Mesh m_mesh;
+    static constexpr int KINDS = 5;
+    struct Kind {
+        ModelPart parts[3];
+        Material mat;
+        std::vector<Vertex> verts;
+        std::vector<unsigned> idx;
+        Mesh mesh;
+    };
+    std::array<Kind, KINDS> m_kinds;
+    Mat4 m_invBind[22];
+    Mesh m_deck, m_truck[3], m_wheel;
+    Material m_deckMat[4], m_truckMat, m_wheelMat;
 };

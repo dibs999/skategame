@@ -45,6 +45,7 @@ def dilate(img, mask, n=12):
         new = ~m & (cnt > 0); img[new] = acc[new] / (cnt[new][:, None] if ch else cnt[new]); m |= new
     return img
 
+MISS = None
 def bake(kind, low, high, size, extrude=.012, samples=32, hide=()):
     """kind: NORMAL | AO | POINTY ; high may be None (bake from itself)"""
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 1 if kind == 'NORMAL' else samples; sc.cycles.use_denoising = False
@@ -62,6 +63,9 @@ def bake(kind, low, high, size, extrude=.012, samples=32, hide=()):
         w = sc.world or bpy.data.worlds.new('w'); sc.world = w; w.light_settings.distance = .25
     bpy.ops.object.bake(type=typ, use_selected_to_active=high is not None, cage_extrusion=extrude, max_ray_distance=extrude * 2.5, margin=0, normal_space='TANGENT', use_clear=True)
     a = np.array(img.pixels[:], np.float32).reshape(size, size, 4)[..., :3]; bpy.data.images.remove(img)
+    global MISS     # texels whose ray hit nothing: neutral instead of black
+    if kind == 'NORMAL': MISS = a.sum(2) < .02; a[MISS] = (.5, .5, 1)
+    elif MISS is not None and MISS.shape == a.shape[:2]: a[MISS] = .9 if kind == 'AO' else .5
     for o, h in vis.items(): o.hide_render = h
     return a
 

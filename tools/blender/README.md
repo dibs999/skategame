@@ -10,6 +10,8 @@ Die Skripte erzeugen alles neu; ins Spiel kommen nur die fertigen Dateien in `as
 | Schuhe aus der Fußform | `rider_shoes.py body.blend shoes.blend` |
 | Kappe und Mütze | `rider_hat.py body.blend hat.blend` |
 | Leichte Netze, Backen, Bemalen | `rider_build.py <arbeitsordner> skin\|hoodie\|jeans\|shoe\|cap\|beanie 2048` |
+| Board | `board.py <arbeitsordner> deck\|truck\|wheel 2048` |
+| Passanten | `people.py <bundle.blend> <arbeitsordner> bodies 0`, dann `m1 m2 m3 f1 f2` mit 1024 |
 | Packen | `pack.py <arbeitsordner>/out rider <teile> <textur>=<größe> ...` |
 
 `.kmd`: Positionen in Metern, +X vorn, +Y oben, +Z rechts, Ursprung im Becken, vier Gelenke je Punkt.

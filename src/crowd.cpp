@@ -1,5 +1,6 @@
 // People of Varnhaven: simulation and procedural bodies.
 #include "crowd.h"
+#include "skeleton.h"
 #include <algorithm>
 #include <cmath>
 
@@ -46,39 +47,52 @@ void Crowd::init(const World& world, unsigned seed) {
         l.top = pickc(tops, 12);
         l.bottom = pickc(bottoms, 7);
         l.shoe = pickc(shoes, 4);
-        l.extra = pickc(tops, 12);
+        static const Vec3 bags[6] = {{.30f, .20f, .13f}, {.13f, .13f, .14f}, {.45f, .32f, .20f}, {.22f, .26f, .22f}, {.52f, .47f, .38f}, {.36f, .13f, .12f}};
+        l.extra = pickc(bags, 6);
         l.height = randRange(m_rng, 0.91f, 1.07f);
-        l.girth = randRange(m_rng, 0.90f, 1.20f);
-        l.longCoat = !p.skater && randf(m_rng) < 0.32f;
-        l.hat = randf(m_rng) < (p.skater ? 0.55f : 0.22f);
-        l.bag = !p.skater && randf(m_rng) < 0.40f;
-        l.longHair = randf(m_rng) < 0.38f;
+        p.style = (int)(randf(m_rng) * 4.0f);
+        // Skaters wear hoodie or T-shirt, everybody else anything
+        static const int skaterKind[3] = {0, 1, 3};
+        p.kind = p.skater ? skaterKind[(int)(randf(m_rng) * 3.0f) % 3] : (int)(i % KINDS);
+        p.woman = p.kind >= 3;
+        if (p.woman) l.height *= 0.955f;
         p.pace = p.skater ? randRange(m_rng, 3.6f, 5.6f) : randRange(m_rng, 1.05f, 1.65f);
         p.phase = randf(m_rng);
         p.idleSeed = randf(m_rng) * 20.0f;
         p.nextTrick = randRange(m_rng, 2.0f, 7.0f);
     }
 
-    // First body defines the topology, every other body has exactly the same layout
-    m_verts.clear();
-    m_index.clear();
-    m_recording = true;
-    buildBody(m_people[0]);
-    m_recording = false;
-    m_vertsPerBody = m_verts.size();
-    const std::vector<unsigned> one = m_index;
-    for (size_t i = 1; i < m_people.size(); i++) {
-        buildBody(m_people[i]);
-        for (unsigned k : one) m_index.push_back(k + (unsigned)(i * m_vertsPerBody));
+    std::vector<ModelPart> parts;
+    models::load("people", parts);
+    static const char* names[KINDS] = {"m1", "m2", "m3", "f1", "f2"};
+    for (int k = 0; k < KINDS; k++) {
+        for (int l = 0; l < 3; l++)
+            if (const ModelPart* p = models::find(parts, (std::string(names[k]) + "_" + std::to_string(l)).c_str())) m_kinds[(size_t)k].parts[l] = *p;
+        m_kinds[(size_t)k].mat = models::material(std::string("p_") + names[k], std::string("p_") + names[k]);
     }
-    m_mesh.upload(m_verts, m_index, true);
+    Mat4 bind[BONE_TOTAL];
+    computeBindPose(bind);
+    for (int b = 0; b < BONE_TOTAL; b++) m_invBind[b] = bind[b].inverse();
+    models::load("board", parts);
+    auto mesh = [&](const char* n, Mesh& m) { if (const ModelPart* p = models::find(parts, n)) models::toMesh(*p, m); };
+    mesh("deck", m_deck);
+    mesh("truck_base", m_truck[0]);
+    mesh("truck_hanger", m_truck[1]);
+    mesh("truck_bush", m_truck[2]);
+    mesh("wheel", m_wheel);
+    for (int d = 0; d < 4; d++) m_deckMat[d] = models::material("deck" + std::to_string(d), "deck");
+    m_truckMat = models::material("truck", "truck");
+    m_wheelMat = models::material("wheel0", "wheel");
 
     CrowdPlayer start;
     start.pos = world.spawnPos();
     for (Person& p : m_people) place(world, p, start, 8.0f, 70.0f);
 }
 
-void Crowd::destroy() { m_mesh.destroy(); }
+void Crowd::destroy() {
+    for (Kind& k : m_kinds) k.mesh.destroy();
+    for (Mesh* m : {&m_deck, &m_truck[0], &m_truck[1], &m_truck[2], &m_wheel}) m->destroy();
+}
 
 // ---------------------------------------------------------------- finding ground
 
@@ -163,9 +177,7 @@ void Crowd::update(float dt, const World& world, const CrowdPlayer& player, bool
     m_time += dt;
     for (size_t i = 0; i < m_people.size(); i++) step(dt, world, m_people[i], player, i);
 
-    m_verts.clear();
-    for (const Person& p : m_people) buildBody(p);
-    m_mesh.updateVertices(m_verts);
+    rebuild(player);
 }
 
 void Crowd::step(float dt, const World& w, Person& p, const CrowdPlayer& pl, size_t self) {
@@ -325,113 +337,134 @@ bool Crowd::collide(Vec3& pos, Vec3& vel, float radius, float& impact) {
 }
 
 void Crowd::collect(const MaterialLibrary& mats, std::vector<DrawItem>& out) const {
-    if (!m_enabled || !m_mesh.valid()) return;
-    DrawItem it;
-    it.mesh = &m_mesh;
-    it.model = Mat4::identity();
-    it.mat.albedoTex = mats.whiteTex;
-    it.mat.normalTex = mats.flatNormTex;
-    it.mat.ormTex = 0;
-    it.mat.color = {1, 1, 1};
-    it.mat.roughness = 0.86f;
-    it.mat.metallic = 0.0f;
-    it.worldBounds = m_mesh.bounds;
-    it.hasBounds = false;
-    it.castShadow = true;
-    it.castShadowFar = true;
-    out.push_back(it);
-}
-
-// ---------------------------------------------------------------- bodies
-
-void Crowd::ring(const Vec3& c, const Vec3& u, const Vec3& v, float ru, float rv, int n, const Vec3& color, float slope, float ao) {
-    const Vec3 axis = u.cross(v);
-    for (int i = 0; i < n; i++) {
-        const float a = (float)i / n * TAU, ca = std::cos(a), sa = std::sin(a);
-        Vertex vt;
-        vt.pos = c + u * (ca * ru) + v * (sa * rv);
-        vt.norm = (u * (ca * std::max(rv, 0.001f)) + v * (sa * std::max(ru, 0.001f))).normalized() + axis * slope;
-        vt.norm = vt.norm.normalized();
-        vt.uv = {(float)i / n, 0.0f};
-        vt.col = Vec4(color.x, color.y, color.z, ao);
-        vt.tangent = Vec4(axis.x, axis.y, axis.z, 1.0f);
-        m_verts.push_back(vt);
+    (void)mats;
+    if (!m_enabled) return;
+    for (const Kind& k : m_kinds) {
+        if (!k.mesh.valid()) continue;
+        DrawItem it;
+        it.mesh = &k.mesh;
+        it.mat = k.mat;
+        it.castShadow = it.castShadowFar = true;
+        out.push_back(it);
     }
-    m_partRings++;
-}
-
-void Crowd::endPart(int n) {
-    if (!m_recording) return;
-    for (int r = 0; r + 1 < m_partRings; r++) {
-        for (int i = 0; i < n; i++) {
-            const unsigned a = m_partStart + r * n + i, b = m_partStart + r * n + (i + 1) % n;
-            const unsigned c = b + n, d = a + n;
-            m_index.insert(m_index.end(), {a, b, c, a, c, d});
+    for (const Person& p : m_people) {
+        if (!p.skater || !p.drawn) continue;
+        auto put = [&](const Mesh& mesh, const Mat4& m, const Material& mat) {
+            if (!mesh.valid()) return;
+            DrawItem it;
+            it.mesh = &mesh;
+            it.model = m;
+            it.mat = mat;
+            it.worldBounds = mesh.bounds.transformed(m);
+            it.hasBounds = true;
+            it.castShadow = it.castShadowFar = p.lod < 2;
+            it.lodTier = 1;
+            out.push_back(it);
+        };
+        put(m_deck, p.board, m_deckMat[p.style % 4]);
+        if (p.lod == 2) continue;
+        for (int t = 0; t < 2; t++) {
+            const Mat4 b = p.board * Mat4::translation({t ? -0.215f : 0.215f, 0.0f, 0.0f}) * Mat4::yawMatrix(t ? PI : 0.0f);
+            put(m_truck[0], b, m_truckMat);
+            put(m_truck[1], b, m_truckMat);
+            put(m_truck[2], b, m_truckMat);
+            for (int w = 0; w < 2; w++) put(m_wheel, b * Mat4::translation({0.0f, -0.049f, w ? 0.087f : -0.087f}) * Mat4::yawMatrix(w ? 0.0f : PI), m_wheelMat);
         }
     }
 }
 
-void Crowd::limb(const Vec3& a, const Vec3& mid, const Vec3& b, float ra, float rm, float rb, int n,
-                 const Vec3& cA, const Vec3& cB, const Vec3& hint) {
-    beginPart();
-    auto frame = [&](Vec3 d, Vec3& u, Vec3& v) {
-        d = d.normalized();
-        v = d.cross(hint);
-        v = (v.len2() > 1e-6f) ? v.normalized() : Vec3(0, 0, 1);
-        u = v.cross(d).normalized();
-        // u x v has to point along d
-        if (u.cross(v).dot(d) < 0.0f) v = -v;
-    };
-    Vec3 u, v;
-    const Vec3 d1 = mid - a, d2 = b - mid;
-    frame(d1, u, v);
-    ring(a - d1.normalized() * ra * 0.5f, u, v, ra * 0.45f, ra * 0.45f, n, cA, -0.7f);
-    ring(a, u, v, ra, ra, n, cA);
-    ring(a.lerp(mid, 0.55f), u, v, lerpf(ra, rm, 0.5f), lerpf(ra, rm, 0.5f), n, cA);
-    frame(d1.normalized() + d2.normalized(), u, v);
-    ring(mid, u, v, rm, rm, n, cB);
-    frame(d2, u, v);
-    ring(mid.lerp(b, 0.45f), u, v, lerpf(rm, rb, 0.35f), lerpf(rm, rb, 0.35f), n, cB);
-    ring(b, u, v, rb, rb, n, cB, 0.0f, 0.85f);
-    ring(b + d2.normalized() * 0.012f, u, v, rb * 0.3f, rb * 0.3f, n, cB, 0.8f, 0.7f);
-    endPart(n);
+// ---------------------------------------------------------------- bodies
+
+void Crowd::rebuild(const CrowdPlayer& view) {
+    // Nearest first gets the full mesh; people behind the camera are not built at all
+    for (Kind& k : m_kinds) { k.verts.clear(); k.idx.clear(); }
+    int full = 0;
+    for (Person& p : m_people) {
+        const Vec3 d = p.pos + Vec3(0, 0.9f, 0) - view.camPos;
+        const float dist = d.len(), ahead = d.dot(view.camDir);
+        p.drawn = p.placed && (dist < 7.0f || ahead > dist * 0.42f);
+        if (!p.drawn) continue;
+        p.lod = dist < 7.5f && full < 4 ? 0 : (dist < 21.0f ? 1 : 2);
+        if (p.lod == 0) full++;
+        Kind& k = m_kinds[(size_t)p.kind];
+        const ModelPart& src = k.parts[p.lod];
+        if (src.verts.empty()) continue;
+
+        Mat4 bones[BONE_TOTAL];
+        pose(p, bones);
+        const float H = p.look.height;
+        const Mat4 toRel = Mat4::translation(-p.pos);
+        for (int b = 0; b < BONE_TOTAL; b++) bones[b] = toRel * bones[b] * Mat4::scale({H, H, H}) * m_invBind[b];
+        const Vec3 tint[7] = {p.look.skin, p.look.hair, p.look.top, p.look.bottom, p.look.shoe, p.look.extra, Vec3(1, 1, 1)};
+        const unsigned base = (unsigned)k.verts.size();
+        k.verts.resize(base + src.verts.size());
+        for (size_t i = 0; i < src.verts.size(); i++) {
+            const ModelVertex& v = src.verts[i];
+            Vertex& o = k.verts[base + i];
+            float m[12];
+            const float* a = bones[v.bone[0]].m;
+            for (int c = 0; c < 4; c++) for (int r = 0; r < 3; r++) m[c * 3 + r] = a[c * 4 + r] * v.weight[0];
+            for (int j = 1; j < 4 && v.weight[j] > 0.0f; j++) {
+                const float* q = bones[v.bone[j]].m;
+                for (int c = 0; c < 4; c++) for (int r = 0; r < 3; r++) m[c * 3 + r] += q[c * 4 + r] * v.weight[j];
+            }
+            auto dir = [&m](float x, float y, float z) {
+                const Vec3 n(m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z);
+                const float l = n.len2();
+                return l > 1e-10f ? n * (1.0f / std::sqrt(l)) : Vec3(0, 1, 0);
+            };
+            o.pos = {m[0] * v.pos.x + m[3] * v.pos.y + m[6] * v.pos.z + m[9], m[1] * v.pos.x + m[4] * v.pos.y + m[7] * v.pos.z + m[10], m[2] * v.pos.x + m[5] * v.pos.y + m[8] * v.pos.z + m[11]};
+            o.pos += p.pos;
+            o.norm = dir(v.norm.x, v.norm.y, v.norm.z);
+            const Vec3 t = dir(v.tangent.x, v.tangent.y, v.tangent.z);
+            o.tangent = {t.x, t.y, t.z, v.tangent.w};
+            o.uv = v.uv;
+            const Vec3& c = tint[std::min<int>(v.region, 6)];
+            o.col = {c.x, c.y, c.z, 1.0f};
+        }
+        for (unsigned i : src.idx) k.idx.push_back(base + i);
+    }
+    for (Kind& k : m_kinds) {
+        if (k.idx.empty()) k.mesh.count = 0;
+        else k.mesh.upload(k.verts, k.idx, true);
+    }
 }
 
-void Crowd::buildBody(const Person& p) {
+void Crowd::pose(Person& p, Mat4 bones[]) const {
     const Look& L = p.look;
-    const float H = L.height, G = L.girth;
+    const float H = L.height;
     const Vec3 up(0, 1, 0);
     const Vec3 F = fwdFromYaw(p.yaw), R = rightFromYaw(p.yaw);
     const float t = m_time + p.idleSeed;
     const float mv = p.moving;
 
     // ---- pose ----
-    Vec3 pelvis, chest, head, faceF = fwdFromYaw(p.yaw + p.headYaw);
+    Vec3 pelvis, faceF = fwdFromYaw(p.yaw + p.headYaw);
     Vec3 foot[2], toe[2], hand[2], kneePole = F, elbowPole[2];
     Vec3 bodyF = F, bodyR = R;       // direction the chest points
-    float hip = 0.90f * H;
-    const float thigh = 0.445f * H, shin = 0.435f * H, uarm = 0.285f * H, farm = 0.255f * H;
+    float hip = 0.948f * H;
+    const float thigh = THIGH_LEN * H, shin = SHIN_LEN * H, uarm = UARM_LEN * H, farm = FARM_LEN * H, ankle = ANKLE_HEIGHT * H;
     float pitch = 0.04f;
 
     if (p.skater) {
-        const float deck = 0.12f + p.air;
+        const float deck = 0.0813f + p.air;
         const bool pushing = p.air <= 0.0f && p.crouch < 0.2f && mv > 0.5f && p.phase < 0.62f && p.nextTrick > 0.7f;
         const float side = 1.12f; // chest turned to the side
         bodyF = (F * std::cos(side) + R * std::sin(side)).normalized();
         bodyR = bodyF.cross(up).normalized();
         const float tuck = p.air > 0.0f ? clampf(p.air * 0.45f, 0.0f, 0.24f) : 0.0f;
-        hip = (0.80f - p.crouch * 0.24f - tuck) * H;
+        hip = (0.86f - p.crouch * 0.24f - tuck) * H;
         const Vec3 base = p.pos + up * deck;
         pelvis = base + up * hip + R * (p.lean * 0.35f);
-        foot[0] = base + F * 0.20f;              // front (left)
-        foot[1] = base - F * 0.22f;
+        foot[0] = base + F * 0.17f + up * ankle; // front (left)
+        foot[1] = base - F * 0.25f + up * ankle;
         toe[0] = (F * 0.45f + bodyF).normalized();
         toe[1] = bodyF;
         if (pushing) {
             const float u = p.phase / 0.62f;
             const float x = u < 0.35f ? lerpf(-0.22f, 0.32f, smoothstep(0, .35f, u)) : lerpf(0.32f, -0.52f, (u - 0.35f) / 0.65f);
             const float lift = u < 0.35f ? 0.12f * std::sin(u / 0.35f * PI) + 0.04f : 0.05f * smoothstep(0.85f, 1.0f, u);
-            foot[1] = p.pos + F * x + R * 0.20f + up * (0.07f + lift);
+            foot[1] = p.pos + F * x + R * 0.20f + up * (ankle + lift);
             toe[1] = F;
             toe[0] = (F * 1.2f + bodyF * 0.3f).normalized();
             bodyF = (bodyF + F * 1.6f).normalized();
@@ -467,10 +500,10 @@ void Crowd::buildBody(const Person& p) {
                 pt = lerpf(-0.35f, 0.28f, q);
             }
             const float stand = (1.0f - mv) * (k ? 0.04f : -0.03f);
-            foot[k] = p.pos + F * (x + stand) + R * (s * 0.088f) + up * (0.078f * H + lift * mv);
+            foot[k] = p.pos + F * (x + stand) + R * (s * 0.088f) + up * (ankle + lift * mv);
             toe[k] = (F + up * (pt * mv)).normalized();
             const float sw = -std::sin(p.phase * TAU + (k ? PI : 0.0f) + 1.0f) * 0.26f * mv;
-            hand[k] = pelvis + R * (s * (0.245f + 0.02f * G)) - up * (0.10f - std::fabs(sw) * 0.12f) + F * (sw + 0.045f);
+            hand[k] = pelvis + R * (s * 0.275f) - up * (0.10f - std::fabs(sw) * 0.12f) + F * (sw + 0.045f);
             elbowPole[k] = -F + R * (s * 0.35f);
         }
         pitch = 0.03f + 0.05f * mv;
@@ -502,140 +535,37 @@ void Crowd::buildBody(const Person& p) {
     const Vec3 spine = (up + bodyF * pitch + R * (p.lean * 0.7f)).normalized();
     const Vec3 bR = bodyF.cross(spine).normalized();
     const Vec3 bF = spine.cross(bR).normalized();
-    chest = pelvis + spine * (0.40f * H);
-    const Vec3 neck = pelvis + spine * (0.555f * H);
-    head = neck + (spine * 0.6f + up * 0.4f).normalized() * (0.125f * H) + bF * 0.012f;
-
-    // ---- legs, shoes ----
-    for (int k = 0; k < 2; k++) {
-        const float s = k == 0 ? -1.0f : 1.0f;
-        const Vec3 hipJ = pelvis + bR * (s * 0.088f * G) - spine * 0.02f;
-        Vec3 ank;
-        const Vec3 knee = bend(hipJ, foot[k], thigh, shin, kneePole + bR * (s * 0.12f), ank);
-        limb(hipJ, knee, ank, 0.083f * G, 0.060f * G, 0.054f, 8, L.bottom, L.bottom, bF);
-
-        const Vec3 tf = toe[k];
-        Vec3 tr = tf.cross(up).normalized();
-        const Vec3 tu = tr.cross(tf).normalized();
-        beginPart(); // shoe: heel to toe
-        const Vec3 h0 = ank - tu * 0.035f - tf * 0.060f;
-        ring(h0, tu, tr, 0.012f, 0.012f, 8, L.shoe, -0.8f, 0.8f);
-        ring(h0 + tf * 0.012f, tu, tr, 0.042f, 0.036f, 8, L.shoe, -0.2f, 0.9f);
-        ring(h0 + tf * 0.110f, tu, tr, 0.040f, 0.042f, 8, L.shoe);
-        ring(h0 + tf * 0.195f - tu * 0.010f, tu, tr, 0.027f, 0.043f, 8, L.shoe, 0.2f);
-        ring(h0 + tf * 0.235f - tu * 0.016f, tu, tr, 0.010f, 0.020f, 8, L.shoe, 0.8f);
-        endPart(8);
-    }
-
-    // ---- trunk ----
-    const Vec3 topDark = L.top * 0.92f;
-    beginPart();
-    const float hem = L.longCoat ? 0.40f * H : 0.07f;
-    const Vec3 sR = bR * -1.0f; // bF x sR = spine
-    // A coat opens as far as the legs swing under it
-    Vec3 kneeMid = (foot[0] + foot[1]) * 0.5f;
-    const float spread = L.longCoat ? std::min(std::fabs((foot[0] - foot[1]).dot(bF)) * 0.34f, 0.16f) : 0.0f;
-    const Vec3 hemC = pelvis - spine * hem + bF * ((kneeMid - pelvis).dot(bF) * (L.longCoat ? 0.3f : 0.0f));
-    ring(hemC, bF, sR, 0.01f, 0.01f, 10, L.bottom, 0, 0.5f);
-    ring(hemC, bF, sR, (L.longCoat ? 0.165f : 0.118f) * G + spread, (L.longCoat ? 0.200f : 0.166f) * G, 10, topDark, 0, 0.8f);
-    ring(pelvis + spine * 0.02f, bF, sR, 0.124f * G + spread * 0.35f, 0.170f * G, 10, L.top);
-    ring(pelvis + spine * (0.19f * H), bF, sR, 0.103f * G, 0.148f * G, 10, L.top);
-    ring(chest - spine * 0.03f, bF, sR, 0.118f * G, 0.170f * G, 10, L.top);
-    ring(chest + spine * (0.066f * H), bF, sR, 0.104f * G, 0.176f * G, 10, L.top, 0.35f);
-    ring(neck - spine * 0.034f, bF, sR, 0.074f, 0.098f, 10, topDark, 0.7f);
-    ring(neck, bF, sR, 0.046f, 0.048f, 10, L.skin, 0.1f, 0.75f);
-    ring(neck + spine * 0.07f, bF, sR, 0.044f, 0.045f, 10, L.skin, 0.0f, 0.85f);
-    endPart(10);
-
-    // ---- arms, hands ----
-    for (int k = 0; k < 2; k++) {
-        const float s = k == 0 ? -1.0f : 1.0f;
-        const Vec3 sh = chest + spine * (0.052f * H) + bR * (s * 0.160f * G);
-        Vec3 wr;
-        const Vec3 el = bend(sh, hand[k], uarm, farm, elbowPole[k], wr);
-        limb(sh, el, wr, 0.064f * G, 0.047f * G, 0.036f, 7, L.top, L.top, bF);
-        beginPart();
-        const Vec3 hd = (wr - el).normalized();
-        Vec3 hu = hd.cross(bR);
-        hu = hu.len2() > 1e-5f ? hu.normalized() : bF;
-        const Vec3 hv = hd.cross(hu).normalized();
-        ring(wr, hu, hv, 0.024f, 0.020f, 6, L.skin, -0.1f);
-        ring(wr + hd * 0.055f, hu, hv, 0.036f, 0.018f, 6, L.skin);
-        ring(wr + hd * 0.115f, hu, hv, 0.024f, 0.014f, 6, L.skin, 0.2f);
-        ring(wr + hd * 0.145f, hu, hv, 0.006f, 0.005f, 6, L.skin, 0.8f);
-        endPart(6);
-    }
-
-    // ---- head and hair ----
+    SkeletonInputs k;
+    k.pelvisPos = pelvis;
+    k.spinePos = pelvis + spine * (0.22f * H);
+    k.chestPos = pelvis + spine * (SPINE_LEN * H);
+    k.neckPos = pelvis + spine * (0.54f * H);
+    k.headPos = k.neckPos + (spine * 0.6f + up * 0.4f).normalized() * (0.105f * H);
+    k.pelvisFwd = k.torsoFwd = bF;
+    k.pelvisUp = k.torsoUp = spine;
+    k.torsoRgt = bR;
     const Vec3 fF = (faceF - spine * faceF.dot(spine) * 0.3f).normalized();
-    const Vec3 fR = fF.cross(up).normalized() * -1.0f;
-    const Vec3 fU = fF.cross(fR).normalized();
-    const float hr = 0.105f * (0.95f + 0.05f * H);
-    beginPart();
-    static const float hy[8] = {-1.12f, -1.02f, -0.72f, -0.30f, 0.15f, 0.58f, 0.90f, 1.05f};
-    static const float hx[8] = {0.05f, 0.42f, 0.72f, 0.88f, 0.94f, 0.78f, 0.45f, 0.05f};
-    for (int i = 0; i < 8; i++) {
-        const Vec3 jaw = fF * (i < 3 ? 0.020f : 0.0f);
-        ring(head + fU * (hy[i] * hr * 1.18f) + jaw, fF, fR, hx[i] * hr, hx[i] * hr * 0.82f, 10, L.skin, hy[i] * 0.7f, i < 2 ? 0.75f : 1.0f);
+    k.headFwd = fF;
+    k.headUp = (up - fF * up.dot(fF)).normalized();
+    k.travelFwd = F;
+    const float shoulder = (p.woman ? 0.168f : 0.190f) * H, hipW = 0.098f * H;
+    for (int side = 0; side < 2; side++) {
+        const float s = side == 0 ? -1.0f : 1.0f;
+        const Vec3 hipJ = pelvis + bR * (s * hipW) - spine * (0.025f * H);
+        Vec3 ank, wr;
+        const Vec3 knee = bend(hipJ, foot[side], thigh, shin, kneePole + bR * (s * 0.12f), ank);
+        const Vec3 tf = toe[side], tr = tf.cross(up).normalized(), tu = tr.cross(tf).normalized();
+        const Mat4 shoe = Mat4::fromBasis(tf, tu, tr, ank - tu * ankle + tf * (0.032f * H));
+        const Vec3 sh = pelvis + spine * (0.415f * H) + bR * (s * shoulder);
+        const Vec3 el = bend(sh, hand[side], uarm, farm, elbowPole[side], wr);
+        const Mat4 palm = frameFromFwdUp(bR * s + bF * 0.25f, (wr - el).normalized(), wr);
+        if (side == 0) { k.hipL = hipJ; k.kneeL = knee; k.ankL = ank; k.shoeMatL = shoe; k.shoL = sh; k.elbL = el; k.wristL = wr; k.handMatL = palm; k.elbPoleL = elbowPole[0]; }
+        else { k.hipR = hipJ; k.kneeR = knee; k.ankR = ank; k.shoeMatR = shoe; k.shoR = sh; k.elbR = el; k.wristR = wr; k.handMatR = palm; k.elbPoleR = elbowPole[1]; }
     }
-    endPart(10);
-    beginPart(); // nose
-    ring(head + fF * hr * 0.86f + fU * 0.022f, fU, fR * -1.0f, 0.006f, 0.006f, 6, L.skin);
-    ring(head + fF * hr * 0.98f - fU * 0.012f, fU, fR * -1.0f, 0.013f, 0.012f, 6, L.skin, 0.3f);
-    ring(head + fF * hr * 1.10f - fU * 0.018f, fU, fR * -1.0f, 0.003f, 0.004f, 6, L.skin, 0.9f);
-    endPart(6);
-    for (int e = 0; e < 2; e++) { // eyes
-        const Vec3 ec = head + fU * 0.016f + fF * (hr * 0.845f) + fR * ((e ? 1.0f : -1.0f) * hr * 0.34f);
-        beginPart();
-        ring(ec, fU, fR * -1.0f, 0.0085f, 0.0125f, 6, Vec3(0.17f, 0.13f, 0.12f));
-        ring(ec + fF * 0.011f, fU, fR * -1.0f, 0.0070f, 0.0105f, 6, Vec3(0.12f, 0.09f, 0.09f), 0.5f);
-        ring(ec + fF * 0.013f, fU, fR * -1.0f, 0.001f, 0.001f, 6, Vec3(0.12f, 0.09f, 0.09f), 1.0f);
-        endPart(6);
-    }
-    beginPart(); // hair, or a cap
-    const Vec3 hc = L.hat ? L.extra : L.hair;
-    const float drop = (L.longHair && !L.hat) ? 0.19f : 0.045f;
-    const Vec3 back = fF * -0.020f;
-    ring(head + back * 2.2f - fU * drop, fF, fR, hr * 0.55f, hr * 0.78f, 10, L.hair * 0.8f, -0.3f, 0.8f);
-    ring(head + back * 1.7f + fU * 0.010f, fF, fR, hr * 0.92f, hr * 0.92f, 10, L.hair);
-    ring(head + back * 0.6f + fU * (hr * 0.62f), fF, fR, hr * (L.hat ? 1.06f : 0.98f), hr * 0.92f, 10, hc, 0.2f);
-    ring(head + back * 0.5f + fU * (hr * 1.02f), fF, fR, hr * 0.74f, hr * 0.68f, 10, hc, 0.9f);
-    ring(head + back * 0.5f + fU * (hr * 1.26f), fF, fR, hr * 0.08f, hr * 0.08f, 10, hc, 2.5f);
-    endPart(10);
-    beginPart(); // brim
-    const float bz = L.hat ? 1.0f : 0.0f;
-    ring(head + fF * hr * 0.55f + fU * hr * 0.66f, fU, fR * -1.0f, 0.010f * bz, hr * 0.80f * bz, 6, L.extra * 0.8f);
-    ring(head + fF * hr * 1.55f + fU * hr * 0.58f, fU, fR * -1.0f, 0.007f * bz, hr * 0.62f * bz, 6, L.extra * 0.8f);
-    ring(head + fF * hr * 1.62f + fU * hr * 0.58f, fU, fR * -1.0f, 0.001f * bz, hr * 0.4f * bz, 6, L.extra * 0.8f, 0.8f);
-    endPart(6);
+    build22BoneSkeleton(k, bones);
 
-    // ---- bag on the back, or the phone, or the board ----
-    beginPart();
-    const float bg = L.bag ? 1.0f : 0.0f;
-    const Vec3 bc = chest - bF * (0.165f * G) - spine * 0.13f;
-    ring(bc - spine * 0.17f, bF, sR, 0.012f * bg, 0.02f * bg, 8, L.extra, -0.8f);
-    ring(bc - spine * 0.15f, bF, sR, 0.070f * bg, 0.125f * bg, 8, L.extra);
-    ring(bc + spine * 0.12f, bF, sR, 0.062f * bg, 0.118f * bg, 8, L.extra);
-    ring(bc + spine * 0.18f, bF, sR, 0.012f * bg, 0.04f * bg, 8, L.extra, 0.8f);
-    endPart(8);
-
-    const float bd = p.skater ? 1.0f : 0.0f;
-    const Vec3 deckC = p.pos + up * (0.105f + p.air);
-    const float roll = (p.flip > 0.5f && p.air > 0.05f) ? clampf(0.5f - p.airVel / 8.0f, 0.0f, 1.0f) * TAU : 0.0f;
-    const Vec3 dU = up * std::cos(roll) + R * std::sin(roll), dR = F.cross(dU).normalized();
-    beginPart();
-    const float dx[6] = {-0.41f, -0.40f, -0.27f, 0.27f, 0.40f, 0.41f}, dw[6] = {0.02f, 0.075f, 0.100f, 0.100f, 0.075f, 0.02f}, dy[6] = {0.045f, 0.042f, 0.0f, 0.0f, 0.042f, 0.045f};
-    for (int i = 0; i < 6; i++)
-        ring(deckC + F * (dx[i] * bd) + dU * (dy[i] * bd), dU, dR, 0.008f * bd, dw[i] * bd, 8, Vec3(0.16f, 0.15f, 0.15f));
-    endPart(8);
-    for (int a = 0; a < 2; a++) {
-        const Vec3 ax = deckC + F * ((a ? -0.18f : 0.18f) * bd) - dU * (0.052f * bd);
-        beginPart();
-        const float wx[4] = {-0.105f, -0.070f, 0.070f, 0.105f};
-        for (int i = 0; i < 4; i++) {
-            const float r = ((i == 0 || i == 3) ? 0.026f : 0.026f) * bd;
-            ring(ax + dR * (wx[i] * bd), F, dU, r, r, 8, Vec3(0.86f, 0.83f, 0.76f));
-        }
-        endPart(8);
+    if (p.skater) {
+        const float roll = (p.flip > 0.5f && p.air > 0.05f) ? clampf(0.5f - p.airVel / 8.0f, 0.0f, 1.0f) * TAU : 0.0f;
+        p.board = Mat4::translation(p.pos + up * (0.0755f + p.air)) * Mat4::yawMatrix(p.yaw) * Mat4::rotateX(roll);
     }
 }

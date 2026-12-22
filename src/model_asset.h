@@ -11,6 +11,7 @@ struct ModelVertex {
     Vec2 uv{0, 0};
     uint8_t bone[4] = {0, 0, 0, 0};
     float weight[4] = {1, 0, 0, 0};
+    uint8_t region = 0;     // which tint colours it (people)
 };
 struct ModelPart {
     std::string name;

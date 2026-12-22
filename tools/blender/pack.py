@@ -10,7 +10,7 @@ def write(path, parts):
             n = len(d['pos']); ix = d['idx'].ravel(); f.write(name.encode()[:23].ljust(24, b'\0') + struct.pack('<II', n, len(ix)))
             v = np.zeros(n, dtype=[('p', '<f4', 3), ('n', '<i2', 4), ('t', '<i2', 4), ('uv', '<f4', 2), ('b', 'u1', 4), ('w', 'u1', 4)])
             q = lambda a: np.clip(np.round(a * 32767), -32767, 32767).astype(np.int16)
-            v['p'] = d['pos']; v['n'][:, :3] = q(d['nrm']); v['t'] = q(d['tan']); v['uv'] = d['uv']
+            v['p'] = d['pos']; v['n'][:, :3] = q(d['nrm']); v['n'][:, 3] = d['region'] if 'region' in d else 0; v['t'] = q(d['tan']); v['uv'] = d['uv']
             if 'bone' in d:
                 w = np.round(d['weight'] * 255).astype(np.int32); w[:, 0] += 255 - w.sum(1); v['b'] = d['bone']; v['w'] = np.clip(w, 0, 255)
             f.write(v.tobytes()); f.write(ix.astype(np.uint16 if n < 65536 else np.uint32).tobytes())
