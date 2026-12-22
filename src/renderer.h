@@ -21,6 +21,7 @@ public:
 
     bool init(int w, int h, const GraphicsSettings& cfg = GraphicsSettings{});
     void resize(int w, int h);
+    void setRoadSurface(const Material& m) { m_road[0] = m.albedoTex; m_road[1] = m.normalTex; m_road[2] = m.ormTex; }
     void applySettings(const GraphicsSettings& cfg);
     void destroy();
 
@@ -74,7 +75,7 @@ private:
         GLint mvp = -1, model = -1, normalMat = -1, shadowVP0 = -1, shadowVP1 = -1, uvScale = -1;
         GLint albedoTex = -1, normalTex = -1, ormTex = -1, shadowMap0 = -1, shadowMap1 = -1;
         GLint color = -1, roughness = -1, metallic = -1, emissive = -1, normalStrength = -1, alpha = -1;
-        GLint grain = -1, grainTex = -1;
+        GLint grain = -1, worldScale = -1, roadC = -1, roadN = -1, roadO = -1;
         GLint hasAlbedo = -1, hasNormal = -1, hasOrm = -1, alphaCutout = -1, unlit = -1;
         GLint shadowQuality = -1, useNormalMaps = -1, shadowTexel0 = -1, shadowTexel1 = -1;
         GLint sunDir = -1, sunColor = -1, camPos = -1;
@@ -126,7 +127,7 @@ private:
     struct StateCache {
         GLuint prog = 0;
         GLuint vao = 0;
-        GLuint tex[6] = {0, 0, 0, 0, 0, 0};
+        GLuint tex[8] = {};
         int activeUnit = -1;
         int cullBack = -1;   // -1 unknown, 0 disabled, 1 enabled(BACK)
         int blendMode = -1;  // -1 unknown, 0 off, 1 alpha, 2 additive, 3 one_one
@@ -137,14 +138,15 @@ private:
         GLuint matAlbedo = 0, matNormal = 0, matOrm = 0;
         Vec3 matColor{0, 0, 0};
         float matRough = -1.0f, matMetal = -1.0f, matUvScale = -1.0f;
-        int matGrain = -1;
+        int matGrain = -99;
+        float matWorld = -1.0f;
         float matEmissive = -1.0f, matNormStr = -1.0f, matAlpha = -1.0f;
         bool matHasAlbedo = false, matHasNormal = false, matHasOrm = false;
         bool matCutout = false, matUnlit = false;
 
         void reset() {
             prog = 0; vao = 0;
-            for (int i = 0; i < 6; ++i) tex[i] = 0;
+            for (GLuint& t : tex) t = 0;
             activeUnit = -1; cullBack = -1; blendMode = -1; depthTest = -1; depthMask = -1;
             matValid = false;
         }
@@ -277,7 +279,7 @@ private:
     GLuint m_decalVbo = 0;
     size_t m_decalVboCap = 0;
     GLuint m_whiteTex = 0;
-    GLuint m_grainTex = 0;  // stones (RG normal, B height) and concrete pores (A)
+    GLuint m_road[3] = {0, 0, 0};   // asphalt under every road marking (owned by the material library)
     GLuint m_flatNormTex = 0;
     GLuint m_defaultOrmTex = 0;
     GLuint m_blackTex = 0;

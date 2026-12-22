@@ -947,6 +947,7 @@ int main(int argc, char** argv) {
         }
     }
 
+    app.renderer.setRoadSurface(app.mats.get(MAT_ASPHALT));
     if (!app.scriptActive && app.screenshotPath.empty()) {
         app.menu.openTitle();
         app.game.setPaused(true);

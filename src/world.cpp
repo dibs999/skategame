@@ -248,8 +248,8 @@ void emitIntersectionBox(ParkBatcher& b, float x0, float z0, float x1, float z1)
 
 void emitCrosswalk(ParkBatcher& b, float cx, float cz, float spanW, bool barsAlongX) {
     int cell = spatialCell(cx, cz);
-    auto& paint = b.get(cell, MAT_MARBLE_PLAZA, false, LOD_DETAIL);
-    paint.setColor({0.95f, 0.95f, 0.92f}, 0.94f);
+    auto& paint = b.get(cell, MAT_CONCRETE_BOWL, false, LOD_DETAIL);
+    paint.setColor({1.30f, 1.29f, 1.24f}, 0.94f);
     paint.setUVScale(0.5f);
     const int nBars = std::max(4, (int)(spanW / 1.35f));
     const float barLen = 2.6f;

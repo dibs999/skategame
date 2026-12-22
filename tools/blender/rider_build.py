@@ -137,9 +137,11 @@ def hoodie(wd, out, size):
     big = fbm(P, 9, 3, 5); shade = (1 + .13 * ridge + .10 * (big - .5) + .16 * (fz - .5) + .10 * (fl - .5)) * (1 - .30 * seam - .22 * rib * (ribs < -.3) - .18 * line(d_arm, .0020) * isb)
     nrm = height_to_normal(nrm, h, tx); ao2 = np.clip(ao, 0, 1) ** 1.15
     logo = text_mask('KANTSTEIN', 'ui_display.otf', 180); lw = .205; lh_ = lw * logo.shape[0] / logo.shape[1]; lm = stamp(logo, -(z) / lw + .5, (y - .235) / lh_) * (isb & (N[..., 1] < 0)); crack = ss(.30, .42, fbm(P, 420, 3, 31)); lm = lm * (.25 + .75 * crack)
-    bar = ((np.abs(z) < lw / 2) & (np.abs(y - .218) < .0055) & isb & (N[..., 1] < 0)) * (.25 + .75 * crack); hz = (((z + y * 1.0) / .016) % 1 < .5)
+    # Big print on the back, that is the side the camera sees
+    bk = isb & (N[..., 1] > .15); bw = .285; bh = bw * logo.shape[0] / logo.shape[1]; by = .185; lm = np.maximum(lm, stamp(logo, z / bw + .5, (y - by) / bh) * bk * (.25 + .75 * crack)); town = text_mask('VARNHAVEN  SKATE  CLUB', 'ui_display.otf', 120); tw_ = .19; lm = np.maximum(lm, stamp(town, z / tw_ + .5, (y - by + .046) / (tw_ * town.shape[0] / town.shape[1])) * bk * (.25 + .75 * crack)); bar_b = ((np.abs(z) < bw / 2) & ((np.abs(y - by + .016) < .0075) | (np.abs(y - by - bh - .013) < .0075)) & bk) * (.25 + .75 * crack)
+    bar = ((np.abs(z) < lw / 2) & (np.abs(y - .218) < .0055) & isb & (N[..., 1] < 0)) * (.25 + .75 * crack); hz = (((z + y * 1.0) / np.where(bk, .024, .016)) % 1 < .5); bar = np.maximum(bar, bar_b)
     # Four colourways: body, rib/hood lining accents, print
-    ways = [('3a3d43', '303338', 'e8e2d2', 'f2b21d'), ('3f4a36', '353f2e', 'e6dcc0', 'c9a94a'), ('9a9da1', '85888c', '25282c', 'c8402c'), ('7c2b26', '672420', 'ead9b8', 'e9b13a')]
+    ways = [('565b63', '484c53', 'efe9da', 'f2b21d'), ('3f4a36', '353f2e', 'e6dcc0', 'c9a94a'), ('9a9da1', '85888c', '25282c', 'c8402c'), ('7c2b26', '672420', 'ead9b8', 'e9b13a')]
     rough = np.clip(.90 - .05 * ridge - .10 * lm, 0, 1)
     for i, (c, rb, pr, acc) in enumerate(ways):
         cc = mix(np.broadcast_to(srgb(c), P.shape), srgb(rb), rib * .9); cc = cc * shade[..., None]; cc = mix(cc, srgb(c) * 1.75 + .05, np.clip(st, 0, 1) * .55); cc = mix(cc, srgb(pr), lm * .92); cc = mix(cc, np.where(hz[..., None], srgb(acc), srgb('17181a')), bar * .92); cc = mix(cc, srgb(pr) * .92, cordm * 1.0); cc = np.where(teem[..., None], srgb('dedad0' if i != 2 else '2a2c30') * (.92 + .16 * fl)[..., None], cc)

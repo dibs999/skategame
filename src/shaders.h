@@ -81,8 +81,11 @@ uniform float uRoughness;
 uniform float uMetallic;
 uniform float uEmissive;
 uniform float uNormalStrength;
-uniform int uGrain;            // -1 moving things, 0 none, 1 asphalt, 2 concrete, 3 skin
-uniform sampler2D uGrainTex;
+uniform int uGrain;            // -1 moving things, 0 static, 1 road, 3 skin
+uniform float uWorldScale;     // > 0: laid out in world space, tiles per metre
+uniform sampler2D uRoadC;
+uniform sampler2D uRoadN;
+uniform sampler2D uRoadO;
 uniform float uAlpha;
 uniform int uHasAlbedo;
 uniform int uHasNormal;
@@ -314,11 +317,11 @@ vec3 sampleAnalyticalEnv(vec3 dir, vec3 sunDir, float rough) {
     return mix(groundCol, skyGrad, skyMask);
 }
 
-vec3 perturbNormal(vec3 geoN, vec2 uv) {
-    if (uUseNormalMaps == 0 || uHasNormal == 0 || uNormalStrength <= 0.001) return geoN;
-    vec3 mapN = texture(uNormalTex, uv).xyz * 2.0 - 1.0;
-    mapN.xy *= uNormalStrength;
+vec3 perturbNormal(vec3 geoN, vec3 mapN, float strength, vec2 uv, vec3 worldT, vec3 worldB) {
+    mapN = mapN * 2.0 - 1.0;
+    mapN.xy *= strength;
     mapN = safeNorm(mapN, vec3(0.0, 0.0, 1.0));
+    if (uWorldScale > 0.0) return safeNorm(worldT * mapN.x + worldB * mapN.y + geoN * mapN.z, geoN);
 
     float tLen2 = dot(vTangent.xyz, vTangent.xyz);
     if (tLen2 > 0.0625) {
@@ -346,17 +349,37 @@ vec3 perturbNormal(vec3 geoN, vec2 uv) {
 }
 
 void main() {
-    vec4 texSample = (uHasAlbedo != 0) ? texture(uAlbedoTex, vUV) : vec4(1.0);
+    // Surfaces of the city are laid out in world space, so a brick is a brick everywhere: seen from
+    // above on the ground, along the wall on walls. Explicit gradients keep the seams clean.
+    vec2 uv = vUV, gx = dFdx(vUV), gy = dFdy(vUV);
+    vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), worldT = vec3(1.0, 0.0, 0.0), worldB = vec3(0.0, 1.0, 0.0);
+    if (uWorldScale > 0.0) {
+        vec3 flatN = cross(dx, dy);
+        flatN = dot(flatN, flatN) > 1e-14 ? normalize(flatN) : normalize(vNormal);
+        if (dot(flatN, vNormal) < 0.0) flatN = -flatN;
+        if (abs(flatN.y) > 0.62) { worldT = vec3(1.0, 0.0, 0.0); worldB = vec3(0.0, 0.0, -1.0); }
+        else {
+            worldT = cross(vec3(0.0, 1.0, 0.0), flatN);
+            worldT = dot(worldT, worldT) > 1e-6 ? normalize(worldT) : vec3(1.0, 0.0, 0.0);
+            if (abs(worldT.x) > 0.985) worldT = vec3(sign(worldT.x), 0.0, 0.0);
+            else if (abs(worldT.z) > 0.985) worldT = vec3(0.0, 0.0, sign(worldT.z));
+            worldB = vec3(0.0, 1.0, 0.0);
+        }
+        uv = vec2(dot(vWorld, worldT), dot(vWorld, worldB)) * uWorldScale;
+        gx = vec2(dot(dx, worldT), dot(dx, worldB)) * uWorldScale;
+        gy = vec2(dot(dy, worldT), dot(dy, worldB)) * uWorldScale;
+    }
+    vec4 texSample = (uHasAlbedo != 0) ? textureGrad(uAlbedoTex, uv, gx, gy) : vec4(1.0);
     float alpha = texSample.a * uAlpha;
     if (uAlphaCutout != 0 && alpha < 0.45) discard;
     float paint = 0.0;
+    vec2 roadUV = vWorld.xz * vec2(1.0, -1.0) * 0.476;
     if (uGrain == 1) {
-        // The road picture spans several metres: keep its patches, cracks and markings, drop its
-        // blown-up stones. The real ones come from the grain texture below.
-        // Paint is a wide bright area, a pale stone is bright only for itself.
-        vec3 soft = texture(uAlbedoTex, vUV, 3.2).rgb;
-        paint = smoothstep(0.36, 0.52, texSample.r) * smoothstep(0.15, 0.26, soft.r);
-        texSample.rgb = mix(soft, texSample.rgb, max(paint, 0.05));
+        // Markings come from the road picture, everything between them is real asphalt. Paint is a
+        // wide bright area, a pale stone is bright only for itself, and paint wears off the stones.
+        vec3 soft = texture(uAlbedoTex, vUV, 3.2).rgb, road = texture(uRoadC, roadUV).rgb;
+        paint = smoothstep(0.36, 0.52, texSample.r) * smoothstep(0.15, 0.26, soft.r) * smoothstep(0.02, 0.075, road.r + 0.02);
+        texSample.rgb = mix(road * 1.05, texSample.rgb * (0.72 + 3.2 * road.r), paint);
     }
 
     // Albedo textures are uploaded as GL_SRGB8_ALPHA8 (hardware linear decode = 0 ALU!).
@@ -389,13 +412,20 @@ void main() {
     vec3 geoN = safeNorm(vNormal, vec3(0.0, 1.0, 0.0));
     // Cutout cards (foliage) carry transferred canopy normals: keep them on back faces too
     if (!gl_FrontFacing && uAlphaCutout == 0) geoN = -geoN;
-    vec3 N = perturbNormal(geoN, vUV);
+    vec3 N = geoN;
+    if (uUseNormalMaps != 0 && uGrain == 1) {
+        vec3 r = texture(uRoadN, roadUV).xyz * 2.0 - 1.0;
+        N = safeNorm(geoN + vec3(r.x, 0.0, -r.y) * mix(0.9, 0.55, paint), geoN);
+    } else if (uUseNormalMaps != 0 && uHasNormal != 0 && uNormalStrength > 0.001) {
+        N = perturbNormal(geoN, textureGrad(uNormalTex, uv, gx, gy).xyz, uNormalStrength, uv, worldT, worldB);
+    }
 
     float ao = clamp(vColor.a, 0.0, 1.0);
     float rough = clamp(uRoughness, 0.05, 1.0);
     float metal = clamp(uMetallic, 0.0, 1.0);
     if (uHasOrm != 0) {
-        vec3 orm = texture(uOrmTex, vUV, uGrain == 1 ? 3.5 : 0.0).rgb;
+        vec3 orm = uGrain == 1 ? texture(uRoadO, roadUV).rgb : textureGrad(uOrmTex, uv, gx, gy).rgb;
+        if (uGrain == 1) orm.g = mix(orm.g, 0.62, paint);
         ao *= orm.r;
         rough = clamp(orm.g, 0.05, 1.0);
         metal = clamp(orm.b, 0.0, 1.0);
@@ -413,22 +443,6 @@ void main() {
         float stain = smoothstep(0.66, 0.84, vnoise(wp * 0.62 + 31.0)) * smoothstep(0.35, 0.75, mid);
         albedo *= clamp(1.0 + w * amt - stain * 0.20 * amt, 0.55, 1.30);
         rough = clamp(rough - stain * 0.16 + (big - 0.5) * 0.10, 0.05, 1.0);
-    }
-
-    // Fine surface at true scale, level ground only (mips fade it out with distance)
-    if ((uGrain == 1 || uGrain == 2) && geoN.y > 0.55) {
-        vec4 g = texture(uGrainTex, vWorld.xz * 0.625);
-        if (uGrain == 1) {
-            float k = 1.0 - 0.75 * paint;
-            albedo *= mix(1.0, 0.42 + g.b * 1.32, k);
-            rough = clamp(rough + (0.45 - g.b) * 0.25 * k, 0.05, 1.0);
-            if (uUseNormalMaps != 0) {
-                vec2 n = (g.rg * 2.0 - 1.0) * 0.55 * k;
-                N = safeNorm(N + vec3(n.x, 0.0, n.y), N);
-            }
-        } else {
-            albedo *= 0.62 + g.a * 0.76;
-        }
     }
 
     vec3 F0 = mix(vec3(0.04), albedo, metal);
