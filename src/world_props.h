@@ -86,7 +86,7 @@ void addSkyscraperTower(ParkBatcher& b, int cell,
 // stories + grindable front curb/ledge). Facade spans `width` along fwd, faces +right, extends `depth` along -right.
 void addStorefrontBlock(WorldBuildContext& ctx, const Vec3& pos, float yaw,
                         float width = 14.0f, float depth = 8.0f, float height = 9.0f,
-                        int cell = -1);
+                        int cell = -1, bool rideableRoof = false);
 
 // Colorful coastal patio umbrella (MAT_AWNING tinted by tintCol) + round table + 2 chairs along fwd.
 void addCafeUmbrella(WorldBuildContext& ctx, const Vec3& pos, float yaw,

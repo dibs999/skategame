@@ -11,10 +11,9 @@ const std::vector<ModelPart>& props::parts() {
     return p;
 }
 
-void props::add(ParkBatcher& b, int cell, const char* name, const Vec3& pos, float yaw, const Vec3& size, BatchLod lod, const Vec3& tint) {
-    const std::vector<ModelPart>& all = parts();
+static void merge(ParkBatcher& b, int cell, const char* name, const Mat4& at, const Vec3& size, BatchLod lod, const Vec3& tint) {
+    const std::vector<ModelPart>& all = props::parts();
     const size_t n = std::strlen(name);
-    const Mat4 at = Mat4::translation(pos) * Mat4::yawMatrix(yaw) * Mat4::scale(size);
     for (size_t i = 0; i < all.size(); i++) {
         const std::string& s = all[i].name;
         if (s.compare(0, n, name) != 0 || !(s.size() == n || (s.size() == n + 2 && s[n] == '_' && s[n + 1] >= '0' && s[n + 1] <= '9'))) continue;
@@ -33,4 +32,13 @@ void props::add(ParkBatcher& b, int cell, const char* name, const Vec3& pos, flo
         }
         for (unsigned k : all[i].idx) m.idx.push_back(base + k);
     }
+}
+
+void props::add(ParkBatcher& b, int cell, const char* name, const Vec3& pos, float yaw, const Vec3& size, BatchLod lod, const Vec3& tint) {
+    merge(b, cell, name, Mat4::translation(pos) * Mat4::yawMatrix(yaw) * Mat4::scale(size), size, lod, tint);
+}
+
+void props::addTurned(ParkBatcher& b, int cell, const char* name, const Vec3& centre, float yaw, BatchLod lod) {
+    const Mat4 flat = Mat4::fromBasis({0, 1, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, 0});
+    merge(b, cell, name, Mat4::translation(centre) * Mat4::yawMatrix(yaw) * flat * Mat4::translation({0.0f, -0.30f, 0.0f}), {1, 1, 1}, lod, {1, 1, 1});
 }

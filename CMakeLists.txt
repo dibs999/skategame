@@ -29,6 +29,7 @@ set(SKATEGAME_SOURCES
     src/model_asset.cpp
     src/prop_models.cpp
     src/facade.cpp
+    src/loose_props.cpp
     src/vehicle_mesh.cpp
     src/input.cpp
     src/flick_input.cpp

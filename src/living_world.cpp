@@ -885,6 +885,7 @@ void LivingWorld::init(const World& world, const MaterialLibrary& mats) {
 
     // 2) People around the player
     mCrowd.init(world);
+    mLoose.init(world);
 
     // 3) Cache Observatory Hill Hill Bomb Gates & V4 Discoverable Secret Spots
     mRaceGates = world.deathraceGates();
@@ -919,6 +920,7 @@ void LivingWorld::destroy() {
     mSecretAura.destroy();
     mTrafficLanes.clear();
     mCrowd.destroy();
+    mLoose.destroy();
     mRaceGates.clear();
     mSecretSpots.clear();
     mCarCount = 0;
@@ -941,6 +943,13 @@ void LivingWorld::update(float dt, const World& world, const CrowdPlayer& player
     mAiSkatersEnabled = peopleEnabled;
     if (trafficEnabled) updateTraffic(dt, world, player.pos);
     mCrowd.update(dt, world, player, peopleEnabled);
+    mEye = player.camPos;
+    int kind = 0;
+    const float knock = mLoose.update(dt, world, player.pos, player.vel, kind);
+    if (knock > mKnock) {
+        mKnock = knock;
+        mKnockKind = kind;
+    }
     updateSeagulls(dt);
 }
 
@@ -1384,6 +1393,7 @@ void LivingWorld::collectDrawItems(const MaterialLibrary& mats,
 
     // 2. People
     if (mAiSkatersEnabled) mCrowd.collect(mats, outItems);
+    mLoose.collect(mats, mEye, outItems);
 
     // ------------------------------------------------------------------------
     // 3. Soaring Waterfront Seagulls (14 Animated Flapping Gulls)

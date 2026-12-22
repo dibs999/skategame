@@ -17,6 +17,7 @@
 #include "world.h"
 #include "skater_model.h"
 #include "crowd.h"
+#include "loose_props.h"
 
 struct SkitchCarInfo {
     bool found = false;
@@ -34,6 +35,8 @@ public:
     void update(float dt, const World& world, const CrowdPlayer& player,
                 bool trafficEnabled, bool peopleEnabled);
     Crowd& crowd() { return mCrowd; }
+    // Something light was knocked over since the last call: how hard, 0 if nothing
+    float takeKnock(int& kind) { const float k = mKnock; kind = mKnockKind; mKnock = 0.0f; return k; }
 
     SkitchCarInfo findSkitchCar(const Vec3& pos, const Vec3& fwd, float maxDist = 4.6f) const;
     bool getCarRearBumper(int carIdx, Vec3& outPos, Vec3& outDir, float& outSpeed) const;
@@ -167,6 +170,11 @@ private:
     // V4 Discoverable Secret Spot collectible meshes (Golden Skate Deck + Pass 2e2 light beam aura)
     Mesh mSecretDeck;
     Mesh mSecretAura;
+
+    LooseProps mLoose;
+    float mKnock = 0.0f;
+    int mKnockKind = 0;
+    Vec3 mEye;
 
     // Live runtime state for dropper, Hill Bomb & Secret Spots
     bool mDropperActive = false;

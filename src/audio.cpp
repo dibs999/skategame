@@ -1012,6 +1012,21 @@ struct OneShotVoice {
                 duration = 1.18f;
                 pan = 0.0f;
                 break;
+            case AUD_KNOCK: {
+                // Hollow rubber for the cone, dry cardboard for everything else, then it rolls out
+                const bool rubber = surf == SURF_CONCRETE;
+                duration = 0.8f;
+                f1.setCoeffs(rubber ? 520.0f : 900.0f, 1.2f, sr);
+                f2.setCoeffs(rubber ? 1500.0f : 2600.0f, 0.9f, sr);
+                setBurst(rubber ? 60.0f : 48.0f, 0.6f, rubber ? 0.10f : 0.28f, sr);
+                addMode(rubber ? 168.0f : 122.0f, 0.75f, rubber ? 24.0f : 34.0f, sr);
+                addMode(rubber ? 327.0f : 241.0f, 0.42f, rubber ? 31.0f : 40.0f, sr);
+                addHit(0.0f, 1.0f);
+                addHit(0.21f + 0.05f * white(), 0.45f);
+                addHit(0.37f + 0.05f * white(), 0.26f);
+                addHit(0.49f + 0.04f * white(), 0.14f);
+                break;
+            }
             case AUD_WALLRIDE:
                 duration = 0.26f;
                 f1.setCoeffs(surf == SURF_WOOD ? 320.0f : 720.0f,
@@ -1058,6 +1073,10 @@ struct OneShotVoice {
             }
             case AUD_LAND: {
                 mono = strike(t, w) * 0.62f * (0.45f + 0.75f * std::min(1.4f, intensity));
+                break;
+            }
+            case AUD_KNOCK: {
+                mono = strike(t, w) * 0.42f * (0.35f + 0.65f * intensity);
                 break;
             }
             case AUD_GRIND_LOCK: {

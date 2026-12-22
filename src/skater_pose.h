@@ -486,7 +486,8 @@ enum AudioEventType {
     AUD_GATE_PASS,
     AUD_PROP_DROP,
     AUD_MILESTONE,
-    AUD_WALLRIDE
+    AUD_WALLRIDE,
+    AUD_KNOCK                       // cone or cardboard box ridden over
 };
 
 struct AudioEvent {

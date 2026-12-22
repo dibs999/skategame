@@ -4,6 +4,8 @@
 // buildings, props, lawns, water, warp points and traffic lanes clear.
 #include "world_internal.h"
 #include "world_props.h"
+#include "loose_props.h"
+#include "prop_models.h"
 #include <memory>
 
 namespace {
@@ -390,5 +392,74 @@ void buildStreetSpots(WorldBuildContext& ctx, const WorldGroundQuery& ground) {
             built[d]++;
             }
         }
+    }
+
+    // Slalom lines on open ground
+    for (int t = 0, lines = 0; t < 40000 && lines < 16; t++) {
+        const float x = std::round(rng.r(-385.0f, 385.0f)), z = std::round(rng.r(-305.0f, 305.0f));
+        const bool alongX = rng.i(2) == 0;
+        const float hx = alongX ? 8.0f : 2.0f, hz = alongX ? 2.0f : 8.0f, y = R.level[(size_t)Raster::iz(z) * GW + Raster::ix(x)];
+        if (!R.free(x - hx, z - hz, x + hx, z + hz, y, true)) continue;
+        for (int i = -3; i <= 3; i++) {
+            const float a = i * 1.9f, off = 0.06f * rng.r(-1.0f, 1.0f);
+            LooseProps::place(LOOSE_CONE, {x + (alongX ? a : off), y, z + (alongX ? off : a)}, rng.r(0.0f, TAU));
+        }
+        Raster::cells(x - hx - 20, z - hz - 20, x + hx + 20, z + hz + 20, [&](size_t k) { R.reserved[k] = 1; });
+        lines++;
+    }
+    // Leftovers of the trades against walls: pallets, drums, tyres, boxes
+    for (int t = 0, piles = 0; t < 200000 && piles < 46; t++) {
+        const float x = std::round(rng.r(-385.0f, 385.0f)), z = std::round(rng.r(-305.0f, 305.0f));
+        const float y = R.level[(size_t)Raster::iz(z) * GW + Raster::ix(x)];
+        if (!R.free(x - 1.4f, z - 1.4f, x + 1.4f, z + 1.4f, y, false)) continue;
+        // A tall wall right behind it, open ground in front
+        int rot = -1;
+        float gap = 0.0f;
+        for (const SolidBox& s : ctx.world.solids()) {
+            if (s.mx.y < y + 2.6f || s.mn.y > y + 0.3f || (s.mx.x - s.mn.x) * (s.mx.z - s.mn.z) < 14.0f) continue;
+            const bool inX = x > s.mn.x + 1.5f && x < s.mx.x - 1.5f, inZ = z > s.mn.z + 1.5f && z < s.mx.z - 1.5f;
+            if (inX && std::fabs(z - s.mx.z - 2.6f) < 0.8f) { rot = 0; gap = z - s.mx.z; }
+            else if (inX && std::fabs(s.mn.z - z - 2.6f) < 0.8f) { rot = 2; gap = s.mn.z - z; }
+            else if (inZ && std::fabs(x - s.mx.x - 2.6f) < 0.8f) { rot = 3; gap = x - s.mx.x; }
+            else if (inZ && std::fabs(s.mn.x - x - 2.6f) < 0.8f) { rot = 1; gap = s.mn.x - x; }
+            if (rot >= 0) break;
+        }
+        if (rot < 0) continue;
+        const float yaw = rot * PI * 0.5f;
+        const Vec3 u = fwdFromYaw(yaw), v = rightFromYaw(yaw);
+        const int cell = spatialCell(x, z), kind = rng.i(4);
+        auto at = [&](float a, float b, float h) { return Vec3(x, y + h, z) + u * a + v * (b + 0.98f - gap); };
+        auto solid = [&](const Vec3& c, float a, float h, float b) {
+            const Vec3 e(std::fabs(u.x) * a + std::fabs(v.x) * b, h * 0.5f, std::fabs(u.z) * a + std::fabs(v.z) * b);
+            ctx.world.addSolid({c + Vec3(0, h * 0.5f, 0) - e, c + Vec3(0, h * 0.5f, 0) + e, SURF_WOOD});
+        };
+        if (kind == 0 || kind == 1) {
+            const int n = 2 + rng.i(3);
+            for (int i = 0; i < n; i++) props::add(ctx.batcher, cell, "own_pallet", at(rng.r(-0.03f, 0.03f), -0.35f + rng.r(-0.03f, 0.03f), i * 0.145f), yaw + rng.r(-0.03f, 0.03f), {1, 1, 1}, LOD_OBSTACLE);
+            solid(at(0.0f, -0.35f, 0.0f), 0.60f, n * 0.145f, 0.40f);
+            const Vec3 a = at(-0.6f, 0.05f, n * 0.145f + 0.01f), b = at(0.6f, 0.05f, n * 0.145f + 0.01f);
+            ctx.world.addEdge({a, b, {0, 1, 0}, EDGE_LEDGE, -1, -1});
+            LooseProps::place(LOOSE_BOX, at(1.05f, -0.30f, 0.0f), yaw + rng.r(-0.6f, 0.6f));
+            if (kind == 1) LooseProps::place(LOOSE_BAG, at(-1.05f, -0.35f, 0.0f), rng.r(0.0f, TAU));
+        } else if (kind == 2) {
+            const Vec3 tints[4] = {{1, 1, 1}, {1.9f, 0.75f, 0.35f}, {0.9f, 1.3f, 0.8f}, {2.2f, 1.7f, 0.5f}};
+            const int n = 2 + rng.i(2);
+            for (int i = 0; i < n; i++) {
+                const Vec3 p = at(-0.75f + i * 0.70f, -0.45f + 0.10f * (i & 1), 0.0f);
+                props::add(ctx.batcher, cell, "prop_barrel_03", p, rng.r(0.0f, TAU), {0.95f, 0.98f, 0.95f}, LOD_OBSTACLE, tints[rng.i(4)]);
+                solid(p, 0.30f, 0.90f, 0.30f);
+            }
+            LooseProps::place(LOOSE_BAG, at(0.2f, 0.55f, 0.0f), rng.r(0.0f, TAU));
+        } else {
+            const int n = 2 + rng.i(3);
+            // Tyres lie flat: the model stands, so it is turned on its side by its own axes
+            for (int i = 0; i < n; i++) props::addTurned(ctx.batcher, cell, "prop_old_tyre", at(-0.4f + rng.r(-0.04f, 0.04f), -0.40f + rng.r(-0.04f, 0.04f), 0.08f + i * 0.165f), rng.r(0.0f, TAU));
+            solid(at(-0.4f, -0.40f, 0.0f), 0.28f, n * 0.165f, 0.28f);
+            LooseProps::place(LOOSE_BOX, at(0.55f, -0.40f, 0.0f), yaw + rng.r(-0.6f, 0.6f));
+            LooseProps::place(LOOSE_BOX, at(0.62f, 0.25f, 0.0f), yaw + rng.r(-0.9f, 0.9f));
+        }
+        R.block(x - 1.4f, z - 1.4f, x + 1.4f, z + 1.4f);
+        Raster::cells(x - 9, z - 9, x + 9, z + 9, [&](size_t k) { R.solid[k] = 1; });
+        piles++;
     }
 }

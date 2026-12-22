@@ -4,6 +4,7 @@
 #include "vehicle_mesh.h"
 #include "prop_models.h"
 #include "facade.h"
+#include "loose_props.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -96,8 +97,10 @@ struct LocalFrame {
 // rooftop water towers, helipads, billboards & spires.
 void addSkyscraperTower(ParkBatcher& b, int cell,
                         const Vec3& basePos, float wX, float wZ, float totalH,
-                        const Vec3& glassTint, const Vec3& pierTint,
+                        const Vec3& glassHue, const Vec3& pierTint,
                         int style, unsigned& seed) {
+    const float grey = glassHue.dot({0.30f, 0.59f, 0.11f});
+    const Vec3 glassTint = Vec3(grey, grey, grey).lerp(glassHue, 0.45f);
     auto& glass = b.get(cell, MAT_GLASS_TOWER, false, LOD_MACRO);
     auto& conc  = b.get(cell, MAT_ARCH_CONCRETE, false, LOD_MACRO);
     auto& brick = b.get(cell, MAT_BRICK, false, LOD_MACRO);
@@ -455,7 +458,9 @@ void addDumpster(ParkBatcher& b, World& w, int cell,
     const unsigned h = (unsigned)(std::fabs(pos.x) * 11.0f + std::fabs(pos.z) * 5.0f);
     props::add(b, c, "prop_trashbag", f.pt(-1.42f, 0.0f, 0.18f), yaw + 0.8f);
     if (h & 1u) props::add(b, c, "prop_trashbag", f.pt(-1.62f, 0.0f, -0.32f), yaw + 2.6f, {1.15f, 0.85f, 1.1f});
-    if (h & 2u) props::add(b, c, "prop_cardboard_box_01", f.pt(1.48f, 0.0f, 0.05f), yaw + 0.5f);
+    if (h & 2u) LooseProps::place(LOOSE_BOX, f.pt(1.48f, 0.0f, 0.05f), yaw + 0.5f);
+    if (h & 8u) LooseProps::place(LOOSE_BOX, f.pt(1.60f, 0.0f, 0.75f), yaw + 1.9f);
+    LooseProps::place(LOOSE_BAG, f.pt(-1.75f, 0.0f, 0.75f), yaw + 0.3f);
     if (h & 4u) props::add(b, c, "prop_metal_trash_can", f.pt(1.62f, 0.0f, -0.45f), yaw + 1.2f);
 
     addRotatedSolid(w, pos + Vec3(0, 0.66f, 0), yaw, halfL + 0.05f, 0.66f, halfD + 0.05f, SURF_METAL);
@@ -905,7 +910,6 @@ void addSkateShopFacade(ParkBatcher& b, World& w, int cell,
     facade::Style loft;
     loft.office = true;
     for (float wx : {-halfW * 0.62f, halfW * 0.62f}) facade::window(b, c, f.pt(wx, height - 1.35f, 0.0f), f.fwd, f.right, 2.4f, 1.7f, 2u, loft);
-    facade::roof(b, c, f.pt(0.0f, height + 0.56f, -halfD), f.fwd, f.right, halfW + 0.2f, halfD + 0.2f, {0.88f, 0.86f, 0.82f}, 3u);
 
     // Prominent un-mirrored Varnhaven Skate Shop Storefront Signboard (MAT_SIGN_SKATESHOP!)
     const float signW = std::min(width * 0.62f, 8.2f);
@@ -946,7 +950,7 @@ void addSkateShopFacade(ParkBatcher& b, World& w, int cell,
 // ============================================================================
 
 void addStorefrontBlock(WorldBuildContext& ctx, const Vec3& pos, float yaw,
-                        float width, float depth, float height, int cell) {
+                        float width, float depth, float height, int cell, bool rideableRoof) {
     ParkBatcher& b = ctx.batcher;
     World& w = ctx.world;
     LocalFrame f(pos, yaw);
@@ -1088,7 +1092,7 @@ void addStorefrontBlock(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     conc.orientedBox(f.pt(0.0f, H - 0.16f, -halfD), f.fwd, f.up, f.right, {halfW + 0.08f, 0.16f, halfD + 0.08f}, true, 0.80f);
     for (float x = -halfW + 0.2f; x <= halfW - 0.2f; x += 0.62f)
         conc.orientedBox(f.pt(x, H - 0.12f, 0.15f), f.fwd, f.up, f.right, {0.07f, 0.12f, 0.09f}, true, 0.75f);
-    facade::roof(b, c, f.pt(0.0f, H + 0.20f, -halfD), f.fwd, f.right, halfW + 0.10f, halfD + 0.10f, {0.90f, 0.88f, 0.82f}, hSeed);
+    if (!rideableRoof) facade::roof(b, c, f.pt(0.0f, H + 0.20f, -halfD), f.fwd, f.right, halfW + 0.10f, halfD + 0.10f, {0.90f, 0.88f, 0.82f}, hSeed);
 
     // 5) Grindable Street-Front Concrete Storefront Curb / Bench Ledge (+chrome angle-iron coping!)
     const float curbH = 0.38f;
@@ -1311,6 +1315,9 @@ void addParkedCar(WorldBuildContext& ctx, const Vec3& pos, float yaw,
             dst.v[i].col.z *= tint.z;
         }
     };
+    if (h % 6u == 3u && &m == &models[VEHICLE_HATCH]) {     // somebody looks after theirs
+        props::add(b, c, "prop_covered_car", pos, yaw, {m.halfLen / 2.19f, (m.height + 0.03f) / 1.41f, m.halfWidth / 0.895f}, LOD_OBSTACLE, {1.5f, 1.5f, 1.55f});
+    } else {
     put(MAT_CAR_PAINT, m.body, at, paintCol, true, LOD_OBSTACLE);
     put(MAT_CAR_PAINT, m.glass, at, {0.10f, 0.12f, 0.14f}, true, LOD_OBSTACLE);
     put(MAT_SKIN, m.trim, at, {0.13f, 0.13f, 0.14f}, true, LOD_OBSTACLE);
@@ -1319,6 +1326,7 @@ void addParkedCar(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     put(MAT_CAR_PAINT, m.head, at, {0.92f, 0.90f, 0.84f}, false, LOD_DETAIL);
     put(MAT_CAR_PAINT, m.tail, at, {0.72f, 0.10f, 0.08f}, false, LOD_DETAIL);
     for (float ax : {m.frontAxle, m.rearAxle}) put(MAT_CAR_PAINT, m.axle, at * Mat4::translation({ax, m.wheelR, 0.0f}), {0.85f, 0.85f, 0.85f}, true, LOD_OBSTACLE);
+    }
 
     // Collision in two steps, roof edges can be ground
     LocalFrame f(pos, yaw);

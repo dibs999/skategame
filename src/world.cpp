@@ -5,6 +5,7 @@
 //   - Orchestrates all 5 parallel district modules + expanded coastal backdrop
 #include "world.h"
 #include "world_internal.h"
+#include "loose_props.h"
 #include "world_props.h"
 #include "spatial_grid.h"
 #include <algorithm>
@@ -1245,6 +1246,7 @@ void World::clearDynamicProps() {
 
 void World::build(const MaterialLibrary& lib) {
     destroy();
+    LooseProps::clearPlaced();
 
     setParkBounds(World::WORLD_MIN_X, World::WORLD_MAX_X,
                   World::WORLD_MIN_Z, World::WORLD_MAX_Z);

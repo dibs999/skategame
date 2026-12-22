@@ -4364,6 +4364,9 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     m_audio.reverbAmount  = world.reverbAt(m_pos.x, m_pos.y, m_pos.z);
     if (living && m_trafficEnabled) {
         living->nearestCarInfo(m_pos, m_audio.nearbyCarDist, m_audio.nearbyCarSpeed);
+        int what = 0;
+        const float knock = living->takeKnock(what);
+        if (knock > 0.0f) m_audio.pushEvent(AUD_KNOCK, knock, what == LOOSE_CONE ? SURF_CONCRETE : SURF_WOOD);
     } else {
         m_audio.nearbyCarDist = 999.0f;
         m_audio.nearbyCarSpeed = 0.0f;

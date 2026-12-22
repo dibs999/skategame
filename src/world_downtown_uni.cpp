@@ -1089,9 +1089,9 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
 
         // ---- California Retail Storefront Rows w/ Striped Awnings (MAT_STOREFRONT_1 + MAT_AWNING) ----
         // 1) West Varnhaven Ave Retail Row North of Skate Shop (faces East +X into Civic Plaza)
-        world_props::addStorefrontBlock(ctx, {-76.2f, 0.0f,  -6.5f}, -PI * 0.5f, 13.0f, 7.4f, 9.2f);
+        world_props::addStorefrontBlock(ctx, {-76.2f, 0.0f,  -6.5f}, -PI * 0.5f, 13.0f, 7.4f, 9.2f, -1, true);
         // 2) West Varnhaven Ave Retail Row South of Skate Shop (faces East +X toward Spawn Plaza, 18m clear of Warp #1!)
-        world_props::addStorefrontBlock(ctx, {-76.2f, 0.0f,  25.5f}, -PI * 0.5f, 10.5f, 7.2f, 8.4f);
+        world_props::addStorefrontBlock(ctx, {-76.2f, 0.0f,  25.5f}, -PI * 0.5f, 10.5f, 7.2f, 8.4f, -1, true);
         // 3) North Downtown Surf & Coffee Block along Memorial Way (faces South +Z between Triple-Set & Civic Terrace)
         world_props::addStorefrontBlock(ctx, {-49.0f, 0.0f, -43.5f},  0.0f,      10.5f, 7.0f, 9.6f);
         // 4) South-East Retail & Café Block along Parkway Promenade (faces West -X into South Plaza)
@@ -1478,7 +1478,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
             ctx.addHF(-82.7f, 27.8f, -76.9f, 30.2f, HF_QP_POS_Z, yS2, 1.35f, 0.94f, SURF_WOOD, true);
             chrom.cylinder({-82.7f, yS2 + 1.38f, 30.2f}, {-76.9f, yS2 + 1.38f, 30.2f}, 0.044f, 10, true);
             ctx.addEdge({{-82.7f, yS2 + 1.39f, 30.2f}, {-76.9f, yS2 + 1.39f, 30.2f}, {0.0f, 0.92f, -0.39f}, EDGE_COPING, -1, -1});
-            addBankX(ctx, -78.6f, -76.2f, 22.8f, 26.6f, yS2, yS2 + 0.72f, MAT_SKATELITE, {0.98f, 0.94f, 0.87f}, true, SURF_WOOD);
+            addBankX(ctx, -78.6f, -76.23f, 22.8f, 26.6f, yS2, yS2 + 0.72f, MAT_SKATELITE, {0.98f, 0.94f, 0.87f}, true, SURF_WOOD);
             ctx.addGap({{-76.4f, 2.5f, 21.5f}, {-69.0f, 13.5f, 28.0f}, "ROOFTOP CAVEMAN DROP", 1150});
         }
 
