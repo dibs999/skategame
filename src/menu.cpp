@@ -165,10 +165,10 @@ void PauseMenu::buildRows(GameSettings& s) {
         slider("FIELD OF VIEW", &g->fovOffsetDeg, -10.0f, 15.0f, 1.0f, "%+.0f deg", 1, "Wider shows more and feels faster.");
         slider("HANDHELD SHAKE", &g->cameraShakeScale, 0.0f, 1.5f, 0.05f, "%.0f %%", 100, "Landings, bumps and the filmer's hand.");
         head("ON SCREEN");
-        pick("HUD", &g->hudMode, {"OFF", "MINIMAL", "FULL"}, "Full adds speed, stance and the map.");
+        pick("HUD", &g->hudMode, {"OFF", "MINIMAL", "FULL"}, "Full adds speed and stance.");
         toggle("FLICK PAD", &g->showFlickAnalyzer, "Shows what your hand is doing.");
         toggle("TRICK LIST", &g->showTrickFeed, "Earlier tricks of the running line.");
-        toggle("MAP CORNER", &g->showMinimap, "Part of the full HUD.");
+        toggle("MINI MAP", &g->showMinimap, "Turns with you and zooms out with speed.");
         toggle("FIRST STEPS", &g->showWhisperHints, "Short lessons at the start of a session.");
         pick("SPEED IN", &g->speedUnit, {"KM/H", "MPH"}, "");
         toggle("TRAFFIC", &g->trafficEnabled, "Cars on the roads. You can hold on to them.");

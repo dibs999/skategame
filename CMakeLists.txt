@@ -22,6 +22,7 @@ set(SKATEGAME_SOURCES
     src/world_dam_suburbs.cpp
     src/world_harbor_island.cpp
     src/world_northside.cpp
+    src/world_spots.cpp
     src/living_world.cpp
     src/crowd.cpp
     src/input.cpp

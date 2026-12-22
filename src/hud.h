@@ -31,6 +31,7 @@ private:
     void drawPrompts(const HudTelemetry& t);
     void drawLessons(const HudTelemetry& t, const GameSettings& s);
     void drawSlam(const HudTelemetry& t);
+    void drawMiniMap(const HudTelemetry& t);
     void drawFullExtras(const HudTelemetry& t, const GameSettings& s);
     void drawBalance(const HudTelemetry& t);
 
@@ -43,6 +44,8 @@ private:
     float time_ = 0.0f, dt_ = 0.0f;
     float shownScore_ = 0.0f;
     float lineAlpha_ = 0.0f;
+    float mapYaw_ = 0.0f, mapSpan_ = 120.0f;
+    bool mapInit_ = false;
     float trickAge_ = 10.0f;
     char trick_[96] = {};
     float padAlpha_ = 0.0f;

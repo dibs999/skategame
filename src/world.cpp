@@ -533,6 +533,7 @@ void World::destroy() {
     m_solids.clear();
     m_edges.clear();
     m_gaps.clear();
+    m_streetSpots.clear();
     m_warps.clear();
     m_floodlights.clear();
     m_trafficLanes.clear();
@@ -1284,6 +1285,13 @@ void World::build(const MaterialLibrary& lib) {
 
     // 3) Build expanded coastal seawall promenade, North Skyline, Red Bay Bridge, coastal cliffs & Pacific Ocean
     world_props::buildVarnhavenBackdrop(ctx, lib);
+
+    // 3b) Fill the open areas with street spots, clear of roads, water and the warp points
+    {
+        WorldGroundQuery q{isAsphaltSurface, isOpenOceanRegion,
+            {{-58, 24}, {64, -132}, {22.7f, -26}, {55, 46}, {-8, 104}, {-162, -118}, {-290, -286}, {206, 88}, {358, -290}, {-192, 99}}};
+        buildStreetSpots(ctx, q);
+    }
 
     // 4) Record static primitive rollback counts (for O(1) Object Dropper clearDynamicProps!)
     //    and build all 5 O(1) CSR spatial hash grids (84x68 10m cells across 800m x 640m)!

@@ -728,3 +728,11 @@ void addGlassTower(WorldBuildContext& ctx, float cx, float cz, float w, float h,
 
 // Northside Terraces skate lot north of Foothill Blvd:
 void buildNorthsideInfill(WorldBuildContext& ctx);
+
+// Street spots on every open area of the finished city (world_spots.cpp)
+struct WorldGroundQuery {
+    bool (*road)(float x, float z);
+    bool (*water)(float x, float z);
+    std::vector<Vec2> keepClear;    // warp points
+};
+void buildStreetSpots(WorldBuildContext& ctx, const WorldGroundQuery& ground);

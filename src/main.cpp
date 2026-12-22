@@ -307,6 +307,18 @@ void runScriptFrame(App& app) {
             app.scriptStroke = Vec2{num(c, 0, 0.0f), num(c, 1, 0.0f)} * (1.0f / (210.0f * (float)n));
         } else if (c.op == "menu") {
             if (a0 == "title") app.menu.openTitle(); else if (a0 == "close") app.menu.close(); else app.menu.open((int)num(c, 0, 0.0f));
+        } else if (c.op == "spots") {
+            for (const auto& s : app.world.streetSpots())
+                std::printf("spot %-15s %7.1f %5.2f %7.1f yaw %.2f half %.1f\n", s.design, s.pos.x, s.pos.y, s.pos.z, s.yaw, s.halfLen);
+        } else if (c.op == "atspot") {
+            // atspot <index> <metres before the spot> <speed> [lateral]: roll at a street spot
+            const auto& all = app.world.streetSpots();
+            if (!all.empty()) {
+                const auto& s = all[(size_t)num(c, 0, 0.0f) % all.size()];
+                const Vec3 f = fwdFromYaw(s.yaw), r = rightFromYaw(s.yaw);
+                const Vec3 p = s.pos - f * (s.halfLen + num(c, 1, 6.0f)) + r * num(c, 3, 0.0f);
+                app.game.setTestState(p, f * num(c, 2, 6.0f), s.yaw, app.world);
+            }
         } else if (c.op == "crowdcam") {
             // Close-up of person <i> from a fixed offset
             app.crowdCam = (int)num(c, 0, -1.0f);

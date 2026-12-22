@@ -1539,6 +1539,7 @@ bool Game::tryLockGrindOrLip(const World& world) {
 
     // Check for Coping Lip Trick / Stall on bowl / quarterpipe coping!
     Vec2 tilt = m_flick.active() ? m_flick.stickPos() : Vec2{in.steer, (in.manualFrontHeld ? 0.7f : 0.0f) - (in.manualBackHeld ? 0.7f : 0.0f)};
+    if (e.type == EDGE_COPING && tangSpd < 2.8f && !wantsLock) return false; // stalls are a choice
     if (e.type == EDGE_COPING && tangSpd < 2.8f && std::fabs(m_vel.y) < 4.0f &&
         (grabbing || align < 0.45f || in.manualBackHeld || in.manualFrontHeld)) {
         m_state = S_LIP;
@@ -3198,6 +3199,16 @@ void Game::updateGrind(float dt, const World& world) {
         int nextIdx = atB ? e.nextEdge : e.prevEdge;
         Vec3 exitPt = atB ? e.b : e.a;
 
+        // The next edge has to carry on roughly straight: kinks and curved coping do, the corner
+        // of a ledge does not
+        const Vec3 heading = edgeDir * (atB ? 1.0f : -1.0f);
+        auto carriesOn = [&](int idx) {
+            const GrindEdge& ne = edges[(size_t)idx];
+            Vec3 d = (ne.a.dist(exitPt) <= ne.b.dist(exitPt)) ? (ne.b - ne.a) : (ne.a - ne.b);
+            return d.normalized().dot(heading) > 0.62f;
+        };
+        if (nextIdx >= 0 && nextIdx < (int)edges.size() && !carriesOn(nextIdx)) nextIdx = -1;
+
         // Geometric fallback if prevEdge/nextEdge wasn't linked explicitly
         if (nextIdx < 0) {
             float bestD = 0.22f;
@@ -3206,7 +3217,7 @@ void Game::updateGrind(float dt, const World& world) {
                 float da = edges[i].a.dist(exitPt);
                 float db = edges[i].b.dist(exitPt);
                 float d = std::min(da, db);
-                if (d < bestD) { bestD = d; nextIdx = i; }
+                if (d < bestD && carriesOn(i)) { bestD = d; nextIdx = i; }
             }
         }
 
@@ -3308,6 +3319,12 @@ void Game::updateLip(float dt, const World& world) {
     const bool lipPop = in.popPressed || lipFlick.triggered;
     if (lipPop || (m_lipTimer > 0.25f && (in.pushTap || in.moveY > 0.65f))) {
         exitLip(lipPop, world);
+        return;
+    }
+    const bool holding = in.grabLeftHeld || in.grabRightHeld || in.manualBackHeld || in.manualFrontHeld ||
+                         (m_flick.active() && m_flick.stickPos().len() > 0.22f);
+    if (!holding && m_lipTimer > 0.55f) { // let go: drop back in
+        exitLip(false, world);
         return;
     }
     if (m_lipKind == LIP_HANDPLANT && !in.grabLeftHeld && !in.grabRightHeld && m_lipTimer > 0.25f) {

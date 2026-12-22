@@ -60,43 +60,76 @@ void Hud::destroy() {
 }
 
 void Hud::buildMap(const World& world) {
-    // 1 px = 2 m over the 800 x 640 m world
-    constexpr int W = 400, H = 320;
-    std::vector<unsigned char> px((size_t)W * H * 4);
+    // 1 px = 0.5 m over the 800 x 640 m world, read from the surface the wheels roll on
+    constexpr int W = 1600, H = 1280;
+    constexpr float M = 0.5f;
     std::vector<float> ys((size_t)W * H);
-    std::vector<SupportInfo> info((size_t)W * H);
+    std::vector<uint8_t> kind((size_t)W * H); // 0 ground 1 water 2 curved 3 road 4 wood 5 roof 6 low top
     for (int j = 0; j < H; j++) {
         for (int i = 0; i < W; i++) {
-            const float x = World::WORLD_MIN_X + (i + 0.5f) * 2.0f;
-            const float z = World::WORLD_MIN_Z + (j + 0.5f) * 2.0f;
-            info[(size_t)j * W + i] = world.supportInfo(x, z, 70.0f);
-            ys[(size_t)j * W + i] = info[(size_t)j * W + i].y;
+            const SupportInfo s = world.supportInfo(World::WORLD_MIN_X + (i + 0.5f) * M, World::WORLD_MIN_Z + (j + 0.5f) * M, 70.0f);
+            const size_t k = (size_t)j * W + i;
+            ys[k] = s.y;
+            uint8_t c = 0;
+            if (s.y < -0.5f && !s.onBowl && !s.onRamp) c = 1;
+            else if (s.onBowl || (s.onRamp && s.normal.y < 0.97f)) c = 2;
+            else if (s.surf == SURF_ASPHALT) c = 3;
+            else if (s.y > 5.5f && !s.onRamp) c = 5;
+            else if (s.surf == SURF_WOOD) c = 4;
+            kind[k] = c;
         }
     }
-    auto yAt = [&](int i, int j) { return ys[(size_t)std::clamp(j, 0, H - 1) * W + std::clamp(i, 0, W - 1)]; };
+    auto at = [&](int i, int j) { return (size_t)std::clamp(j, 0, H - 1) * W + std::clamp(i, 0, W - 1); };
+    const Vec3 base[7] = {{0.880f, 0.855f, 0.795f}, {0.205f, 0.385f, 0.425f}, {0.955f, 0.715f, 0.130f}, {0.640f, 0.625f, 0.590f},
+                          {0.830f, 0.650f, 0.420f}, {0.440f, 0.425f, 0.400f}, {0.93f, 0.91f, 0.86f}};
+    std::vector<unsigned char> px((size_t)W * H * 4);
     for (int j = 0; j < H; j++) {
         for (int i = 0; i < W; i++) {
-            const SupportInfo& s = info[(size_t)j * W + i];
-            const float y = s.y;
-            Vec3 c = BONE_2;
-            if (y < -0.5f && !s.onBowl && !s.onRamp) c = SEA * 0.85f;
-            else if (s.onBowl || (s.onRamp && s.normal.y < 0.97f)) c = CURB;
-            else if (s.surf == SURF_ASPHALT) c = {0.56f, 0.545f, 0.515f};
-            else if (s.surf == SURF_GRASS)   c = {0.70f, 0.71f, 0.56f};
-            else if (s.surf == SURF_WOOD)    c = {0.80f, 0.60f, 0.36f};
-            // Relief from the height difference towards the light, tall solids read as buildings
-            const float slope = clampf((yAt(i - 1, j - 1) - yAt(i + 1, j + 1)) * 0.05f, -0.24f, 0.24f);
-            const bool building = y > 5.5f && s.normal.y > 0.99f && !s.onRamp;
-            if (building) c = c * 0.62f + INK * 0.20f;
-            c = c * (1.0f - slope);
-            unsigned char* p = &px[((size_t)j * W + i) * 4];
+            const size_t k = at(i, j);
+            Vec3 c = base[kind[k]];
+            // Relief lit from the north-west
+            const float slope = (ys[at(i - 1, j - 1)] - ys[at(i + 1, j + 1)]);
+            c = c * (1.0f - clampf(slope * (kind[k] == 2 ? 0.16f : 0.10f), -0.20f, 0.26f));
+            // Things that stand up throw a short shadow and get an outline
+            float shade = 0.0f;
+            for (int d = 1; d <= 7; d++) {
+                const float up = ys[at(i - d, j - d)] - ys[k];
+                if (up > d * 0.30f && kind[at(i - d, j - d)] != 1) shade = std::max(shade, clampf(up / 5.0f, 0.15f, 0.40f));
+            }
+            c = c * (1.0f - shade);
+            const float e = std::max(std::fabs(ys[at(i + 1, j)] - ys[k]), std::fabs(ys[at(i, j + 1)] - ys[k]));
+            if (e > 0.12f && kind[k] != 2 && kind[k] != 1) c = c * (e > 2.0f ? 0.45f : 0.72f);
+            // Shoreline: light rim, then depth
+            if (kind[k] == 1) {
+                int near = 9;
+                for (int d = 1; d < 9 && near == 9; d++)
+                    if (kind[at(i - d, j)] != 1 || kind[at(i + d, j)] != 1 || kind[at(i, j - d)] != 1 || kind[at(i, j + d)] != 1) near = d;
+                c = (near <= 2) ? Vec3(0.62f, 0.73f, 0.73f) : c * (1.0f + (9 - near) * 0.022f);
+            }
+            unsigned char* p = &px[k * 4];
             p[0] = (unsigned char)(clampf(c.x, 0, 1) * 255.0f);
             p[1] = (unsigned char)(clampf(c.y, 0, 1) * 255.0f);
             p[2] = (unsigned char)(clampf(c.z, 0, 1) * 255.0f);
             p[3] = 255;
         }
     }
-    mapTex_ = Texture::createRGBA(W, H, px.data(), false, true, false);
+    // Rails, ledges and coping as fine lines
+    for (const GrindEdge& e : world.edges()) {
+        const float len = e.a.dist(e.b);
+        const int n = std::max(1, (int)(len / 0.35f));
+        const Vec3 ink = (e.type == EDGE_RAIL) ? BRICK : INK;
+        for (int s = 0; s <= n; s++) {
+            const Vec3 q = e.a.lerp(e.b, (float)s / n);
+            const int i = (int)((q.x - World::WORLD_MIN_X) / M), j = (int)((q.z - World::WORLD_MIN_Z) / M);
+            if (i < 0 || j < 0 || i >= W || j >= H) continue;
+            unsigned char* p = &px[at(i, j) * 4];
+            const float f = (e.type == EDGE_RAIL) ? 0.85f : 0.45f;
+            p[0] = (unsigned char)lerpf(p[0], ink.x * 255.0f, f);
+            p[1] = (unsigned char)lerpf(p[1], ink.y * 255.0f, f);
+            p[2] = (unsigned char)lerpf(p[2], ink.z * 255.0f, f);
+        }
+    }
+    mapTex_ = Texture::createRGBA(W, H, px.data(), true, true, false);
 }
 
 void Hud::draw(const HudTelemetry& t, const GameSettings& settings, PauseMenu* menu, int w, int h, float dt) {
@@ -117,6 +150,7 @@ void Hud::draw(const HudTelemetry& t, const GameSettings& settings, PauseMenu* m
 
     if (settings.gameplay.hudMode > 0 || t.dropperActive || t.activeMode != 0) {
         if (settings.gameplay.hudMode == 2) drawFullExtras(t, settings);
+        if (settings.gameplay.showMinimap && !t.slamClinicActive) drawMiniMap(t);
         drawPlace(t);
         drawMode(t);
         drawNotices(t);
@@ -250,9 +284,10 @@ void Hud::drawPlace(const HudTelemetry& t) {
     if (t.districtBannerTimer <= 0.0f || !t.districtName[0]) return;
     const float a = fade(t.districtBannerTimer, 0.6f);
     const float sz = 46.0f * u_;
-    curbStripes(qb_, m_, m_ + 4.0f * u_, 10.0f * u_, 66.0f * u_, 18.0f * u_, col(CURB, a), col(INK, a));
-    fonts_.display.draw(qb_, m_ + 22.0f * u_, m_, sz, col(BONE, a), t.districtName, true);
-    fonts_.text.draw(qb_, m_ + 23.0f * u_, m_ + sz + 3.0f * u_, 16.0f * u_, col(BONE, 0.85f * a), t.districtSub, true);
+    const float x = m_ + 172.0f * u_;
+    curbStripes(qb_, x, m_ + 4.0f * u_, 10.0f * u_, 66.0f * u_, 18.0f * u_, col(CURB, a), col(INK, a));
+    fonts_.display.draw(qb_, x + 22.0f * u_, m_, sz, col(BONE, a), t.districtName, true);
+    fonts_.text.draw(qb_, x + 23.0f * u_, m_ + sz + 3.0f * u_, 16.0f * u_, col(BONE, 0.85f * a), t.districtSub, true);
 }
 
 // ---- Top centre: running challenge ----
@@ -428,7 +463,83 @@ void Hud::drawBalance(const HudTelemetry& t) {
     qb_.rect(w_ * 0.5f + b * bw * 0.5f - 4.0f * u_, y - 6.0f * u_, 8.0f * u_, 17.0f * u_, col(std::fabs(b) > 0.7f ? BRICK : CURB));
 }
 
-// ---- Full HUD: speed, stance, map ----
+// ---- Mini map: round, heading up, zooms out with speed ----
+
+void Hud::drawMiniMap(const HudTelemetry& t) {
+    if (!mapTex_.id) return;
+    if (!mapInit_) { mapYaw_ = t.playerYaw; mapInit_ = true; }
+    mapYaw_ = dampAngle(mapYaw_, t.playerYaw, 5.0f, dt_);
+    mapSpan_ = dampf(mapSpan_, 78.0f + clampf(t.speedKmh * 1.5f, 0.0f, 90.0f), 1.6f, dt_); // metres across
+
+    const float r = 72.0f * u_;
+    const Vec2 c{m_ + r + 4.0f * u_, m_ + r + 4.0f * u_};
+    const float cy = std::cos(mapYaw_), sy = std::sin(mapYaw_), scale = 2.0f * r / mapSpan_;
+    // Screen offset <-> world offset: up on the map is where the skater is heading
+    auto toScreen = [&](float dx, float dz) { return Vec2{(-dx * sy + dz * cy) * scale, -(dx * cy + dz * sy) * scale}; };
+    auto uvAt = [&](Vec2 o) {
+        const float right = o.x / scale, fwd = -o.y / scale;
+        return Vec2{(t.playerX + fwd * cy - right * sy - World::WORLD_MIN_X) / 800.0f, (t.playerZ + fwd * sy + right * cy - World::WORLD_MIN_Z) / 640.0f};
+    };
+
+    qb_.circle({c.x + 2.0f * u_, c.y + 4.0f * u_}, r + 5.0f * u_, col(INK, 0.35f), 56);
+    qb_.circle(c, r + 4.0f * u_, col(INK), 56);
+    qb_.setTexture(mapTex_.id, false);
+    constexpr int SEG = 56;
+    const Vec2 uc = uvAt({0, 0});
+    auto vert = [&](Vec2 o, Vec2 uv) { qb_.verts.push_back({c.x + o.x, c.y + o.y, 1, 1, 1, 1, uv.x, uv.y}); };
+    for (int i = 0; i < SEG; i++) {
+        const float a0 = (float)i / SEG * TAU, a1 = (float)(i + 1) / SEG * TAU;
+        const Vec2 o0{std::cos(a0) * r, std::sin(a0) * r}, o1{std::cos(a1) * r, std::sin(a1) * r};
+        vert({0, 0}, uc);
+        vert(o0, uvAt(o0));
+        vert(o1, uvAt(o1));
+    }
+
+    // What is around: skaters, cars, hidden decks. Marker and race gate stay pinned to the rim.
+    for (int i = 0; i < t.blipCount; i++) {
+        const MinimapBlip& b = t.blips[i];
+        Vec2 o = toScreen(b.x - t.playerX, b.z - t.playerZ);
+        const float d = o.len();
+        const bool pin = b.kind == 3 || b.kind == 4;
+        if (d > r - 5.0f * u_) {
+            if (!pin) continue;
+            o = o * ((r - 5.0f * u_) / d);
+        }
+        const Vec2 p = c + o;
+        switch (b.kind) {
+        case 0: qb_.circle(p, 3.6f * u_, col(INK), 12); qb_.circle(p, 2.4f * u_, col(BONE), 12); break;
+        case 1: qb_.circle(p, 3.8f * u_, col(INK), 12); qb_.circle(p, 2.7f * u_, col(SEA), 12); break;
+        case 2: break; // gaps are for finding
+        case 6: {
+            const float k = (5.0f + 1.2f * std::sin(time_ * 4.0f)) * u_;
+            for (int q = 0; q < 2; q++) {
+                const float s = q ? k * 0.68f : k;
+                const Vec4 cc = q ? col(CURB) : col(INK);
+                qb_.tri({p.x, p.y - s}, {p.x + s, p.y}, {p.x, p.y + s}, cc);
+                qb_.tri({p.x, p.y - s}, {p.x, p.y + s}, {p.x - s, p.y}, cc);
+            }
+            break;
+        }
+        default: qb_.circle(p, 6.0f * u_, col(INK), 16); qb_.circle(p, 4.4f * u_, col(b.kind == 4 ? BRICK : CURB), 16); break;
+        }
+    }
+
+    // Kerb-painted rim with a north mark
+    for (int i = 0; i < 36; i++) {
+        const float a0 = (float)i / 36 * TAU - mapYaw_, a1 = a0 + TAU / 72.0f;
+        qb_.arc(c, r + 1.6f * u_, 3.6f * u_, a0, a1, col(CURB), 3);
+    }
+    const Vec2 n = toScreen(0.0f, -1.0f).normalized();
+    const Vec2 np = c + n * (r + 2.0f * u_);
+    qb_.circle(np, 9.5f * u_, col(INK), 20);
+    fonts_.text.drawAligned(qb_, np.x, np.y - 6.6f * u_, 13.0f * u_, col(BONE), "N", 1, false);
+
+    const float k = 1.0f * u_;
+    qb_.tri({c.x, c.y - 11 * k}, {c.x + 8 * k, c.y + 8 * k}, {c.x - 8 * k, c.y + 8 * k}, col(INK));
+    qb_.tri({c.x, c.y - 8 * k}, {c.x + 5.4f * k, c.y + 5.8f * k}, {c.x - 5.4f * k, c.y + 5.8f * k}, col(BRICK));
+}
+
+// ---- Full HUD: speed, stance ----
 
 void Hud::drawFullExtras(const HudTelemetry& t, const GameSettings& s) {
     char b[48];
@@ -442,27 +553,6 @@ void Hud::drawFullExtras(const HudTelemetry& t, const GameSettings& s) {
         fonts_.text.drawAligned(qb_, right, h_ - m_ - 13.0f * u_, 13.0f * u_, col(BONE, 0.8f), b, 2, true);
     }
 
-    if (s.gameplay.showMinimap && mapTex_.id && t.districtBannerTimer <= 0.0f) {
-        // North-up cut-out of the city map
-        const float sz = 132.0f * u_, span = 180.0f; // metres across
-        const float x = m_, y = m_;
-        const float uC = (t.playerX - World::WORLD_MIN_X) / 800.0f, vC = (t.playerZ - World::WORLD_MIN_Z) / 640.0f;
-        const float du = span * 0.5f / 800.0f, dv = span * 0.5f / 640.0f;
-        qb_.rect(x - 3.0f * u_, y - 3.0f * u_, sz + 6.0f * u_, sz + 6.0f * u_, col(INK, 0.85f));
-        qb_.setTexture(mapTex_.id, false);
-        qb_.texturedRect(x, y, sz, sz, uC - du, vC - dv, uC + du, vC + dv, Vec4(1, 1, 1, 0.92f));
-        const Vec2 c{x + sz * 0.5f, y + sz * 0.5f};
-        for (int i = 0; i < t.blipCount; i++) {
-            const MinimapBlip& bl = t.blips[i];
-            const float px = (bl.x - t.playerX) / span * sz, py = (bl.z - t.playerZ) / span * sz;
-            if (std::fabs(px) > sz * 0.48f || std::fabs(py) > sz * 0.48f) continue;
-            const Vec3 k = bl.kind == 0 ? STONE : bl.kind == 1 ? SEA : bl.kind == 6 ? CURB : bl.kind == 4 ? BRICK : INK;
-            qb_.circle({c.x + px, c.y + py}, (bl.kind == 2 ? 1.8f : 3.2f) * u_, col(k), 10);
-        }
-        const Vec2 f{std::cos(t.playerYaw), std::sin(t.playerYaw)}, r{-f.y, f.x};
-        qb_.tri(c + f * 9.0f * u_, c - f * 6.0f * u_ + r * 6.0f * u_, c - f * 6.0f * u_ - r * 6.0f * u_, col(INK));
-        qb_.tri(c + f * 6.5f * u_, c - f * 4.2f * u_ + r * 4.0f * u_, c - f * 4.2f * u_ - r * 4.0f * u_, col(BRICK));
-    }
     if (s.graphics.showFps) {
         std::snprintf(b, sizeof(b), "%d FPS", (int)(t.fps + 0.5f));
         fonts_.text.drawAligned(qb_, w_ * 0.5f, 6.0f * u_, 13.0f * u_, col(BONE, 0.7f), b, 1, true);

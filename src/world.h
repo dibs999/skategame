@@ -186,6 +186,9 @@ struct World {
     const std::vector<GrindEdge>& edges() const { return m_edges; }
     const std::vector<GapZone>& gaps() const { return m_gaps; }
     const std::vector<SolidBox>& solids() const { return m_solids; }
+    struct StreetSpot { Vec3 pos; float yaw = 0.0f; float halfLen = 0.0f; const char* design = ""; };
+    const std::vector<StreetSpot>& streetSpots() const { return m_streetSpots; }
+    void addStreetSpot(const StreetSpot& s) { m_streetSpots.push_back(s); }
     const std::vector<DrawBatch>& batches() const { return m_batches; }
     const std::vector<DrawBatch>& waterBatches() const { return m_waterBatches; }
     const std::vector<Vec3>& floodlightPositions() const { return m_floodlights; }
@@ -250,6 +253,7 @@ private:
     std::vector<Vec3> m_floodlights;
     std::vector<RoadLane> m_trafficLanes;
     std::vector<RoadLane> m_aiSkaterPaths;
+    std::vector<StreetSpot> m_streetSpots;
     std::vector<RaceGate> m_deathraceGates;
     std::vector<ReverbZone> m_reverbZones;
     std::vector<SecretSpot> m_secretSpots;
