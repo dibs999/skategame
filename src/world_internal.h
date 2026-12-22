@@ -96,7 +96,9 @@ namespace WorldLayout {
 enum BatchLod : uint8_t {
     LOD_MACRO    = 0, // Ground, roads, bowls, ditch, mega-ramp, buildings, skyline (full draw dist)
     LOD_OBSTACLE = 1, // Skate obstacles: ramps, stairs, ledges, rails, containers, bleachers (260m)
-    LOD_DETAIL   = 2  // Small props: hydrants, bollards, benches, wheel-stops, lamps, foliage (150m, C0 shadow only)
+    LOD_DETAIL   = 2, // Small props: hydrants, bollards, benches, wheel-stops, lamps (150m, C0 shadow only)
+    LOD_NEAR     = 3, // Full models of trees, replaced by ...
+    LOD_FAR      = 4  // ... pictures of them from there on (no shadows)
 };
 
 inline int spatialCell(float x, float z) {

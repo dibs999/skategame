@@ -89,7 +89,7 @@ uniform float uRoughness;
 uniform float uMetallic;
 uniform float uEmissive;
 uniform float uNormalStrength;
-uniform int uGrain;            // -1 moving things, 0 static, 1 road, 3 skin, 4 clear glass, 5 foliage, 6 horizon
+uniform int uGrain;            // -1 moving things, 0 static, 1 road, 3 skin, 4 clear glass, 5 foliage, 6 horizon, 7 lawn
 uniform float uWorldScale;     // > 0: laid out in world space, tiles per metre
 uniform sampler2D uRoadC;
 uniform sampler2D uRoadN;
@@ -441,6 +441,14 @@ void main() {
 
     // Weathering in world space: breaks up the tiling of big mineral surfaces with patches,
     // stains and streaks (rain runs down walls, dirt collects flat on the ground)
+    if (uGrain == 7) { // no lawn is one colour: dry spots, clover, worn earth
+        vec2 p = vWorld.xz;
+        float a = vnoise(p * 0.031 + 3.7), b = vnoise(p * 0.14 + 9.1), c = vnoise(p * 0.75), near = 1.0 - smoothstep(60.0, 220.0, dist) * 0.5;
+        float dry = smoothstep(0.42, 0.78, a * 0.62 + b * 0.38 + (c - 0.5) * 0.14);
+        albedo *= mix(vec3(0.80, 0.92, 0.80), vec3(1.62, 1.30, 1.02), dry) * (0.80 + 0.40 * b) * (1.0 + (c - 0.5) * 0.30 * near);
+        float bare = smoothstep(0.70, 0.86, b * 0.55 + c * 0.30 + a * 0.25);
+        albedo = mix(albedo, vec3(0.150, 0.112, 0.074) * (0.7 + 0.6 * c), bare * 0.75);
+    }
     if (uGrain >= 0 && uGrain < 3 && rough > 0.55 && metal < 0.2 && uAlphaCutout == 0 && uHasAlbedo != 0) {
         float up = abs(geoN.y);
         vec2 wp = (up > 0.55) ? vWorld.xz : vec2(vWorld.x + vWorld.z, vWorld.y * 0.32);

@@ -6,6 +6,7 @@
 #include "world_props.h"
 #include "loose_props.h"
 #include "prop_models.h"
+#include "trees.h"
 #include <memory>
 
 namespace {
@@ -461,5 +462,52 @@ void buildStreetSpots(WorldBuildContext& ctx, const WorldGroundQuery& ground) {
         R.block(x - 1.4f, z - 1.4f, x + 1.4f, z + 1.4f);
         Raster::cells(x - 9, z - 9, x + 9, z + 9, [&](size_t k) { R.solid[k] = 1; });
         piles++;
+    }
+
+    // Green: groups of trees with undergrowth, shrubs against walls, tufts of long grass
+    LotRng wild{4711u};
+    auto lawnAt = [&](float x, float z, float r) {
+        if (x - r < -392 || x + r > 392 || z - r < -312 || z + r > 312) return false;
+        bool ok = true;
+        Raster::cells(x - r, z - r, x + r, z + r, [&](size_t k) { if (R.solid[k] || !R.lawn[k] || R.level[k] > 0.02f) ok = false; });
+        return ok;
+    };
+    auto green = [&]() { return Vec3(1.0f, 1.08f, 0.94f).lerp({1.40f, 1.20f, 0.86f}, wild.f() * wild.f()); };
+    for (int t = 0, groups = 0; t < 60000 && groups < 64; t++) {
+        const float x = wild.r(-385.0f, 385.0f), z = wild.r(-305.0f, 305.0f);
+        if (!lawnAt(x, z, 5.0f)) continue;
+        const int trunks = 2 + wild.i(4);
+        for (int k = 0; k < trunks; k++) {
+            const float a = wild.r(0.0f, TAU), r = 1.2f + k * 1.15f;
+            const Vec3 p(x + std::cos(a) * r, 0.0f, z + std::sin(a) * r);
+            const float s = wild.r(0.75f, 1.45f);
+            trees::add(ctx.batcher, spatialCell(p.x, p.z), (trees::Kind)wild.i(3), p, wild.r(0.0f, TAU), {s, s * wild.r(0.92f, 1.12f), s}, green());
+            ctx.world.addSolid({{p.x - 0.16f, 0.0f, p.z - 0.16f}, {p.x + 0.16f, 2.0f, p.z + 0.16f}, SURF_WOOD});
+        }
+        for (int k = 0; k < 7; k++) {
+            const float a = wild.r(0.0f, TAU), r = wild.r(1.0f, 5.5f), s = wild.r(0.6f, 1.35f);
+            const Vec3 p(x + std::cos(a) * r, 0.0f, z + std::sin(a) * r);
+            trees::add(ctx.batcher, spatialCell(p.x, p.z), trees::SHRUB, p, wild.r(0.0f, TAU), {s, s * wild.r(0.7f, 1.1f), s}, green());
+        }
+        Raster::cells(x - 13, z - 13, x + 13, z + 13, [&](size_t k) { R.reserved[k] = 1; });
+        Raster::cells(x - 6, z - 6, x + 6, z + 6, [&](size_t k) { R.solid[k] = 1; });
+        groups++;
+    }
+    for (int t = 0, n = 0; t < 90000 && n < 210; t++) {
+        const float x = wild.r(-385.0f, 385.0f), z = wild.r(-305.0f, 305.0f);
+        if (!lawnAt(x, z, 0.9f) || lawnAt(x, z, 2.4f)) continue;      // at the edge of the green
+        const float s = wild.r(0.7f, 1.4f);
+        trees::add(ctx.batcher, spatialCell(x, z), trees::SHRUB, {x, 0.0f, z}, wild.r(0.0f, TAU), {s, s * wild.r(0.7f, 1.15f), s}, green());
+        n++;
+    }
+    for (int t = 0, n = 0; t < 60000 && n < 2600; t++) {
+        const float x = wild.r(-385.0f, 385.0f), z = wild.r(-305.0f, 305.0f);
+        if (!lawnAt(x, z, 0.4f)) continue;
+        for (int k = 0; k < 3; k++) {
+            const float s = wild.r(0.5f, 1.2f);
+            const Vec3 p(x + wild.r(-0.6f, 0.6f), 0.0f, z + wild.r(-0.6f, 0.6f));
+            trees::add(ctx.batcher, spatialCell(p.x, p.z), trees::GRASS, p, wild.r(0.0f, TAU), {s, s, s}, Vec3(1.15f, 1.12f, 0.9f).lerp({1.75f, 1.45f, 1.05f}, wild.f()));
+        }
+        n += 3;
     }
 }

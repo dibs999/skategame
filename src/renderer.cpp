@@ -881,8 +881,8 @@ void Renderer::drawShadowPass(const FBO& shadowFbo, const Mat4& shadowVP, bool i
     auto collectWorldShadowBatch = [&](const DrawBatch& b) {
         if (!b.castShadow || !b.mat.castShadow || !b.mesh.valid()) return;
         if (b.cellId == World::CELL_SKYLINE) return;
-        if (isFarCascade && (!b.castShadowFar || b.lodTier >= 2)) return;
-        if (skipDetail && b.lodTier >= 2) return;
+        if (isFarCascade && (!b.castShadowFar || b.lodTier == 2)) return;
+        if (skipDetail && b.lodTier == 2) return;
         if (b.worldBounds.valid() && !frustum.intersects(b.worldBounds)) return;
         if (b.mat.alphaCutout && b.mat.albedoTex != 0) m_shadowStaticCut.push_back(&b);
         else m_shadowStaticOp.push_back(&b);
@@ -1110,6 +1110,7 @@ void Renderer::renderFrame(const World& world,
         const float drawDist2 = drawDist * drawDist;
         const float detailDist = drawDist * 0.58f;
         const float detailDist2 = detailDist * detailDist;
+        const float treeDist2 = drawDist2 * 0.40f * 0.40f;     // from here on pictures of trees
         const float macroDist = std::max(drawDist * 2.6f, 760.0f);
         const float macroDist2 = macroDist * macroDist;
 
@@ -1146,7 +1147,9 @@ void Renderer::renderFrame(const World& world,
             if (b.cellId < World::CELL_SKYLINE) {
                 if (b.lodTier == 0 && d2 > macroDist2) return;
                 if (b.lodTier == 1 && d2 > drawDist2) return;
-                if (b.lodTier >= 2 && d2 > detailDist2) return;
+                if (b.lodTier == 2 && d2 > detailDist2) return;
+                if (b.lodTier == 3 && d2 > treeDist2) return;
+                if (b.lodTier == 4 && (d2 <= treeDist2 || d2 > macroDist2)) return;
             }
 
             if (b.mat.alpha < 0.99f) {

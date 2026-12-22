@@ -1803,7 +1803,7 @@ void MaterialLibrary::init(const char* assetDir) {
     surface(MAT_MARBLE_PLAZA, "ph_concrete_pavement_02", 3.6f, {172, 166, 156}, {130, 118, 107}, 0.9f);
     surface(MAT_BRICK, "ph_red_brick_03", 1.0f, {128, 84, 72}, {106, 83, 75}, 1.0f);
     surface(MAT_GRASS, "ph_leafy_grass", 2.0f, {120, 122, 74}, {151, 131, 89}, 1.0f);
-    surface(MAT_CLIFF_ROCK, "ph_cliff_side", 5.5f, {136, 104, 76}, {124, 83, 49}, 1.0f);
+    surface(MAT_CLIFF_ROCK, "ph_rock_face_03", 4.5f, {138, 118, 98}, {130, 107, 85}, 1.0f);
     surface(MAT_CORRUGATED_METAL, "ph_corrugated_iron_02", 2.7f, {168, 168, 164}, {89, 88, 81}, 1.0f);
     surface(MAT_PIER_WOOD, "ph_wood_planks_grey", 1.5f, {136, 118, 96}, {70, 68, 63}, 1.0f);
     surface(MAT_BARK, "ph_bark_brown_02", 1.0f, {96, 84, 70}, {95, 86, 64}, 1.0f);
@@ -1826,6 +1826,7 @@ void MaterialLibrary::init(const char* assetDir) {
     mats[MAT_FOLIAGE_LEAF] = models::material("leaf", "leaf", true);
     mats[MAT_PALM_FROND] = models::material("frond", "frond", true);
     mats[MAT_FOLIAGE_LEAF].grain = mats[MAT_PALM_FROND].grain = 5;
+    mats[MAT_GRASS].grain = 7;
     surface(MAT_PALM_TRUNK, "gen_palm", 0.0f, {1, 1, 1}, {1, 1, 1}, 1.0f);
 
     for (int k = 0; k < 3; k++) {

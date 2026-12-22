@@ -4,6 +4,7 @@
 // Strict single-file module implementing buildDamAndSuburbs(WorldBuildContext&).
 #include "facade.h"
 #include "world_internal.h"
+#include "trees.h"
 #include "world_props.h"
 #include <algorithm>
 #include <cmath>
@@ -471,6 +472,7 @@ void addMountainCliffBluff(ParkBatcher& batcher, const Vec3& center,
         };
     };
 
+    const size_t firstRock = cliff.idx.size(), firstTurf = grass.idx.size();
     unsigned base0 = (unsigned)cliff.v.size();
     for (int j = 0; j <= rings; j++) {
         float u = j / (float)rings;
@@ -508,6 +510,9 @@ void addMountainCliffBluff(ParkBatcher& batcher, const Vec3& center,
     for (int i = 0; i < segA; i++) {
         grass.triFacing(tc, tr + i, tr + i + 1, {0, 1, 0});
     }
+    const float rough = std::min(4.2f, 0.30f * std::min(rx, rz));
+    trees::crag(cliff, firstRock, 2.2f, rough);
+    trees::crag(grass, firstTurf, 2.2f, rough);
 
     if (solidClip && ctx) {
         ctx->addSolid({{center.x - rx * 0.65f, center.y, center.z - rz * 0.65f},

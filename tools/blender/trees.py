@@ -184,13 +184,13 @@ def palm(r, name, out, n, L, W, dead):
 def picture(out, items, tex, N=256):
     """far trees as pictures: points of every card splatted with a depth test, seen from the side"""
     C = np.zeros((N, N * len(items), 4), np.float32); th, tw = tex[0].shape[:2]
-    for q, (W, Lf, top, wood, T) in enumerate(items):
+    for q, (W, Lf, top, lift, T) in enumerate(items):
         zb = np.full((N, N), -1e9); col = np.zeros((N, N, 4), np.float32); th, tw = T.shape[:2]
         for M, leaf in ((W, 0), (Lf, 1)):
             if M is None: continue
             p, uv, ao, idx = (np.concatenate(a) for a in (M.p, M.uv, M.ao, M.i)); tri = idx.reshape(-1, 3); r = np.random.default_rng(1)
             for _ in range(700 if leaf else 260):
-                b = r.random((len(tri), 2)); fl = b.sum(1) > 1; b[fl] = 1 - b[fl]; w = np.stack([1 - b.sum(1), b[:, 0], b[:, 1]], 1)[..., None]; P = (p[tri] * w).sum(1); A = (ao[tri] * w[..., 0]).sum(1); x = ((P[:, 0] / top + .5) * N).astype(int); y = (P[:, 1] / top * N).astype(int); ok = (x >= 0) & (x < N) & (y >= 0) & (y < N)
+                b = r.random((len(tri), 2)); fl = b.sum(1) > 1; b[fl] = 1 - b[fl]; w = np.stack([1 - b.sum(1), b[:, 0], b[:, 1]], 1)[..., None]; P = (p[tri] * w).sum(1); A = (ao[tri] * w[..., 0]).sum(1); x = ((P[:, 0] / top + .5) * N).astype(int); y = ((P[:, 1] + lift) / top * N).astype(int); ok = (x >= 0) & (x < N) & (y >= 0) & (y < N)
                 if leaf: U = (uv[tri] * w).sum(1); t = T[np.clip((U[:, 1] * th).astype(int), 0, th - 1), np.clip((U[:, 0] * tw).astype(int), 0, tw - 1)]; ok &= t[:, 3] > .4; c = t[:, :3] * (.35 + .65 * np.clip(A, 0, 1))[:, None]
                 else: c = np.tile(np.array([[.30, .25, .20]]), (len(P), 1)) * A[:, None]
                 for i in np.where(ok)[0][np.argsort(P[ok, 2])]:
@@ -203,8 +203,9 @@ if __name__ == '__main__':
     lime = [(.22, .33, .10), (.36, .45, .14)]; plane = [(.24, .34, .12), (.42, .46, .16)]; box = [(.17, .28, .10), (.28, .38, .13)]
     A = put(out, 'leaf', [twig(r, 1024, 250, .074, .026, lime, .74, 13), twig(r, 1024, 210, .084, .032, plane, .66, 12, .10), twig(r, 1024, 330, .052, .015, box, .80, 13), grass(r, 1024)], 2); F = put(out, 'frond', [frond(r, 256, 1024)], 1)
     a = tree(r, 'a', out, 2.1, [((0, 3.9, 0), (2.25, 1.75, 2.25), 1.)], 660, 310, 1.05, (0, 0, 1)); b = tree(r, 'b', out, 2.0, [((0, 3.7, 0), (1.65, 1.75, 1.65), .7), ((.2, 5.1, -.1), (1.05, 1.15, 1.05), .3)], 600, 280, .98, (0,)); c = tree(r, 'c', out, 1.7, [((-1.2, 3.4, .3), (1.65, 1.15, 1.6), .42), ((1.25, 3.7, -.4), (1.55, 1.2, 1.5), .38), ((.1, 4.3, .5), (1.4, .95, 1.4), .2)], 680, 320, 1.04, (1, 1, 0))
+    rc = np.random.default_rng(77); tree(rc, 'cypress', out, 1.5, [((.35, 3.0, .1), (1.45, .50, 1.3), .32), ((1.25, 3.9, -.3), (1.75, .52, 1.55), .38), ((2.0, 4.7, .2), (1.45, .45, 1.3), .30)], 620, 270, .92, (2,))   # leans downwind, +x
     s = shrub(r, 'shrub', out, np.array([.62, .85, .62]), 46, .56, (2, 2, 0)); shrub(r, 'hedge', out, np.array([.62, .80, .42]), 58, .46, (2,), True); g = Mesh()
     for i in range(5): an = i * G; card(g, np.array([math.cos(an) * .07, -.02, math.sin(an) * .07]), np.array([math.cos(an) * .15, 1, math.sin(an) * .15]), np.array([math.cos(an), .2, math.sin(an)]), .34 * r.uniform(.85, 1.15), 3, 2, 2, lambda V: .55 + .45 * np.clip(V[:, 1] / .3, 0, 1), lambda V: V * 0 + np.array([0, 1., 0]), .10, (.9, .2))
     g.save(f'{out}/trees_grass_leaf.npz'); p = palm(r, 'palm', out, 30, 2.75, 1.05, 11); palm(r, 'palmb', out, 24, 2.35, .95, 16)
     if len(sys.argv) > 2: sys.exit()
-    import time; t = time.time(); C = picture(out, [(a[0], a[1], 6.2, 0, A), (c[0], c[1], 6.2, 0, A), (None, s, 1.6, 0, A)], [A]); im = np.concatenate([bleed(C[..., :3], C[..., 3], 12), C[..., 3:]], -1); Image.fromarray((np.clip(im[::-1], 0, 1) * 255).astype(np.uint8)).save(f'{out}/fartree_c.png'); print('far', round(time.time() - t), 's')
+    import time; t = time.time(); C = picture(out, [(a[0], a[1], 6.2, 0, A), (c[0], c[1], 6.2, 0, A), (None, s, 1.6, 0, A), (None, p, 6.2, 3.6, F)], [A]); im = np.concatenate([bleed(C[..., :3], C[..., 3], 12), C[..., 3:]], -1); Image.fromarray((np.clip(im[::-1], 0, 1) * 255).astype(np.uint8)).save(f'{out}/fartree_c.png'); print('far', round(time.time() - t), 's')

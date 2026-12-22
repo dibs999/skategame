@@ -4,7 +4,7 @@ import io, json, os, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 SET = {'clean_asphalt': 1024, 'concrete_pavement': 1024, 'concrete_floor_worn_001': 1024, 'concrete_wall_007': 1024, 'concrete_pavement_02': 1024, 'red_brick_03': 1024,
-       'leafy_grass': 1024, 'cliff_side': 1024, 'corrugated_iron_02': 512, 'wood_planks_grey': 1024, 'square_pavers': 1024, 'bark_brown_02': 512}
+       'leafy_grass': 1024, 'rock_face_03': 1024, 'corrugated_iron_02': 512, 'wood_planks_grey': 1024, 'square_pavers': 1024, 'bark_brown_02': 512}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'textures')
 def get(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'asset-fetch/1.0'}), timeout=60).read()

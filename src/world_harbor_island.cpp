@@ -3,6 +3,7 @@
 //   - District 10: Coastal Arch Causeway Bridge & Pelican Skate Island (X[-390, -190], Z[+80, +300])
 // Strict single-file module implementing buildHarborAndPelicanIsland(WorldBuildContext&).
 #include "world_internal.h"
+#include "trees.h"
 #include "world_props.h"
 #include <algorithm>
 #include <cmath>
@@ -390,6 +391,9 @@ void emitSandstoneCliffSkirt(ParkBatcher& batcher,
                          profAO[j], profAO[j], profAO[j + 1], profAO[j + 1]);
         }
     }
+    const float rough = clampf(0.055f * std::min(rx, rz), 0.35f, 1.5f);
+    trees::crag(cliff, 0, 1.9f, rough);
+    for (Vertex& q : cliff.v) q.pos.y = std::min(q.pos.y, yTop);      // never through the terrace on top
     distributeMeshByCell(cliff, batcher, MAT_CLIFF_ROCK, true, LOD_MACRO);
 
     if (addGrassCap) {
@@ -403,6 +407,8 @@ void emitSandstoneCliffSkirt(ParkBatcher& batcher,
         for (int i = 0; i < segA; i++) {
             cap.triFacing(cIdx, rBase + i, rBase + i + 1, {0, 1, 0});
         }
+        trees::crag(cap, 0, 1.9f, rough);
+        for (Vertex& q : cap.v) q.pos.y = std::min(q.pos.y, yTop + 0.12f);
         distributeMeshByCell(cap, batcher, MAT_GRASS, false, LOD_MACRO);
     }
 }
@@ -438,36 +444,8 @@ void addHistoricCannon(ParkBatcher& batcher, const Vec3& basePos, float yaw) {
 
 // Emits a sculpted Monterey coastal cypress tree (gnarled trunk + tiered sunlit wind-swept canopy!).
 void addCoastalCypress(ParkBatcher& batcher, const Vec3& basePos, float scale, float windYaw, unsigned seed) {
-    int cell = spatialCell(basePos.x, basePos.z);
-    auto& bark = batcher.get(cell, MAT_BARK, true, LOD_OBSTACLE);
-    auto& leaf = batcher.get(cell, MAT_GRASS, true, LOD_DETAIL);
-
-    Vec3 windDir = fwdFromYaw(windYaw);
-    float h = 5.8f * scale;
-    Vec3 p1 = basePos + windDir * (0.45f * scale) + Vec3(0, h * 0.45f, 0);
-    Vec3 p2 = basePos + windDir * (1.05f * scale) + Vec3(0, h * 0.85f, 0);
-
-    bark.setColor({0.62f, 0.54f, 0.46f}, 1.0f);
-    bark.setUVScale(0.85f);
-    bark.cylinderTaper(basePos, p1, 0.34f * scale, 0.22f * scale, 7, false, false);
-    bark.cylinderTaper(p1, p2, 0.22f * scale, 0.11f * scale, 7, false, true);
-
-    // 3 windswept boughs + flat-topped layered coastal cypress canopy pads
-    for (int i = 0; i < 3; i++) {
-        float ang = windYaw + (i - 1) * 0.95f + (randf(seed) - 0.5f) * 0.3f;
-        Vec3 bDir = fwdFromYaw(ang);
-        Vec3 bTip = p1.lerp(p2, 0.45f + i * 0.22f) + bDir * (1.55f * scale) + Vec3(0, (0.65f + i * 0.35f) * scale, 0);
-        bark.cylinderTaper(p1, bTip, 0.13f * scale, 0.05f * scale, 5, false, true);
-
-        float rx = (1.55f + randf(seed) * 0.45f) * scale;
-        float ry = (0.58f + randf(seed) * 0.22f) * scale;
-        leaf.setColor(Vec3(0.32f + 0.08f * i, 0.52f + 0.08f * i, 0.30f + 0.04f * i), 0.90f);
-        leaf.ellipsoid(bTip + Vec3(0, 0.15f * scale, 0), {rx, ry, rx * 0.88f}, 8, 5);
-    }
-    // High sunlit crown pad
-    leaf.setColor({0.46f, 0.66f, 0.38f}, 1.0f);
-    leaf.ellipsoid(p2 + windDir * (0.4f * scale) + Vec3(0, 0.55f * scale, 0),
-                   {1.95f * scale, 0.65f * scale, 1.65f * scale}, 9, 5);
+    const float s = 1.2f * scale, turn = windYaw + (randf(seed) - 0.5f) * 0.4f;
+    trees::add(batcher, spatialCell(basePos.x, basePos.z), trees::CYPRESS, basePos, -turn, {s, s * (0.95f + 0.15f * randf(seed)), s}, {0.92f, 1.0f, 0.86f});
 }
 
 // ============================================================================

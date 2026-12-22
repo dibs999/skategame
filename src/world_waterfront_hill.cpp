@@ -2,6 +2,7 @@
 //   - District 5: Waterfront Boardwalk, Pier & Marina (X[-186, +186], Z[+78, +148])
 //   - District 6: Observatory Hill Downhill Bomb "Hill Bomb" (X[-186, -100], Z[-146, +74])
 #include "world_internal.h"
+#include "trees.h"
 #include "world_props.h"
 #include <algorithm>
 #include <cmath>
@@ -1759,6 +1760,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
             const float profH[5]  = { 0.00f, 0.30f, 0.48f, 0.84f, 0.94f };
             const float profAO[5] = { 0.70f, 0.82f, 0.78f, 0.92f, 0.96f };
 
+            const size_t firstRock = cliff.idx.size(), firstTurf = cap.idx.size();
             Vec3 rings[5][19];
             float arcU[5][19];
             for (int j = 0; j < 5; j++) {
@@ -1831,6 +1833,8 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
             for (int i = 0; i < segA; i++) {
                 cap.triFacing(iPeak, iRing + i, iRing + i + 1, {0, 1, 0});
             }
+            trees::crag(cliff, firstRock, 2.0f, 0.75f);
+            trees::crag(cap, firstTurf, 2.0f, 0.75f);
         };
 
         // Sculpted rocky MAT_CLIFF_ROCK canyon boulder outcrop (strictly outside highway clearance >= 9.2m!)
