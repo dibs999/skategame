@@ -270,7 +270,7 @@ void addPortCargoTruck(WorldBuildContext& ctx, const Vec3& pos, float yaw, const
     auto& paint = ctx.batcher.get(cell, MAT_CAR_PAINT, true, LOD_OBSTACLE);
     auto& steel = ctx.batcher.get(cell, MAT_METAL_STEEL, true, LOD_OBSTACLE);
     auto& wood  = ctx.batcher.get(cell, MAT_PIER_WOOD, true, LOD_OBSTACLE);
-    auto& glass = ctx.batcher.get(cell, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
+    auto& glass = ctx.batcher.get(cell, MAT_GLASS, false, LOD_OBSTACLE);
     auto& chrom = ctx.batcher.get(cell, MAT_METAL_CHROME, true, LOD_DETAIL);
     auto& tire  = ctx.batcher.get(cell, MAT_ASPHALT, true, LOD_DETAIL);
 
@@ -1005,7 +1005,7 @@ void buildDistrict8IndustrialHarbor(WorldBuildContext& ctx) {
             int bCell = spatialCell(shipCX, 187.0f);
             auto& white = B.get(bCell, MAT_ARCH_CONCRETE, true, LOD_MACRO);
             auto& steel = B.get(bCell, MAT_METAL_STEEL, true, LOD_OBSTACLE);
-            auto& glass = B.get(bCell, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
+            auto& glass = B.get(bCell, MAT_GLASS, false, LOD_OBSTACLE);
             auto& red   = B.get(bCell, MAT_CURB_RED, true, LOD_OBSTACLE);
             auto& yl    = B.get(bCell, MAT_CURB_YELLOW, true, LOD_OBSTACLE);
 

@@ -2083,7 +2083,7 @@ void buildIndustrialQuarry(WorldBuildContext& ctx) {
         const int crCell = spatialCell(cx, cz); // Cell 3
         auto& craneSteel = ctx.batcher.get(crCell, MAT_METAL_STEEL,   true,  LOD_MACRO);
         auto& craneConc  = ctx.batcher.get(crCell, MAT_ARCH_CONCRETE, true,  LOD_MACRO);
-        auto& craneGlass = ctx.batcher.get(crCell, MAT_GLASS_TOWER,   false, LOD_MACRO);
+        auto& craneGlass = ctx.batcher.get(crCell, MAT_GLASS,   false, LOD_MACRO);
         auto& craneLamp  = ctx.batcher.getLamp(crCell, MAT_CURB_RED);
 
         // Heavy beveled concrete crane counterweight plinth (skateable 1.2m perimeter ledge!)

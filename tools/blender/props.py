@@ -5,8 +5,10 @@ from rider_build import *
 import json, urllib.request, bpy
 # name: (triangles, picture size)
 SET = {'fire_hydrant': (1500, 512), 'metal_trash_can': (1200, 512), 'street_lamp_01': (1500, 512), 'street_lamp_02': (1500, 512), 'utility_box_01': (700, 512), 'utility_box_02': (800, 512), 'concrete_road_barrier': (700, 1024), 'concrete_road_barrier_02': (700, 1024),
-       'barrel_03': (500, 512), 'trashbag': (500, 512), 'cardboard_box_01': (500, 512), 'old_tyre': (500, 256), 'exterior_aircon_unit': (1100, 512), 'security_light': (400, 256), 'modular_street_seating': (2200, 1024), 'outdoor_table_chair_set_01': (2000, 1024),
+       'barrel_03': (500, 512), 'trashbag': (500, 512), 'cardboard_box_01': (500, 512), 'old_tyre': (500, 256), 'exterior_aircon_unit': (1100, 512), 'security_light': (400, 256), 'outdoor_table_chair_set_01': (2000, 1024),
        'covered_car': (1800, 1024), 'water_manhole_cover': (300, 512), 'shrub_02': (2600, 1024), 'shrub_03': (2600, 1024), 'shrub_04': (2600, 1024), 'wooden_crate_02': (300, 512), 'modular_fire_escape': (2600, 1024), 'propane_tank': (500, 256)}
+SKIP = ('_aged', '_rust', 'shrub_02_b', 'shrub_02_c')   # variants that lie next to the wanted one
+SHORT = {'concrete_road_barrier_02': 'barrier_plain', 'concrete_road_barrier': 'barrier_striped', 'exterior_aircon_unit': 'aircon', 'outdoor_table_chair_set_01': 'cafe_set'}   # part names hold 24 characters
 def get(url): return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'asset-fetch/1.0'}), timeout=90).read()
 
 def fetch(n, wd):
@@ -30,6 +32,7 @@ def picture(mat, sock):
 
 def one(n, wd, out):
     tr, px = SET[n]; reset(); bpy.ops.import_scene.gltf(filepath=fetch(n, wd)); obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    for o in [o for o in obs if any(w in o.name for w in SKIP)]: obs.remove(o); bpy.data.objects.remove(o)
     # some sets hold several variants side by side: keep what is asked for by index, default all
     for o in obs: mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
     bpy.context.view_layer.update()
@@ -66,7 +69,7 @@ def one(n, wd, out):
                 for v in comp: v.co = m_ + (v.co - m_) * f
             bmesh.ops.delete(bm, geom=kill, context='VERTS'); bm.to_mesh(x.data); bm.free()
         else: decimate(x, want)
-        triangulate(x); smooth(x); x.data.set_sharp_from_angle(angle=math.radians(50)); nm = f'prop_{n}' + (f'_{i}' if len(W) > 1 else ''); export(x, rigid(x, 'pelvis'), f'{out}/{nm}.npz'); m = mats[k]; from PIL import Image as I_
+        triangulate(x); smooth(x); x.data.set_sharp_from_angle(angle=math.radians(50)); nm = 'prop_' + SHORT.get(n, n) + (f'_{i}' if len(W) > 1 else ''); export(x, rigid(x, 'pelvis'), f'{out}/{nm}.npz'); m = mats[k]; from PIL import Image as I_
         for sock, suf, q in (('Base Color', 'c', 86), ('Normal', 'n', 88), ('Roughness', 'o', 84)):
             im = picture(m, sock)
             if im is None: print('   no', sock, m.name); continue

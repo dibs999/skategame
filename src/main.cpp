@@ -120,7 +120,8 @@ struct App {
     int scriptStrokeLeft = 0;
     float titleTime = 0.0f;
     float hudDt = 0.0f;
-    bool relCam = false;
+    bool relCam = false, fixedCam = false;
+    Vec3 fixedCamAt;
     float relCamHeight = 0.85f, relCamFov = 40.0f;
     int crowdCam = -1;
     Vec3 relCamOff;
@@ -337,6 +338,12 @@ void runScriptFrame(App& app) {
             app.relCamOff = Vec3{num(c, 0, 2.0f), num(c, 1, 0.3f), num(c, 2, 2.0f)};
             app.relCamHeight = num(c, 3, 0.85f);
             app.relCamFov = num(c, 4, 40.0f);
+        } else if (c.op == "lookat") {
+            // lookat <x> <y> <z> <dx> <dy> <dz> [fov]: any place in the world, seen from an offset
+            app.relCam = app.fixedCam = true;
+            app.fixedCamAt = Vec3{num(c, 0, 0.0f), num(c, 1, 0.5f), num(c, 2, 0.0f)};
+            app.relCamOff = Vec3{num(c, 3, 3.0f), num(c, 4, 1.0f), num(c, 5, 3.0f)};
+            app.relCamFov = num(c, 6, 45.0f);
         } else if (c.op == "rider") {
             // rider <outfit> <deck>
             app.settings.gameplay.outfitIdx = (int)num(c, 0, 0.0f);
@@ -577,8 +584,8 @@ void tickFrame(void* arg) {
         who.doingTrick = rs.state == S_GRIND || (rs.state == S_AIR && rs.airTime > 0.25f);
         who.down = rs.state == S_BAIL;
         const CameraRenderState& cs = app.game.cameraState();
-        who.camPos = app.replay.active() ? app.replay.camera().pos : (app.relCam ? rs.pos + app.relCamOff : cs.pos);
-        who.camDir = ((app.replay.active() ? app.replay.camera().target : (app.relCam ? rs.pos : cs.target)) - who.camPos).normalized();
+        who.camPos = app.replay.active() ? app.replay.camera().pos : (app.relCam ? (app.fixedCam ? app.fixedCamAt : rs.pos) + app.relCamOff : cs.pos);
+        who.camDir = ((app.replay.active() ? app.replay.camera().target : (app.relCam ? (app.fixedCam ? app.fixedCamAt : rs.pos) : cs.target)) - who.camPos).normalized();
         if (app.crowdCam >= 0 && app.crowdCam < app.living.crowd().count()) {
             who.camPos = app.living.crowd().position(app.crowdCam) + Vec3(0.0f, 0.95f, 0.0f) + app.relCamOff;
             who.camDir = -app.relCamOff.normalized();
@@ -649,7 +656,7 @@ void tickFrame(void* arg) {
         }
         if (app.relCam) {
             const SkaterRenderState& r = app.game.renderState();
-            const Vec3 f = (r.state == S_BAIL && r.ragdoll.active) ? r.ragdoll.joints[RJ_PELVIS] : r.pos + Vec3(0.0f, app.relCamHeight, 0.0f);
+            const Vec3 f = app.fixedCam ? app.fixedCamAt : (r.state == S_BAIL && r.ragdoll.active) ? r.ragdoll.joints[RJ_PELVIS] : r.pos + Vec3(0.0f, app.relCamHeight, 0.0f);
             camState.pos = f + app.relCamOff;
             camState.target = f;
             camState.fovDeg = app.relCamFov;

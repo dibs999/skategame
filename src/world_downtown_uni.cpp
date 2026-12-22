@@ -5,6 +5,7 @@
 // Builds watertight macro terrain/architecture (LOD_MACRO), skate obstacles & chained
 // rails/hubbas/coping (LOD_OBSTACLE), and streetscape details (LOD_DETAIL) routed into
 // the 16-cell spatial grid via spatialCell(x, z).
+#include "facade.h"
 #include "world_internal.h"
 #include "world_props.h"
 #include <algorithm>
@@ -211,7 +212,6 @@ void addCampusHall(WorldBuildContext& ctx,
 
     auto& brick  = ctx.batcher.get(cell, MAT_BRICK, true, LOD_MACRO);
     auto& marble = ctx.batcher.get(cell, MAT_MARBLE_PLAZA, true, LOD_MACRO);
-    auto& glass  = ctx.batcher.get(cell, MAT_GLASS_TOWER, false, LOD_MACRO);
     auto& steel  = ctx.batcher.get(cell, MAT_METAL_STEEL, true, LOD_MACRO);
 
     // Limestone foundation plinth
@@ -238,31 +238,22 @@ void addCampusHall(WorldBuildContext& ctx,
     steel.bevelBoxMinMax({x0 + 0.6f, baseY + height + 0.65f, z0 + 0.6f},
                          {x1 - 0.6f, baseY + height + 1.85f, z1 - 0.6f}, 0.25f, false, 0.88f);
 
-    // Tall collegiate glass window bays along the visible quad-facing facades
-    glass.setColor({0.46f, 0.62f, 0.76f}, 1.0f);
-    glass.setUVScale(0.24f);
-    int stories = std::max(2, (int)std::round((height - plinthH - 1.2f) / 3.6f));
-    if (frontSouth) {
-        int cols = std::max(3, (int)std::round(wx / 3.4f));
-        for (int c = 0; c < cols; c++) {
-            float fx = lerpf(x0 + 1.8f, x1 - 1.8f, (cols > 1) ? c / (float)(cols - 1) : 0.5f);
-            for (int s = 0; s < stories; s++) {
-                float fy = baseY + plinthH + 1.4f + s * ((height - plinthH - 1.6f) / (float)stories);
-                glass.box({fx, fy, z1 + 0.04f}, {0.72f, 1.05f, 0.05f}, false, 0.90f);
-                marble.box({fx, fy - 1.12f, z1 + 0.10f}, {0.86f, 0.09f, 0.12f}, false, 0.86f);
-            }
-        }
-    }
-    if (frontEast) {
-        int cols = std::max(3, (int)std::round(wz / 3.6f));
-        for (int c = 0; c < cols; c++) {
-            float fz = lerpf(z0 + 2.0f, z1 - 2.0f, (cols > 1) ? c / (float)(cols - 1) : 0.5f);
-            for (int s = 0; s < stories; s++) {
-                float fy = baseY + plinthH + 1.4f + s * ((height - plinthH - 1.6f) / (float)stories);
-                glass.box({x1 + 0.04f, fy, fz}, {0.05f, 1.05f, 0.72f}, false, 0.90f);
-                marble.box({x1 + 0.10f, fy - 1.12f, fz}, {0.12f, 0.09f, 0.86f}, false, 0.86f);
-            }
-        }
+    // Windows on every side, the quad side gets the tall ones
+    facade::Style look;
+    look.stone = {0.95f, 0.92f, 0.86f};
+    look.winW = 1.5f;
+    look.winH = 2.05f;
+    look.storey = 3.5f;
+    look.pitch = 3.1f;
+    look.office = true;
+    look.lived = !frontSouth && !frontEast;
+    const float lift = baseY + plinthH, half = height * 0.52f - plinthH, upper = height * 0.48f - 0.36f;
+    const Vec3 mid[4] = {{cx, lift, z1}, {cx, lift, z0}, {x1, lift, cz}, {x0, lift, cz}};
+    const Vec3 along[4] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, -1}, {0, 0, 1}}, outDir[4] = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}};
+    for (int i = 0; i < 4; i++) {
+        const float w = i < 2 ? wx : wz;
+        facade::windows(ctx.batcher, cell, {mid[i], along[i], outDir[i], w, half}, look, 11u + i);
+        facade::windows(ctx.batcher, cell, {mid[i] + Vec3(0, half + 0.36f, 0), along[i], outDir[i], w, upper}, look, 23u + i);
     }
 
     ctx.addSolid({{x0 - 0.15f, baseY, z0 - 0.15f}, {x1 + 0.15f, baseY + height + 1.8f, z1 + 0.15f}, SURF_CONCRETE});
@@ -384,8 +375,8 @@ void dressPlazaLot(WorldBuildContext& ctx, float x0, float z0, float x1, float z
         };
         auto flush = [&](float a, float b) {
             if (b - a < 0.5f) return;
-            if (alongX) world_lot::paveRect(ctx, a, bz0, b, bz1, 0.035f, MAT_BRICK, brickTint, 0.42f);
-            else        world_lot::paveRect(ctx, bx0, a, bx1, b, 0.035f, MAT_BRICK, brickTint, 0.42f);
+            if (alongX) world_lot::paveRect(ctx, a, bz0, b, bz1, 0.035f, MAT_PAVERS, brickTint, 0.42f);
+            else        world_lot::paveRect(ctx, bx0, a, bx1, b, 0.035f, MAT_PAVERS, brickTint, 0.42f);
         };
         for (float a = a0; a < a1; a += step) {
             if (inPit(a)) { flush(run, a); run = a + step; }
@@ -764,7 +755,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         int cFnt = spatialCell(fx, fz);
         auto& marble = batcher.get(cFnt, MAT_MARBLE_PLAZA, true, LOD_OBSTACLE);
         auto& tile   = batcher.get(cFnt, MAT_POOL_TILE, false, LOD_OBSTACLE);
-        auto& glass  = batcher.get(cFnt, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
+        auto& glass  = batcher.get(cFnt, MAT_GLASS, false, LOD_OBSTACLE);
         auto& chrom  = batcher.get(cFnt, MAT_METAL_CHROME, true, LOD_OBSTACLE);
 
         // Stepped outer granite plinth (X[-41,-25], Z[+5,+19], y = 0.0 -> 0.36m)
@@ -1892,9 +1883,9 @@ void buildDistrict2UniversityAndDitch(WorldBuildContext& ctx) {
         const float lv[2][3] = {{-112.0f, -84.0f, 1.80f}, {-138.0f, -112.0f, 3.60f}}; // z0, z1, terrace top
         for (const auto& t : lv) {
             const float zc = 0.5f * (t[0] + t[1]);
-            world_lot::paveRect(ctx, -77.0f, zc - 0.8f, -15.0f, zc + 0.8f, t[2] + 0.03f, MAT_BRICK, brickTint, 0.42f);
+            world_lot::paveRect(ctx, -77.0f, zc - 0.8f, -15.0f, zc + 0.8f, t[2] + 0.03f, MAT_PAVERS, brickTint, 0.42f);
             for (float x : {-62.0f, -34.0f})
-                world_lot::paveRect(ctx, x - 0.8f, t[0] + 0.6f, x + 0.8f, t[1] - 0.6f, t[2] + 0.03f, MAT_BRICK, brickTint, 0.42f);
+                world_lot::paveRect(ctx, x - 0.8f, t[0] + 0.6f, x + 0.8f, t[1] - 0.6f, t[2] + 0.03f, MAT_PAVERS, brickTint, 0.42f);
         }
     }
     dressPlazaLot(ctx, -86.0f, -146.0f, -8.0f, -64.0f,

@@ -2,6 +2,7 @@
 //   - District 7: Varnhaven Hydroelectric Dam & 38m Mountain Spillway (X[-390, -190], Z[-310, -150])
 //   - District 9: Sunset Hillside Suburbs & 4 Drained Backyard Pools  (X[+190, +390], Z[-310, -140])
 // Strict single-file module implementing buildDamAndSuburbs(WorldBuildContext&).
+#include "facade.h"
 #include "world_internal.h"
 #include "world_props.h"
 #include <algorithm>
@@ -626,7 +627,7 @@ void buildDistrict7VarnhavenDam(WorldBuildContext& ctx) {
         for (float tx : {-322.0f, -258.0f}) {
             int cell = spatialCell(tx, -291.0f);
             auto& arch  = B.get(cell, MAT_ARCH_CONCRETE, true, LOD_MACRO);
-            auto& glass = B.get(cell, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
+            auto& glass = B.get(cell, MAT_GLASS, false, LOD_OBSTACLE);
             auto& steel = B.get(cell, MAT_METAL_STEEL, true, LOD_OBSTACLE);
             auto& lamp  = B.getLamp(cell, MAT_METAL_CHROME);
 
@@ -1081,7 +1082,7 @@ void buildDistrict7VarnhavenDam(WorldBuildContext& ctx) {
         auto& corr  = B.get(cPow, MAT_CORRUGATED_METAL, true, LOD_MACRO);
         auto& steel = B.get(cPow, MAT_METAL_STEEL, true, LOD_OBSTACLE);
         auto& chrom = B.get(cPow, MAT_METAL_CHROME, true, LOD_OBSTACLE);
-        auto& glass = B.get(cPow, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
+        auto& glass = B.get(cPow, MAT_GLASS, false, LOD_OBSTACLE);
         auto& yel   = B.get(cPow, MAT_CURB_YELLOW, true, LOD_OBSTACLE);
         auto& bowlM = B.get(cPow, MAT_CONCRETE_BOWL, true, LOD_OBSTACLE);
 
@@ -1360,7 +1361,7 @@ void buildDistrict7VarnhavenDam(WorldBuildContext& ctx) {
         world_props::addJerseyBarrier(B, W, -1, {-314.0f, 0.0f, -164.0f}, 0.25f, 3.4f, 0);
         world_props::addJerseyBarrier(B, W, -1, {-270.0f, 0.0f, -170.0f}, -0.20f, 3.4f, 1);
         world_props::addPoleJam(ctx, {-276.0f, 0.0f, -158.0f}, 0.15f, 1.05f);
-        world_props::addDumpster(B, W, -1, {-256.5f, 0.0f, -207.5f}, 0.0f);
+        world_props::addDumpster(B, W, -1, {-262.0f, 0.0f, -211.0f}, 0.0f);
     }
 }
 
@@ -1959,7 +1960,6 @@ void buildDistrict9SunsetSuburbs(WorldBuildContext& ctx) {
         auto& conc  = B.get(cSch, MAT_ARCH_CONCRETE, true, LOD_MACRO);
         auto& plaza = B.get(cSch, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
         auto& asph  = B.get(cSch, MAT_ASPHALT, false, LOD_MACRO);
-        auto& glass = B.get(cSch, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
         auto& paint = B.get(cSch, MAT_MARBLE_PLAZA, false, LOD_DETAIL);
         auto& chrom = B.get(cSch, MAT_METAL_CHROME, true, LOD_OBSTACLE);
 
@@ -1980,13 +1980,15 @@ void buildDistrict9SunsetSuburbs(WorldBuildContext& ctx) {
             conc.setColor({0.94f, 0.92f, 0.87f}, 1.0f);
             conc.setUVScale(0.32f);
             conc.bevelBoxMinMax({218.2f, 8.2f, -198.3f}, {290.3f, 8.85f, -187.7f}, 0.05f, true, 0.90f);
-            glass.setColor({0.42f, 0.60f, 0.74f}, 1.0f);
+            facade::Style look;
+            look.office = true;
             for (float wx = 228.0f; wx <= 284.0f; wx += 7.0f) {
-                glass.boxMinMax({wx - 2.2f, 5.2f, -188.04f}, {wx + 2.2f, 7.2f, -187.90f}, false, 0.92f);
-                if (wx >= 242.0f) {
-                    glass.boxMinMax({wx - 2.2f, 2.2f, -188.04f}, {wx + 2.2f, 4.1f, -187.90f}, false, 0.92f);
-                }
+                facade::window(B, cSch, {wx, 6.2f, -188.0f}, {1, 0, 0}, {0, 0, 1}, 4.4f, 2.0f, (unsigned)wx, look);
+                facade::window(B, cSch, {wx, 6.2f, -198.0f}, {-1, 0, 0}, {0, 0, -1}, 4.4f, 2.0f, (unsigned)wx + 3u, look);
+                if (wx >= 242.0f) facade::window(B, cSch, {wx, 3.15f, -188.0f}, {1, 0, 0}, {0, 0, 1}, 4.4f, 1.9f, (unsigned)wx + 1u, look);
             }
+            facade::windows(B, cSch, {{290.0f, 1.2f, -193.0f}, {0, 0, -1}, {1, 0, 0}, 10.0f, 6.8f}, look, 9u);
+            facade::roof(B, cSch, {268.0f, 8.85f, -193.0f}, {1, 0, 0}, {0, 0, 1}, 21.0f, 4.9f, {0.92f, 0.90f, 0.85f}, 7u);
             // Schoolyard banner & vibrant graffiti mural on West Breezeway inner wall!
             world_props::addSponsorBanner(B, cSch, {258.0f, 4.4f, -187.8f}, 0.0f, 8.0f, 1.8f, 1.8f, MAT_BANNER_1);
             auto& graf3 = B.get(cSch, MAT_GRAFFITI_3, false, LOD_OBSTACLE);

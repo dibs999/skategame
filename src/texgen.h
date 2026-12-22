@@ -74,9 +74,16 @@ enum MatId {
     MAT_ROAD_MARKED,            // California boulevard asphalt w/ double-yellow & shoulder lines (road_asphalt_markings.png)
     MAT_CAR_PAINT,              // glossy metallic car paint clearcoat ORM (vertex-tinted per vehicle)
 
+    // Models from assets/models/props.kmd, one material each, in the order of the file
+    MAT_PAVERS,             // small red-brown paving stones
+    MAT_WINDOW,             // atlas of punched windows, see facade.cpp
+    MAT_GLASS,              // plain pane, opaque
+    MAT_GLASS_CLEAR,        // pane you can look through
+    MAT_PROP_0,
+    MAT_PROP_LAST = MAT_PROP_0 + 39,
+
     MAT_COUNT
 };
-static_assert(MAT_COUNT == 54, "MaterialLibrary expects 54 MatId entries");
 
 struct MaterialLibrary {
     Material mats[MAT_COUNT];

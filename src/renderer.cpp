@@ -1133,6 +1133,7 @@ void Renderer::renderFrame(const World& world,
         // Collect & frustum+LOD cull static world (64 playable cells 0..63 + CELL_SKYLINE=64) + Object Dropper props
         m_opaqueStatic.clear();
         m_cutoutStatic.clear();
+        m_clearStatic.clear();
         auto collectWorldBatch = [&](const DrawBatch& b) {
             if (!b.mesh.valid()) return;
             const bool hasBounds = b.worldBounds.valid();
@@ -1145,7 +1146,9 @@ void Renderer::renderFrame(const World& world,
                 if (b.lodTier >= 2 && d2 > detailDist2) return;
             }
 
-            if (b.mat.alphaCutout) {
+            if (b.mat.alpha < 0.99f) {
+                m_clearStatic.push_back({&b, 0xFFFFFFFFu - (uint32_t)std::min(d2 * 16.0f, 4.0e9f)});   // far panes first
+            } else if (b.mat.alphaCutout) {
                 uint32_t key = ((uint32_t)b.matId << 16) | ((uint32_t)b.mat.albedoTex & 0xFFFFu);
                 m_cutoutStatic.push_back({&b, key});
             } else {
@@ -1367,6 +1370,23 @@ void Renderer::renderFrame(const World& world,
             sd.item->model.normalMat3(nm);
             m_lit.setMat3(m_litLoc.normalMat, nm);
             st.drawMesh(*sd.item->mesh, dc, tris);
+        }
+        std::sort(m_clearStatic.begin(), m_clearStatic.end(), [](const SortedStatic& a, const SortedStatic& b) { return a.sortKey < b.sortKey; });
+        for (const auto& ss : m_clearStatic) {
+            if (!anyTranslucent) {
+                st.useProg(m_lit.prog);
+                st.setDepthTest(true);
+                st.setDepthMask(false);
+                st.setBlend(1);
+                anyTranslucent = true;
+            }
+            const Mat4 one;
+            const float nm[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+            bindPbrMaterial(ss.batch->mat, st);
+            m_lit.setMat4(m_litLoc.mvp, vp);
+            m_lit.setMat4(m_litLoc.model, one);
+            m_lit.setMat3(m_litLoc.normalMat, nm);
+            st.drawMesh(ss.batch->mesh, dc, tris);
         }
         if (anyTranslucent) {
             st.setDepthMask(true);

@@ -81,7 +81,7 @@ uniform float uRoughness;
 uniform float uMetallic;
 uniform float uEmissive;
 uniform float uNormalStrength;
-uniform int uGrain;            // -1 moving things, 0 static, 1 road, 3 skin
+uniform int uGrain;            // -1 moving things, 0 static, 1 road, 3 skin, 4 clear glass
 uniform float uWorldScale;     // > 0: laid out in world space, tiles per metre
 uniform sampler2D uRoadC;
 uniform sampler2D uRoadN;
@@ -488,8 +488,9 @@ void main() {
     vec3 hemiIrr = mix(uGroundBounce, skyIrr, smoothstep(-0.45, 0.75, N.y));
     float wrapSun = max(dot(N, Lsun) * 0.5 + 0.5, 0.0);
     hemiIrr += uSkySunGlow * (wrapSun * wrapSun) * 0.14;
-    // Sky fill kept well below the sun so shadows read as shadows (no milky blue veil)
-    vec3 diffIBL = kD_ibl * albedo * hemiIrr * 0.56;
+    // Sunlit ground and walls throw warm light back into the shade, most of it from below
+    hemiIrr += uSunColor * vec3(0.060, 0.053, 0.044) * (1.0 - 0.45 * N.y);
+    vec3 diffIBL = kD_ibl * albedo * hemiIrr * 0.80;
 
     vec3 R = reflect(-V, N);
     vec3 envSpec = sampleAnalyticalEnv(R, Lsun, rough);
@@ -504,6 +505,11 @@ void main() {
     if (any(isnan(col)) || any(isinf(col))) col = fogCol;
     col = clamp(col, vec3(0.0), vec3(32.0));
 
+    if (uGrain == 4) { // clear pane: reflections cover what lies behind, more so at grazing angles
+        float glance = pow(1.0 - NdotV, 4.0);
+        alpha = clamp(uAlpha + 0.75 * glance + dot(Lo, vec3(0.25)), 0.0, 1.0);
+        col = mix(col, envSpec * 0.75, 0.55);
+    }
     fragColor = vec4(col, alpha);
 }
 )";
@@ -1526,7 +1532,7 @@ void main() {
     float keep = (uFilmLook == 0) ? 1.04 : mix(1.02, 0.66, smoothstep(0.35, 0.95, satN));
     col = mix(vec3(lum), col, keep);
     // Print curve: firm midtones
-    col = mix(col, col * col * (3.0 - 2.0 * col), 0.42);
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.34);
 
     if (uFilmLook == 1) {
         // Negative film: soft toe with a warm-grey base, green shadows, creamy shoulder

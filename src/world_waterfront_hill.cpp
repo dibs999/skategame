@@ -1161,7 +1161,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
         const Vec3 obsC(-169.0f, sumY, -128.0f);
         auto& stone = B.get(sumCell, MAT_ARCH_CONCRETE, true, LOD_MACRO);
         auto& domeM = B.get(sumCell, MAT_MARBLE_PLAZA, true, LOD_MACRO);
-        auto& glass = B.get(sumCell, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
+        auto& glass = B.get(sumCell, MAT_GLASS, false, LOD_OBSTACLE);
         auto& steel = B.get(sumCell, MAT_METAL_STEEL, true, LOD_OBSTACLE);
         auto& chrom = B.get(sumCell, MAT_METAL_CHROME, true, LOD_OBSTACLE);
 

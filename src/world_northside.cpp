@@ -2,6 +2,7 @@
 // instead of a street grid. A three-level plaza steps up to the north (0 / 1.2 / 2.4 m) with stair
 // sets, banks, hubbas and planter ledges, framed by brick-and-glass mid-rises. West wing: lawn with
 // long planter ledges. East wing: bank spine and mini ramp.
+#include "facade.h"
 #include "world_internal.h"
 #include "world_props.h"
 
@@ -169,12 +170,17 @@ void addBrickGlassBlock(WorldBuildContext& ctx, float x0, float z0, float x1, fl
     steel.setColor({0.20f, 0.21f, 0.23f}, 1.0f);
     steel.setUVScale(0.5f);
     const float bay = (x1 - x0) / (float)cols;
+    facade::Style look;
+    look.pitch = 3.4f;
+    look.storey = storeyH;
+    facade::windows(ctx.batcher, cell, {{x1, baseY + groundH, cz}, {0, 0, -1}, {1, 0, 0}, z1 - z0, storeys * storeyH}, look, 3u);
+    facade::windows(ctx.batcher, cell, {{x0, baseY + groundH, cz}, {0, 0, 1}, {-1, 0, 0}, z1 - z0, storeys * storeyH}, look, 4u);
     for (int s = 0; s < storeys; s++) {
         float fy = baseY + groundH + (s + 0.55f) * storeyH;
         for (int c = 0; c < cols; c++) {
             float fx = x0 + (c + 0.5f) * bay;
-            for (float fz : {z1 + 0.04f, z0 - 0.04f})
-                glass.box({fx, fy, fz}, {bay * 0.34f, storeyH * 0.32f, 0.05f}, false, 0.90f);
+            for (float side : {1.0f, -1.0f})
+                facade::window(ctx.batcher, cell, {fx, fy, side > 0.0f ? z1 : z0}, {side, 0, 0}, {0, 0, side}, bay * 0.56f, storeyH * 0.60f, (unsigned)(c * 7 + s * 13 + (side > 0.0f)), look);
             // Balcony on alternating bays of the plaza-facing side
             if (((c + s) & 1) == 0) {
                 float by = fy - storeyH * 0.36f;
@@ -186,7 +192,8 @@ void addBrickGlassBlock(WorldBuildContext& ctx, float x0, float z0, float x1, fl
         }
     }
     // Rooftop plant room
-    conc.box({cx + rng.r(-3.0f, 3.0f), top + 1.5f, cz}, {(x1 - x0) * 0.18f, 1.0f, (z1 - z0) * 0.25f}, false, 0.86f);
+    rng.r(-3.0f, 3.0f); // keeps the sequence of everything placed after this block
+    facade::roof(ctx.batcher, cell, {cx, top + 0.6f, cz}, {1, 0, 0}, {0, 0, 1}, 0.5f * (x1 - x0) + 0.1f, 0.5f * (z1 - z0) + 0.1f, {0.86f, 0.85f, 0.82f}, 5u);
     ctx.addSolid({{x0, baseY, z0}, {x1, top + 0.6f, z1}, SURF_CONCRETE});
 }
 
@@ -210,13 +217,13 @@ using namespace world_lot;
 void pavePlaza(WorldBuildContext& ctx) {
     const Vec3 brick{0.86f, 0.74f, 0.66f};
     for (float x = -84.0f; x <= 84.0f; x += 24.0f)
-        paveRect(ctx, x - 1.5f, -199.5f, x + 1.5f, -166.0f, 0.014f, MAT_BRICK, brick, 0.50f);
-    paveRect(ctx, -90.0f, -182.0f, 90.0f, -179.0f, 0.016f, MAT_BRICK, brick, 0.50f);
+        paveRect(ctx, x - 1.5f, -199.5f, x + 1.5f, -166.0f, 0.014f, MAT_PAVERS, brick, 0.50f);
+    paveRect(ctx, -90.0f, -182.0f, 90.0f, -179.0f, 0.016f, MAT_PAVERS, brick, 0.50f);
     paveRect(ctx, -90.0f, -168.0f, 90.0f, -167.0f, 0.016f, MAT_MARBLE_PLAZA, kGraniteTint, 0.40f);
     for (float x = -72.0f; x <= 72.0f; x += 24.0f)
-        paveRect(ctx, x - 1.0f, -235.5f, x + 1.0f, -200.5f, kMidH + 0.014f, MAT_BRICK, brick, 0.50f);
+        paveRect(ctx, x - 1.0f, -235.5f, x + 1.0f, -200.5f, kMidH + 0.014f, MAT_PAVERS, brick, 0.50f);
     paveRect(ctx, -89.5f, -219.0f, 89.5f, -217.0f, kMidH + 0.016f, MAT_MARBLE_PLAZA, kGraniteTint, 0.40f);
-    paveRect(ctx, -59.5f, -255.0f, 59.5f, -253.0f, kTopH + 0.014f, MAT_BRICK, brick, 0.50f);
+    paveRect(ctx, -59.5f, -255.0f, 59.5f, -253.0f, kTopH + 0.014f, MAT_PAVERS, brick, 0.50f);
 }
 
 void buildCentralTerraces(WorldBuildContext& ctx, LotRng& rng) {
@@ -307,7 +314,7 @@ void buildWestGreen(WorldBuildContext& ctx, LotRng& rng) {
         for (int k = 0; k < n; k++)
             addTree(ctx, {rng.r(r[0] + 3.0f, r[2] - 3.0f), 0.39f, rng.r(r[1] + 3.0f, r[3] - 3.0f)}, rng, 1.3f, 1.9f);
     }
-    paveRect(ctx, -186.0f, -234.5f, -100.0f, -231.5f, 0.014f, MAT_BRICK, {0.86f, 0.74f, 0.66f}, 0.50f);
+    paveRect(ctx, -186.0f, -234.5f, -100.0f, -231.5f, 0.014f, MAT_PAVERS, {0.86f, 0.74f, 0.66f}, 0.50f);
     for (float x : {-170.0f, -150.0f, -126.0f}) {
         world_props::addSkateBench(B, W, -1, {x, 0.0f, -233.0f}, 0.0f, 2.6f, true);
         world_props::addStreetlight(B, W, -1, {x + 9.0f, 0.0f, -236.5f}, PI * 0.5f, 6.8f, false);
@@ -348,7 +355,7 @@ void buildEastBanks(WorldBuildContext& ctx, LotRng& rng) {
     world_props::addPoleJam(ctx, {112.0f, 0.0f, -190.0f}, PI * 0.5f, 1.05f);
     for (float z : {-266.0f, -222.0f, -178.0f})
         world_props::addStreetlight(B, W, -1, {144.0f, 0.0f, z}, 0.0f, 6.8f, false);
-    paveRect(ctx, 100.0f, -222.5f, 186.0f, -220.0f, 0.014f, MAT_BRICK, {0.86f, 0.74f, 0.66f}, 0.50f);
+    paveRect(ctx, 100.0f, -222.5f, 186.0f, -220.0f, 0.014f, MAT_PAVERS, {0.86f, 0.74f, 0.66f}, 0.50f);
 }
 
 } // namespace

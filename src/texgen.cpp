@@ -4,6 +4,7 @@
 // Uses separable power-of-2 lattice fBm grids, squared-distance SDF text stamping, buffer
 // reuse, and shared normal/ORM maps across colorway variants for < 0.6s startup on CPU & WASM.
 #include "texgen.h"
+#include "prop_models.h"
 #include "glcore.h"
 #include "math3d.h"
 
@@ -3646,7 +3647,7 @@ void MaterialLibrary::init(const char* assetDir) {
     // Photo-based surfaces (CC0, tools/assets/fetch_surfaces.py) at their real size. `mean` is the
     // average colour the picture should have here, `was` the one it comes with.
     auto surface = [&](MatId id, const char* name, float metres, const Vec3& mean, const Vec3& was, float relief) {
-        const std::string n = std::string("ph_") + name;
+        const std::string n = name;
         int w = 0, h = 0;
         GLuint t[3] = {0, 0, 0};
         const char* suffix[3] = {"_c.jpg", "_n.jpg", "_o.jpg"};
@@ -3659,20 +3660,37 @@ void MaterialLibrary::init(const char* assetDir) {
         Material& m = mats[id];
         m = makeMat(t[0], t[1], t[2], 0.85f, 0.0f, relief);
         m.color = {mean.x / was.x, mean.y / was.y, mean.z / was.z};
-        m.worldScale = 1.0f / metres;
+        m.worldScale = metres > 0.0f ? 1.0f / metres : 0.0f;
     };
-    surface(MAT_ASPHALT, "clean_asphalt", 2.1f, {76, 76, 78}, {69, 70, 70}, 1.0f);
-    surface(MAT_CONCRETE_PLAZA, "concrete_pavement", 3.6f, {156, 151, 143}, {127, 116, 102}, 0.9f);
-    surface(MAT_CONCRETE_BOWL, "concrete_floor_worn_001", 3.0f, {150, 149, 145}, {86, 86, 84}, 0.8f);
-    surface(MAT_ARCH_CONCRETE, "concrete_wall_007", 2.16f, {160, 153, 140}, {139, 130, 110}, 0.9f);
-    surface(MAT_MARBLE_PLAZA, "concrete_pavement_02", 3.6f, {172, 166, 156}, {130, 118, 107}, 0.9f);
-    surface(MAT_BRICK, "red_brick_03", 1.0f, {128, 84, 72}, {106, 83, 75}, 1.0f);
-    surface(MAT_GRASS, "leafy_grass", 2.0f, {96, 108, 60}, {151, 131, 89}, 1.0f);
-    surface(MAT_CLIFF_ROCK, "cliff_side", 5.5f, {136, 104, 76}, {124, 83, 49}, 1.0f);
-    surface(MAT_CORRUGATED_METAL, "corrugated_iron_02", 2.7f, {168, 168, 164}, {89, 88, 81}, 1.0f);
-    surface(MAT_PIER_WOOD, "wood_planks_grey", 1.5f, {136, 118, 96}, {70, 68, 63}, 1.0f);
-    surface(MAT_BARK, "bark_brown_02", 1.0f, {96, 84, 70}, {95, 86, 64}, 1.0f);
+    surface(MAT_ASPHALT, "ph_clean_asphalt", 2.1f, {76, 76, 78}, {69, 70, 70}, 1.0f);
+    surface(MAT_CONCRETE_PLAZA, "ph_concrete_pavement", 3.6f, {156, 151, 143}, {127, 116, 102}, 0.9f);
+    surface(MAT_CONCRETE_BOWL, "ph_concrete_floor_worn_001", 3.0f, {150, 149, 145}, {86, 86, 84}, 0.8f);
+    surface(MAT_ARCH_CONCRETE, "ph_concrete_wall_007", 2.16f, {160, 153, 140}, {139, 130, 110}, 0.9f);
+    surface(MAT_MARBLE_PLAZA, "ph_concrete_pavement_02", 3.6f, {172, 166, 156}, {130, 118, 107}, 0.9f);
+    surface(MAT_BRICK, "ph_red_brick_03", 1.0f, {128, 84, 72}, {106, 83, 75}, 1.0f);
+    surface(MAT_GRASS, "ph_leafy_grass", 2.0f, {120, 122, 74}, {151, 131, 89}, 1.0f);
+    surface(MAT_CLIFF_ROCK, "ph_cliff_side", 5.5f, {136, 104, 76}, {124, 83, 49}, 1.0f);
+    surface(MAT_CORRUGATED_METAL, "ph_corrugated_iron_02", 2.7f, {168, 168, 164}, {89, 88, 81}, 1.0f);
+    surface(MAT_PIER_WOOD, "ph_wood_planks_grey", 1.5f, {136, 118, 96}, {70, 68, 63}, 1.0f);
+    surface(MAT_BARK, "ph_bark_brown_02", 1.0f, {96, 84, 70}, {95, 86, 64}, 1.0f);
+    surface(MAT_PAVERS, "ph_square_pavers", 1.6f, {146, 112, 98}, {91, 60, 52}, 1.0f);
+    // Painted by tools/assets/make_surfaces.py
+    surface(MAT_CURB_RED, "gen_curb_red", 2.16f, {1, 1, 1}, {1, 1, 1}, 1.0f);
+    surface(MAT_CURB_YELLOW, "gen_curb_yellow", 2.16f, {1, 1, 1}, {1, 1, 1}, 1.0f);
+    surface(MAT_METAL_STEEL, "gen_steel", 1.2f, {1, 1, 1}, {1, 1, 1}, 0.8f);
+    surface(MAT_METAL_CHROME, "gen_pipe", 0.5f, {1, 1, 1}, {1, 1, 1}, 0.6f);
+    surface(MAT_GLASS, "gen_glass", 2.0f, {1, 1, 1}, {1, 1, 1}, 0.5f);
+    surface(MAT_GLASS_CLEAR, "gen_glass", 2.0f, {1, 1, 1}, {1, 1, 1}, 0.5f);
+    mats[MAT_GLASS_CLEAR].alpha = 0.16f;
+    mats[MAT_GLASS_CLEAR].grain = 4;
+    surface(MAT_GLASS_TOWER, "gen_tower", 12.0f, {1.55f, 1.18f, 1.02f}, {1, 1, 1}, 0.6f);
+    surface(MAT_WINDOW, "gen_window", 0.0f, {1, 1, 1}, {1, 1, 1}, 0.8f);
     mats[MAT_ROAD_MARKED].grain = 1;
+    mats[MAT_SKATELITE].color = {0.80f, 1.02f, 1.10f};   // the brown of real ramp sheets, not orange
+
+    // Street furniture
+    const std::vector<ModelPart>& parts = props::parts();
+    for (size_t i = 0; i < parts.size() && MAT_PROP_0 + (int)i <= MAT_PROP_LAST; i++) mats[MAT_PROP_0 + (int)i] = models::material(parts[i].name, parts[i].name);
 
     initialized = true;
 }
@@ -3690,7 +3708,7 @@ void MaterialLibrary::destroy() {
     pushId(defaultOrmTex);
     whiteTex = flatNormTex = defaultOrmTex = 0;
 
-    for (int i = 0; i < MAT_COUNT; i++) {
+    for (int i = 0; i < MAT_PROP_0; i++) {
         pushId(mats[i].albedoTex);
         pushId(mats[i].normalTex);
         pushId(mats[i].ormTex);

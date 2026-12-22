@@ -295,6 +295,7 @@ private:
     mutable std::vector<int> m_lightOrder;
     mutable std::vector<SortedStatic> m_opaqueStatic;
     mutable std::vector<SortedStatic> m_cutoutStatic;
+    mutable std::vector<SortedStatic> m_clearStatic;
     mutable std::vector<SortedDyn> m_sortedDyn;
     mutable std::vector<const DrawBatch*> m_shadowStaticOp;
     mutable std::vector<const DrawBatch*> m_shadowStaticCut;

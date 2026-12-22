@@ -27,6 +27,8 @@ set(SKATEGAME_SOURCES
     src/crowd.cpp
     src/replay.cpp
     src/model_asset.cpp
+    src/prop_models.cpp
+    src/facade.cpp
     src/vehicle_mesh.cpp
     src/input.cpp
     src/flick_input.cpp

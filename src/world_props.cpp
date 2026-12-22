@@ -2,6 +2,8 @@
 // expanded seawall promenade, city skyline, red Bay Bridge, hills, and ocean water.
 #include "world_props.h"
 #include "vehicle_mesh.h"
+#include "prop_models.h"
+#include "facade.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -299,68 +301,14 @@ void addSkyscraperTower(ParkBatcher& b, int cell,
 
 void addSkateBench(ParkBatcher& b, World& w, int cell,
                    const Vec3& pos, float yaw, float length, bool addGrind) {
-    int c = resolveCell(cell, pos.x, pos.z);
+    const int c = resolveCell(cell, pos.x, pos.z);
     LocalFrame f(pos, yaw);
-    auto& wood  = b.get(c, MAT_WOOD_SLAT, true, LOD_DETAIL);
-    auto& steel = b.get(c, MAT_METAL_STEEL, true, LOD_DETAIL);
-    auto& chrom = b.get(c, MAT_METAL_CHROME, true, LOD_DETAIL);
-
-    const float seatH = 0.44f;
-    const float seatD = 0.52f;
-    const float halfL = length * 0.5f;
-
-    steel.setColor({0.26f, 0.28f, 0.31f}, 1.0f);
-    steel.setUVScale(1.0f);
-    const float legXs[3] = {-halfL * 0.80f, 0.0f, halfL * 0.80f};
-    for (int i = 0; i < 3; i++) {
-        float lx = legXs[i];
-        steel.orientedBox(f.pt(lx, seatH * 0.48f, -seatD * 0.38f), f.fwd, f.up, f.right,
-                          {0.032f, seatH * 0.48f, 0.032f}, false, 0.68f);
-        steel.orientedBox(f.pt(lx, seatH * 0.48f,  seatD * 0.38f), f.fwd, f.up, f.right,
-                          {0.032f, seatH * 0.48f, 0.032f}, false, 0.68f);
-        steel.orientedBox(f.pt(lx, 0.018f, 0.0f), f.fwd, f.up, f.right,
-                          {0.048f, 0.018f, seatD * 0.48f}, false, 0.65f);
-        steel.orientedBox(f.pt(lx, seatH - 0.035f, 0.0f), f.fwd, f.up, f.right,
-                          {0.030f, 0.025f, seatD * 0.46f}, false, 0.82f);
-        steel.cylinder(f.pt(lx, seatH - 0.02f, -seatD * 0.38f),
-                       f.pt(lx, seatH + 0.40f, -seatD * 0.50f), 0.022f, 7, true);
-        if (i != 1) {
-            steel.cylinder(f.pt(lx, seatH + 0.16f, -seatD * 0.42f),
-                           f.pt(lx, seatH + 0.16f,  seatD * 0.32f), 0.018f, 7, true);
-            steel.cylinder(f.pt(lx, seatH,            seatD * 0.32f),
-                           f.pt(lx, seatH + 0.16f,    seatD * 0.32f), 0.018f, 7, true);
-        }
-    }
-
-    wood.setUVScale(0.75f);
-    for (int s = 0; s < 4; s++) {
-        float tz = lerpf(-seatD * 0.36f, seatD * 0.36f, s / 3.0f);
-        float shade = 0.93f + 0.07f * ((s % 2 == 0) ? 1.0f : -0.4f);
-        wood.setColor({shade, shade * 0.96f, shade * 0.90f}, 1.0f);
-        wood.orientedBox(f.pt(0.0f, seatH, tz), f.fwd, f.up, f.right,
-                         {halfL, 0.022f, 0.052f}, true, 0.84f);
-    }
-    Vec3 backUp = f.dir(0.0f, 0.95f, -0.31f);
-    Vec3 backN  = f.fwd.cross(backUp).normalized();
-    for (int s = 0; s < 2; s++) {
-        float yOff = 0.16f + s * 0.16f;
-        float zOff = -seatD * 0.43f - s * 0.045f;
-        wood.setColor({0.95f, 0.92f, 0.87f}, 1.0f);
-        wood.orientedBox(f.pt(0.0f, seatH + yOff, zOff), f.fwd, backUp, backN,
-                         {halfL, 0.058f, 0.018f}, true, 0.86f);
-    }
-
-    chrom.setColor({0.94f, 0.95f, 0.98f}, 1.0f);
-    chrom.setUVScale(1.2f);
-    chrom.orientedBox(f.pt(0.0f, seatH + 0.022f, seatD * 0.43f), f.fwd, f.up, f.right,
-                      {halfL + 0.004f, 0.008f, 0.024f}, false, 0.95f);
-    chrom.orientedBox(f.pt(0.0f, seatH - 0.004f, seatD * 0.452f), f.fwd, f.up, f.right,
-                      {halfL + 0.004f, 0.024f, 0.007f}, false, 0.92f);
-
+    const float seatH = 0.44f, seatD = 0.52f, halfL = length * 0.5f;
+    const int n = std::max(1, (int)std::lround(length / 2.0f));     // long benches are several in a row
+    for (int i = 0; i < n; i++) props::add(b, c, "own_bench", f.pt(length * ((i + 0.5f) / n - 0.5f), 0.0f, 0.0f), yaw, {length / (2.0f * n), 1.0f, 1.0f});
     addRotatedSolid(w, pos + Vec3(0, seatH * 0.5f, 0), yaw, halfL, seatH * 0.5f, seatD * 0.5f, SURF_WOOD);
     if (addGrind) {
-        Vec3 ga = f.pt(-halfL, seatH + 0.03f, seatD * 0.44f);
-        Vec3 gb = f.pt( halfL, seatH + 0.03f, seatD * 0.44f);
+        const Vec3 ga = f.pt(-halfL, seatH + 0.03f, seatD * 0.44f), gb = f.pt(halfL, seatH + 0.03f, seatD * 0.44f);
         w.addEdge({ga, gb, (f.up + f.right * 0.35f).normalized(), EDGE_LEDGE, -1, -1});
     }
 }
@@ -410,68 +358,13 @@ void addJerseyBarrier(ParkBatcher& b, World& w, int cell,
     conc.setUVScale(0.55f);
 
     const float halfL = length * 0.5f;
-    const Vec2 prof[5] = {
-        {0.31f, 0.00f},
-        {0.31f, 0.10f},
-        {0.16f, 0.30f},
-        {0.11f, 0.82f},
-        {0.08f, 0.86f}
-    };
-
-    for (int side : {-1, 1}) {
-        float s = (float)side;
-        for (int k = 0; k < 4; k++) {
-            Vec3 a0 = f.pt(-halfL, prof[k].y,     s * prof[k].x);
-            Vec3 a1 = f.pt( halfL, prof[k].y,     s * prof[k].x);
-            Vec3 b1 = f.pt( halfL, prof[k + 1].y, s * prof[k + 1].x);
-            Vec3 b0 = f.pt(-halfL, prof[k + 1].y, s * prof[k + 1].x);
-            float dz = (prof[k + 1].x - prof[k].x) * s;
-            float dy = prof[k + 1].y - prof[k].y;
-            Vec3 n = (f.right * (dy * s) + f.up * (-dz * s)).normalized();
-            if (n.dot(f.right * s) < 0.0f && dy > 0.01f) n = -n;
-            float segH = std::hypot(prof[k + 1].x - prof[k].x, dy);
-            float aoLo = (k == 0) ? 0.68f : 0.85f;
-            float aoHi = (k >= 2) ? 1.00f : 0.88f;
-            if (side > 0)
-                conc.quad(a0, a1, b1, b0, n, length, segH, aoLo, aoLo, aoHi, aoHi);
-            else
-                conc.quad(a1, a0, b0, b1, n, length, segH, aoLo, aoLo, aoHi, aoHi);
-        }
-    }
-    conc.quad(f.pt(-halfL, 0.86f, -0.08f), f.pt(halfL, 0.86f, -0.08f),
-              f.pt( halfL, 0.86f,  0.08f), f.pt(-halfL, 0.86f,  0.08f),
-              f.up, length, 0.16f, 1.0f, 1.0f, 1.0f, 1.0f);
-
-    for (float ex : {-halfL, halfL}) {
-        Vec3 en = (ex < 0.0f) ? -f.fwd : f.fwd;
-        for (int k = 0; k < 4; k++) {
-            Vec3 p0 = f.pt(ex, prof[k].y,     -prof[k].x);
-            Vec3 p1 = f.pt(ex, prof[k].y,      prof[k].x);
-            Vec3 p2 = f.pt(ex, prof[k + 1].y,  prof[k + 1].x);
-            Vec3 p3 = f.pt(ex, prof[k + 1].y, -prof[k + 1].x);
-            float aoLo = (k == 0) ? 0.70f : 0.86f;
-            conc.quad(p0, p1, p2, p3, en, prof[k].x * 2.0f, prof[k + 1].y - prof[k].y, aoLo, aoLo, 0.96f, 0.96f);
-        }
-    }
-
-    if (graffitiVariant >= 0) {
-        int gv = graffitiVariant % 3;
-        MatId gMat = (gv == 0) ? MAT_GRAFFITI_1 : (gv == 1 ? MAT_GRAFFITI_2 : MAT_GRAFFITI_3);
-        auto& graf = b.get(c, gMat, false, LOD_OBSTACLE);
-        graf.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        float gl = halfL * 0.88f;
-        for (int side : {-1, 1}) {
-            float s = (float)side;
-            Vec3 p0 = f.pt(-gl, 0.32f, s * 0.166f);
-            Vec3 p1 = f.pt( gl, 0.32f, s * 0.166f);
-            Vec3 p2 = f.pt( gl, 0.80f, s * 0.118f);
-            Vec3 p3 = f.pt(-gl, 0.80f, s * 0.118f);
-            Vec3 n  = (f.right * s * 0.99f + f.up * 0.10f).normalized();
-            if (side > 0)
-                graf.quadUV(p0, p1, p2, p3, n, {0, 0}, {1, 0}, {1, 1}, {0, 1}, 0.90f, 0.90f, 1.0f, 1.0f);
-            else
-                graf.quadUV(p1, p0, p3, p2, n, {0, 0}, {1, 0}, {1, 1}, {0, 1}, 0.90f, 0.90f, 1.0f, 1.0f);
-        }
+    const int n = std::max(1, (int)std::lround(length / 1.55f));
+    for (int i = 0; i < n; i++) {
+        const bool striped = ((int)std::fabs(pos.x + pos.z) + i) % 2 == 0 && graffitiVariant < 0;
+        const Vec3 at = f.pt(length * ((i + 0.5f) / n - 0.5f), 0.0f, 0.0f);
+        const float turn = yaw - PI * 0.5f + ((i & 1) ? PI : 0.0f);
+        if (striped) props::add(b, c, "prop_barrier_striped", at, turn, {0.97f, 1.035f, length / (1.55f * n)}, LOD_OBSTACLE);
+        else props::add(b, c, "prop_barrier_plain", at, turn, {1.35f, 0.785f, length / (1.57f * n)}, LOD_OBSTACLE);
     }
 
     addRotatedSolid(w, pos + Vec3(0, 0.43f, 0), yaw, halfL, 0.43f, 0.28f, SURF_CONCRETE);
@@ -554,47 +447,16 @@ void addBrickPlanter(ParkBatcher& b, World& w, int cell,
 
 void addDumpster(ParkBatcher& b, World& w, int cell,
                  const Vec3& pos, float yaw) {
-    int c = resolveCell(cell, pos.x, pos.z);
+    const int c = resolveCell(cell, pos.x, pos.z);
     LocalFrame f(pos, yaw);
-    auto& steel = b.get(c, MAT_METAL_STEEL, true, LOD_OBSTACLE);
-    auto& lid   = b.get(c, MAT_ASPHALT, true, LOD_OBSTACLE);
-
     const float halfL = 1.05f, halfD = 0.62f, bodyH = 1.16f;
-    steel.setColor({0.20f, 0.48f, 0.40f}, 1.0f);
-    steel.setUVScale(0.6f);
-    steel.orientedBox(f.pt(0.0f, 0.12f + bodyH * 0.5f, 0.0f), f.fwd, f.up, f.right,
-                      {halfL, bodyH * 0.5f, halfD}, true, 0.72f);
-
-    steel.setColor({0.16f, 0.40f, 0.34f}, 1.0f);
-    steel.orientedBox(f.pt(0.0f, 0.12f + bodyH, 0.0f), f.fwd, f.up, f.right,
-                      {halfL + 0.045f, 0.045f, halfD + 0.045f}, true, 0.88f);
-    for (int i = -2; i <= 2; i++) {
-        float rx = i * 0.42f;
-        steel.orientedBox(f.pt(rx, 0.12f + bodyH * 0.48f, halfD + 0.018f), f.fwd, f.up, f.right,
-                          {0.025f, bodyH * 0.42f, 0.018f}, false, 0.78f);
-        steel.orientedBox(f.pt(rx, 0.12f + bodyH * 0.48f, -halfD - 0.018f), f.fwd, f.up, f.right,
-                          {0.025f, bodyH * 0.42f, 0.018f}, false, 0.78f);
-    }
-    for (float sx : {-1.0f, 1.0f}) {
-        steel.orientedBox(f.pt(sx * (halfL + 0.055f), 0.68f, 0.0f), f.fwd, f.up, f.right,
-                          {0.055f, 0.085f, halfD * 0.78f}, true, 0.82f);
-    }
-    lid.setColor({0.18f, 0.19f, 0.21f}, 1.0f);
-    lid.setUVScale(1.0f);
-    for (float sx : {-0.82f, 0.82f}) {
-        for (float sz : {-0.46f, 0.46f}) {
-            lid.cylinder(f.pt(sx - 0.04f, 0.06f, sz), f.pt(sx + 0.04f, 0.06f, sz), 0.06f, 7, true);
-        }
-    }
-    Vec3 lidUp1 = f.dir(0.0f, 0.99f, 0.14f);
-    Vec3 lidR1  = f.fwd.cross(lidUp1).normalized();
-    lid.orientedBox(f.pt(-halfL * 0.50f, 0.12f + bodyH + 0.055f, 0.0f), f.fwd, lidUp1, lidR1,
-                    {halfL * 0.47f, 0.026f, halfD + 0.02f}, true, 0.90f);
-
-    Vec3 lidUp2 = f.dir(0.0f, 0.96f, 0.28f);
-    Vec3 lidR2  = f.fwd.cross(lidUp2).normalized();
-    lid.orientedBox(f.pt( halfL * 0.50f, 0.12f + bodyH + 0.105f, 0.02f), f.fwd, lidUp2, lidR2,
-                    {halfL * 0.47f, 0.026f, halfD + 0.02f}, true, 0.90f);
+    props::add(b, c, "own_dumpster", pos, yaw, {1, 1, 1}, LOD_OBSTACLE);
+    // What gathers around one: bags, boxes, a pallet leaning on it. Too light to stop a skater
+    const unsigned h = (unsigned)(std::fabs(pos.x) * 11.0f + std::fabs(pos.z) * 5.0f);
+    props::add(b, c, "prop_trashbag", f.pt(-1.42f, 0.0f, 0.18f), yaw + 0.8f);
+    if (h & 1u) props::add(b, c, "prop_trashbag", f.pt(-1.62f, 0.0f, -0.32f), yaw + 2.6f, {1.15f, 0.85f, 1.1f});
+    if (h & 2u) props::add(b, c, "prop_cardboard_box_01", f.pt(1.48f, 0.0f, 0.05f), yaw + 0.5f);
+    if (h & 4u) props::add(b, c, "prop_metal_trash_can", f.pt(1.62f, 0.0f, -0.45f), yaw + 1.2f);
 
     addRotatedSolid(w, pos + Vec3(0, 0.66f, 0), yaw, halfL + 0.05f, 0.66f, halfD + 0.05f, SURF_METAL);
     w.addEdge({f.pt(-halfL, 0.12f + bodyH + 0.05f, halfD + 0.03f),
@@ -603,29 +465,7 @@ void addDumpster(ParkBatcher& b, World& w, int cell,
 }
 
 void addFireHydrant(ParkBatcher& b, World& w, int cell, const Vec3& pos) {
-    int c = resolveCell(cell, pos.x, pos.z);
-    auto& red   = b.get(c, MAT_CURB_RED, true, LOD_DETAIL);
-    auto& metal = b.get(c, MAT_METAL_CHROME, true, LOD_DETAIL);
-
-    red.setColor({0.95f, 0.22f, 0.18f}, 1.0f);
-    red.setUVScale(1.2f);
-    std::vector<Vec2> prof = {
-        {0.185f, 0.00f}, {0.185f, 0.06f}, {0.145f, 0.09f}, {0.130f, 0.14f},
-        {0.125f, 0.50f}, {0.155f, 0.54f}, {0.155f, 0.59f}, {0.122f, 0.62f},
-        {0.110f, 0.69f}, {0.065f, 0.75f}, {0.030f, 0.77f}
-    };
-    red.lathe(pos, {0, 1, 0}, prof, 12, false, true);
-
-    red.cylinder(pos + Vec3(-0.18f, 0.42f, 0.0f), pos + Vec3(0.18f, 0.42f, 0.0f), 0.052f, 8, true);
-    red.cylinder(pos + Vec3(0.0f, 0.38f, 0.0f),   pos + Vec3(0.0f, 0.38f, 0.18f), 0.065f, 8, true);
-
-    metal.setColor({0.92f, 0.90f, 0.84f}, 1.0f);
-    metal.setUVScale(1.5f);
-    metal.cylinder(pos + Vec3(-0.21f, 0.42f, 0.0f), pos + Vec3(-0.17f, 0.42f, 0.0f), 0.058f, 6, true);
-    metal.cylinder(pos + Vec3( 0.17f, 0.42f, 0.0f), pos + Vec3( 0.21f, 0.42f, 0.0f), 0.058f, 6, true);
-    metal.cylinder(pos + Vec3(0.0f, 0.38f, 0.17f),  pos + Vec3(0.0f, 0.38f, 0.215f), 0.072f, 6, true);
-    metal.cylinder(pos + Vec3(0.0f, 0.76f, 0.0f),   pos + Vec3(0.0f, 0.83f, 0.0f),   0.032f, 5, true);
-
+    props::add(b, resolveCell(cell, pos.x, pos.z), "prop_fire_hydrant", pos, std::fmod(std::fabs(pos.x * 1.7f + pos.z), TAU), {1.05f, 1.03f, 1.05f});
     w.addSolid({{pos.x - 0.20f, pos.y, pos.z - 0.20f},
                 {pos.x + 0.20f, pos.y + 0.82f, pos.z + 0.20f}, SURF_METAL});
 }
@@ -640,7 +480,7 @@ void addBusShelter(ParkBatcher& b, World& w, int cell,
     LocalFrame f(pos, yaw);
     auto& steel = b.get(c, MAT_METAL_STEEL, true, LOD_OBSTACLE);
     auto& chrom = b.get(c, MAT_METAL_CHROME, true, LOD_OBSTACLE);
-    auto& glass = b.get(c, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
+    auto& glass = b.get(c, MAT_GLASS_CLEAR, false, LOD_OBSTACLE);
     auto& wood  = b.get(c, MAT_WOOD_SLAT, true, LOD_DETAIL);
     auto& lamp  = b.get(c, MAT_METAL_CHROME, false, LOD_DETAIL, true);
 
@@ -672,9 +512,13 @@ void addBusShelter(ParkBatcher& b, World& w, int cell,
     // Ad lightbox kiosk panel on right side
     steel.orientedBox(f.pt(halfL - 0.12f, 1.28f, -0.05f), f.fwd, f.up, f.right,
                       {0.10f, 1.08f, halfD * 0.82f}, false, 0.85f);
-    lamp.setColor({0.95f, 0.94f, 0.84f}, 1.0f);
-    lamp.orientedBox(f.pt(halfL + 0.00f, 1.28f, -0.05f), f.fwd, f.up, f.right,
-                     {0.015f, 0.92f, halfD * 0.68f}, false, 1.0f);
+    (void)lamp;
+    for (float side : {-1.0f, 1.0f}) {     // poster behind both faces of the light box
+        auto& poster = b.get(c, side > 0.0f ? MAT_BANNER_1 : MAT_BANNER_2, false, LOD_DETAIL);
+        poster.setColor({1, 1, 1}, 1.0f);
+        const Vec3 m = f.pt(halfL - 0.12f + side * 0.104f, 1.28f, -0.05f), x = f.right * (-side * halfD * 0.70f), y = f.up * 0.94f;
+        poster.quadUV(m - x - y, m + x - y, m + x + y, m - x + y, f.fwd * side, {0.36f, 0}, {0.64f, 0}, {0.64f, 1}, {0.36f, 1});
+    }
 
     // Cantilevered skateable roof canopy + chrome angle-iron grind lips!
     steel.setColor({0.28f, 0.33f, 0.40f}, 1.0f);
@@ -707,19 +551,7 @@ void addBusShelter(ParkBatcher& b, World& w, int cell,
 
 void addBollard(ParkBatcher& b, World& w, int cell,
                 const Vec3& pos, float height, bool yellow) {
-    int c = resolveCell(cell, pos.x, pos.z);
-    auto& body  = b.get(c, yellow ? MAT_CURB_YELLOW : MAT_METAL_STEEL, true, LOD_DETAIL);
-    auto& chrom = b.get(c, MAT_METAL_CHROME, true, LOD_DETAIL);
-
-    body.setColor(yellow ? Vec3(1.0f, 0.96f, 0.88f) : Vec3(0.32f, 0.35f, 0.40f), 1.0f);
-    body.setUVScale(1.0f);
-    body.cylinder(pos, pos + Vec3(0, height - 0.08f, 0), 0.095f, 10, true);
-    body.sphere(pos + Vec3(0, height - 0.08f, 0), 0.095f, 10, 6);
-
-    chrom.setColor({0.95f, 0.96f, 0.98f}, 1.0f);
-    chrom.cylinder(pos, pos + Vec3(0, 0.06f, 0), 0.125f, 10, true);
-    chrom.cylinder(pos + Vec3(0, height - 0.24f, 0), pos + Vec3(0, height - 0.17f, 0), 0.100f, 10, true);
-
+    props::add(b, resolveCell(cell, pos.x, pos.z), yellow ? "own_bollard_y" : "own_bollard", pos, 0.0f, {1.0f, height / 0.92f, 1.0f});
     w.addSolid({{pos.x - 0.12f, pos.y, pos.z - 0.12f},
                 {pos.x + 0.12f, pos.y + height, pos.z + 0.12f}, SURF_METAL});
 }
@@ -729,7 +561,7 @@ void addNewsstand(ParkBatcher& b, World& w, int cell,
     int c = resolveCell(cell, pos.x, pos.z);
     LocalFrame f(pos, yaw);
     auto& steel = b.get(c, MAT_METAL_STEEL, true, LOD_DETAIL);
-    auto& glass = b.get(c, MAT_GLASS_TOWER, false, LOD_DETAIL);
+    auto& glass = b.get(c, MAT_GLASS, false, LOD_DETAIL);
     auto& chrom = b.get(c, MAT_METAL_CHROME, true, LOD_DETAIL);
 
     // Pedestal base
@@ -816,7 +648,7 @@ void addLifeguardTower(ParkBatcher& b, World& w, int cell,
     LocalFrame f(pos, yaw);
     auto& wood  = b.get(c, MAT_WOOD_SLAT, true, LOD_OBSTACLE);
     auto& paint = b.get(c, MAT_ARCH_CONCRETE, true, LOD_OBSTACLE);
-    auto& glass = b.get(c, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
+    auto& glass = b.get(c, MAT_GLASS, false, LOD_OBSTACLE);
     auto& red   = b.get(c, MAT_CURB_RED, true, LOD_DETAIL);
 
     const float deckY = 2.45f;
@@ -939,7 +771,7 @@ void addClocktower(ParkBatcher& b, World& w, int cell,
     int c = resolveCell(cell, basePos.x, basePos.z);
     auto& brick  = b.get(c, MAT_BRICK, true, LOD_MACRO);
     auto& marble = b.get(c, MAT_MARBLE_PLAZA, true, LOD_MACRO);
-    auto& glass  = b.get(c, MAT_GLASS_TOWER, false, LOD_MACRO);
+    auto& glass  = b.get(c, MAT_GLASS, false, LOD_MACRO);
     auto& steel  = b.get(c, MAT_METAL_STEEL, true, LOD_MACRO);
     auto& lamp   = b.get(c, MAT_METAL_CHROME, false, LOD_MACRO, true);
 
@@ -1020,7 +852,6 @@ void addSkateShopFacade(ParkBatcher& b, World& w, int cell,
     LocalFrame f(pos, yaw);
     auto& brick = b.get(c, MAT_BRICK, true, LOD_MACRO);
     auto& conc  = b.get(c, MAT_ARCH_CONCRETE, true, LOD_MACRO);
-    auto& glass = b.get(c, MAT_GLASS_TOWER, false, LOD_MACRO);
     auto& sign  = b.get(c, MAT_SIGN_SKATESHOP, true, LOD_MACRO);
     auto& red   = b.get(c, MAT_CURB_RED, true, LOD_OBSTACLE);
     auto& chrom = b.get(c, MAT_METAL_CHROME, true, LOD_OBSTACLE);
@@ -1047,19 +878,34 @@ void addSkateShopFacade(ParkBatcher& b, World& w, int cell,
     }
 
     // Large reflective street-level skate display windows + recessed center entry
-    glass.setColor({0.58f, 0.76f, 0.88f}, 1.0f);
-    glass.setUVScale(0.28f);
     float winW = std::max(1.2f, (halfW - 2.2f) * 0.5f);
-    glass.orientedBox(f.pt(-1.9f - winW, 1.65f, 0.04f), f.fwd, f.up, f.right, {winW, 1.30f, 0.05f}, false, 0.88f);
-    glass.orientedBox(f.pt( 1.9f + winW, 1.65f, 0.04f), f.fwd, f.up, f.right, {winW, 1.30f, 0.05f}, false, 0.88f);
-    // Recessed front double-door glass
-    glass.setColor({0.35f, 0.46f, 0.56f}, 1.0f);
-    glass.orientedBox(f.pt(0.0f, 1.35f, -0.02f), f.fwd, f.up, f.right, {1.15f, 1.32f, 0.04f}, false, 0.82f);
+    // What stands in the window comes from the shop picture; a pane in front of it catches the sky
+    auto& shop = b.get(c, MAT_STOREFRONT_1, false, LOD_MACRO);
+    auto& pane = b.get(c, MAT_GLASS_CLEAR, false, LOD_OBSTACLE);
+    shop.setColor({1.12f, 1.10f, 1.06f}, 1.0f);
+    steel.setColor({0.20f, 0.20f, 0.21f}, 1.0f);
+    auto display = [&](float x0, float x1, float y0, float y1, float u0, float u1, float v0, float v1) {
+        shop.quadUV(f.pt(x0, y0, 0.012f), f.pt(x1, y0, 0.012f), f.pt(x1, y1, 0.012f), f.pt(x0, y1, 0.012f), f.right, {u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}, 1.0f, 1.0f, 0.9f, 0.9f);
+        pane.setColor({1, 1, 1}, 1.0f);
+        pane.quad(f.pt(x0, y0, 0.05f), f.pt(x1, y0, 0.05f), f.pt(x1, y1, 0.05f), f.pt(x0, y1, 0.05f), f.right);
+        const float mx = 0.5f * (x0 + x1), my = 0.5f * (y0 + y1);
+        for (float x : {x0, x1}) steel.orientedBox(f.pt(x, my, 0.05f), f.fwd, f.up, f.right, {0.035f, my - y0 + 0.035f, 0.055f}, false, 0.85f);
+        for (float y : {y0, y1}) steel.orientedBox(f.pt(mx, y, 0.05f), f.fwd, f.up, f.right, {mx - x0, 0.035f, 0.055f}, true, 0.85f);
+    };
+    const int panes = std::max(1, (int)std::lround(winW * 2.0f / 1.35f));
+    for (float side : {-1.0f, 1.0f})
+        for (int i = 0; i < panes; i++) {
+            const float a = side * (1.9f + 2.0f * winW * i / panes), z = side * (1.9f + 2.0f * winW * (i + 1) / panes);
+            const bool left = (i & 1) != 0;
+            display(std::min(a, z), std::max(a, z), 0.45f, 2.95f, left ? 0.112f : 0.675f, left ? 0.325f : 0.885f, 0.125f, 0.595f);
+        }
+    display(-0.72f, 0.72f, 0.03f, 2.67f, 0.385f, 0.612f, 0.035f, 0.56f);
+    for (float side : {-1.0f, 1.0f}) display(std::min(side * 0.80f, side * 1.18f), std::max(side * 0.80f, side * 1.18f), 0.03f, 2.67f, 0.68f, 0.76f, 0.125f, 0.595f);
     // Second-story loft windows
-    glass.setColor({0.50f, 0.68f, 0.82f}, 1.0f);
-    for (float wx : {-halfW * 0.58f, 0.0f, halfW * 0.58f}) {
-        glass.orientedBox(f.pt(wx, height - 1.55f, 0.06f), f.fwd, f.up, f.right, {1.25f, 0.95f, 0.06f}, false, 0.90f);
-    }
+    facade::Style loft;
+    loft.office = true;
+    for (float wx : {-halfW * 0.62f, halfW * 0.62f}) facade::window(b, c, f.pt(wx, height - 1.35f, 0.0f), f.fwd, f.right, 2.4f, 1.7f, 2u, loft);
+    facade::roof(b, c, f.pt(0.0f, height + 0.56f, -halfD), f.fwd, f.right, halfW + 0.2f, halfD + 0.2f, {0.88f, 0.86f, 0.82f}, 3u);
 
     // Prominent un-mirrored Varnhaven Skate Shop Storefront Signboard (MAT_SIGN_SKATESHOP!)
     const float signW = std::min(width * 0.62f, 8.2f);
@@ -1121,7 +967,6 @@ void addStorefrontBlock(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     auto& awn   = b.get(c, MAT_AWNING, true, LOD_OBSTACLE);
     auto& conc  = b.get(c, MAT_ARCH_CONCRETE, true, LOD_MACRO);
     auto& brick = b.get(c, MAT_BRICK, true, LOD_MACRO);
-    auto& glass = b.get(c, MAT_GLASS_TOWER, false, LOD_MACRO);
     auto& chrom = b.get(c, MAT_METAL_CHROME, true, LOD_OBSTACLE);
     auto& steel = b.get(c, MAT_METAL_STEEL, true, LOD_OBSTACLE);
 
@@ -1139,28 +984,25 @@ void addStorefrontBlock(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     upperMB.setUVScale(0.32f);
     upperMB.orientedBox(massCenter, f.fwd, f.up, f.right, {halfW, H * 0.5f, halfD}, false, 0.74f);
 
-    // Side and rear walls: glazed bays with concrete sills so no face is a blank slab
+    // Upper floors all round, a yard side with service doors
+    facade::Style look;
+    look.stone = {0.92f, 0.90f, 0.84f};
+    look.pitch = 2.7f + 0.3f * (hSeed % 3u);
     {
-        glass.setColor({0.36f, 0.50f, 0.60f}, 1.0f);
-        glass.setUVScale(0.30f);
-        conc.setColor({0.90f, 0.88f, 0.84f}, 1.0f);
-        const int rows = std::max(1, (int)std::floor((H - 1.2f) / 3.1f));
-        auto bays = [&](float span, const Vec3& axis, const Vec3& out, const Vec3& origin) {
-            int n = std::max(1, (int)std::floor((span - 1.0f) / 3.2f));
-            for (int r = 0; r < rows; r++) {
-                float wy = 1.9f + r * 3.1f;
-                if (wy + 1.0f > H - 0.2f) break;
-                for (int k = 0; k < n; k++) {
-                    float u = (n == 1) ? 0.0f : lerpf(-span * 0.5f + 1.7f, span * 0.5f - 1.7f, k / (float)(n - 1));
-                    Vec3 cpos = origin + axis * u + f.up * wy;
-                    glass.orientedBox(cpos + out * 0.04f, axis, f.up, out, {0.80f, 0.90f, 0.05f}, false, 0.90f);
-                    conc.orientedBox(cpos - f.up * 0.96f + out * 0.10f, axis, f.up, out, {0.92f, 0.08f, 0.12f}, true, 0.84f);
-                }
-            }
-        };
-        bays(W, f.fwd,   f.right * -1.0f, f.pt(0.0f, 0.0f, -D));
-        bays(D, f.right, f.fwd,           f.pt(halfW, 0.0f, -halfD));
-        bays(D, f.right, f.fwd * -1.0f,   f.pt(-halfW, 0.0f, -halfD));
+        const float upper = H - retailH - 0.35f;
+        const facade::Wall front{f.pt(0.0f, retailH + 0.30f, 0.0f), f.fwd, f.right, W, upper};
+        const facade::Wall back{f.pt(0.0f, 0.4f, -D), f.fwd * -1.0f, f.right * -1.0f, W, H - 0.5f};
+        const facade::Wall east{f.pt(halfW, 0.4f, -halfD), f.right * -1.0f, f.fwd, D, H - 0.5f};
+        const facade::Wall west{f.pt(-halfW, 0.4f, -halfD), f.right, f.fwd * -1.0f, D, H - 0.5f};
+        facade::windows(b, c, front, look, hSeed);
+        for (facade::Wall side : {back, east, west}) {
+            facade::Wall ground = side;
+            ground.foot = ground.foot - f.up * 0.4f;
+            facade::serviceDoor(b, c, ground, side.width * 0.12f, (hSeed & 1u) ? Vec3(0.34f, 0.44f, 0.40f) : Vec3(0.52f, 0.36f, 0.30f));
+            side.foot = side.foot + f.up * 3.3f;
+            side.height -= 3.3f;
+            facade::windows(b, c, side, look, hSeed + 5u);
+        }
     }
 
     // 2) Ground-floor Nano Banana Retail Storefront elevation (MAT_STOREFRONT_1, V in [0,1], integer U tiles!)
@@ -1240,37 +1082,13 @@ void addStorefrontBlock(WorldBuildContext& ctx, const Vec3& pos, float yaw,
         steel.cylinder(f.pt(bx, awnYBot - 0.35f, 0.04f), f.pt(bx, awnYBot, awnOut - 0.10f), 0.022f, 6, true);
     }
 
-    // 4) Upper story coastal apartment windows, concrete sills & parapet cornice (when H > 5.0m)
-    if (H > 5.0f) {
-        int upperFloors = std::max(1, (int)std::floor((H - retailH - 0.5f) / 3.1f));
-        int winCols = std::max(2, (int)std::floor((W - 1.2f) / 3.0f));
-        glass.setColor({0.42f, 0.60f, 0.74f}, 1.0f);
-        glass.setUVScale(0.30f);
-        conc.setColor({0.95f, 0.93f, 0.88f}, 1.0f);
-        for (int fl = 0; fl < upperFloors; fl++) {
-            float wy = retailH + 1.65f + fl * 3.0f;
-            if (wy + 1.0f > H - 0.2f) break;
-            for (int col = 0; col < winCols; col++) {
-                float wx = (winCols == 1) ? 0.0f
-                         : lerpf(-halfW + 1.65f, halfW - 1.65f, col / (float)(winCols - 1));
-                glass.orientedBox(f.pt(wx, wy, 0.04f), f.fwd, f.up, f.right,
-                                  {0.78f, 0.88f, 0.05f}, false, 0.90f);
-                // Projecting stone window sill & header lintel
-                conc.orientedBox(f.pt(wx, wy - 0.94f, 0.11f), f.fwd, f.up, f.right,
-                                 {0.90f, 0.08f, 0.12f}, true, 0.84f);
-                conc.orientedBox(f.pt(wx, wy + 0.94f, 0.09f), f.fwd, f.up, f.right,
-                                 {0.88f, 0.07f, 0.10f}, true, 0.88f);
-            }
-        }
-    }
-
-    // Stepped rooftop parapet cornice + HVAC rooftop mechanical unit
+    // 4) Cornice with brackets, roof
     conc.setColor({0.94f, 0.91f, 0.85f}, 1.0f);
-    conc.orientedBox(f.pt(0.0f, H + 0.26f, -halfD), f.fwd, f.up, f.right,
-                     {halfW + 0.24f, 0.26f, halfD + 0.24f}, true, 0.88f);
-    steel.setColor({0.58f, 0.62f, 0.66f}, 1.0f);
-    steel.orientedBox(f.pt(-halfW * 0.25f, H + 0.95f, -halfD * 0.95f), f.fwd, f.up, f.right,
-                      {1.15f, 0.48f, 0.95f}, false, 0.82f);
+    conc.orientedBox(f.pt(0.0f, H + 0.10f, -halfD), f.fwd, f.up, f.right, {halfW + 0.24f, 0.10f, halfD + 0.24f}, true, 0.88f);
+    conc.orientedBox(f.pt(0.0f, H - 0.16f, -halfD), f.fwd, f.up, f.right, {halfW + 0.08f, 0.16f, halfD + 0.08f}, true, 0.80f);
+    for (float x = -halfW + 0.2f; x <= halfW - 0.2f; x += 0.62f)
+        conc.orientedBox(f.pt(x, H - 0.12f, 0.15f), f.fwd, f.up, f.right, {0.07f, 0.12f, 0.09f}, true, 0.75f);
+    facade::roof(b, c, f.pt(0.0f, H + 0.20f, -halfD), f.fwd, f.right, halfW + 0.10f, halfD + 0.10f, {0.90f, 0.88f, 0.82f}, hSeed);
 
     // 5) Grindable Street-Front Concrete Storefront Curb / Bench Ledge (+chrome angle-iron coping!)
     const float curbH = 0.38f;
@@ -1303,14 +1121,9 @@ void addCafeUmbrella(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     auto& wood  = b.get(c, MAT_WOOD_SLAT, true, LOD_DETAIL);
     auto& awn   = b.get(c, MAT_AWNING, true, LOD_DETAIL);
 
-    // 1) Round coastal café bistro table (y = 0.75m, r = 0.55m) + cast-iron pedestal base
-    steel.setColor({0.20f, 0.23f, 0.27f}, 1.0f);
-    steel.setUVScale(1.0f);
-    steel.cylinder(pos, pos + Vec3(0.0f, 0.055f, 0.0f), 0.30f, 10, true);
-    steel.cylinder(pos + Vec3(0.0f, 0.05f, 0.0f), pos + Vec3(0.0f, 0.73f, 0.0f), 0.042f, 8, false);
-    wood.setColor({0.92f, 0.84f, 0.72f}, 1.0f);
-    wood.setUVScale(0.9f);
-    wood.cylinder(pos + Vec3(0.0f, 0.71f, 0.0f), pos + Vec3(0.0f, 0.765f, 0.0f), 0.56f, 14, true);
+    props::add(b, c, "prop_cafe_set", pos, yaw, {1.06f, 1.0f, 1.06f});
+    steel.setColor({0.24f, 0.25f, 0.27f}, 1.0f);
+    steel.cylinder(pos, pos + Vec3(0.0f, 0.055f, 0.0f), 0.27f, 18, true);
 
     // 2) Tall wooden umbrella mast + striped coastal octagonal canopy (MAT_AWNING tinted with tintCol!)
     const float topY = 2.48f;
@@ -1319,55 +1132,43 @@ void addCafeUmbrella(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     wood.setColor({0.84f, 0.74f, 0.58f}, 1.0f);
     wood.cylinder(pos + Vec3(0.0f, 0.76f, 0.0f), pos + Vec3(0.0f, topY + 0.08f, 0.0f), 0.028f, 8, true);
 
-    Vec3 apex = pos + Vec3(0.0f, topY + 0.06f, 0.0f);
-    // Blend tintCol softly toward crisp white so MAT_AWNING stripes shine vibrantly!
-    Vec3 stripeA = tintCol * 0.78f + Vec3(0.28f, 0.28f, 0.28f);
-    Vec3 stripeB = tintCol * 0.35f + Vec3(0.65f, 0.65f, 0.65f);
-    const int segs = 8;
-    for (int i = 0; i < segs; i++) {
-        float a0 = yaw + (i / (float)segs) * TAU;
-        float a1 = yaw + ((i + 1) / (float)segs) * TAU;
-        Vec3 p0 = pos + Vec3(std::cos(a0) * rad, topY - drop, std::sin(a0) * rad);
-        Vec3 p1 = pos + Vec3(std::cos(a1) * rad, topY - drop, std::sin(a1) * rad);
-        Vec3 n  = (p0 - apex).cross(p1 - apex).normalized();
-        if (n.y < 0.0f) n = -n;
-
-        awn.setColor((i % 2 == 0) ? stripeA : stripeB, 1.0f);
-        unsigned ia = awn.vert(apex, n, 0.5f, 1.0f, 1.0f);
-        unsigned ib = awn.vert(p0,   n, 0.0f, 0.0f, 0.86f);
-        unsigned ic = awn.vert(p1,   n, 1.0f, 0.0f, 0.86f);
-        awn.triFacing(ia, ib, ic, n);
-
-        // Shaded underside panel
-        awn.setColor(((i % 2 == 0) ? stripeA : stripeB) * 0.78f, 0.82f);
-        unsigned ja = awn.vert(apex - Vec3(0, 0.012f, 0), -n, 0.5f, 1.0f, 0.74f);
-        unsigned jb = awn.vert(p1   - Vec3(0, 0.012f, 0), -n, 1.0f, 0.0f, 0.68f);
-        unsigned jc = awn.vert(p0   - Vec3(0, 0.012f, 0), -n, 0.0f, 0.0f, 0.68f);
-        awn.triFacing(ja, jb, jc, -n);
-    }
-
-    // 3) 2 Coastal Bistro Patio Chairs positioned opposite each other along +/-fwd
-    for (float side : {-1.0f, 1.0f}) {
-        float cx = side * 0.84f;
-        steel.setColor({0.24f, 0.27f, 0.31f}, 1.0f);
-        for (float lx : {-0.17f, 0.17f}) {
-            for (float lz : {-0.17f, 0.17f}) {
-                steel.cylinder(f.pt(cx + lx, 0.0f, lz), f.pt(cx + lx, 0.44f, lz), 0.015f, 5, false);
+    // Eight panels sagging between the ribs, a valance and a wind vent on top
+    const Vec3 cloth[2] = {tintCol * 0.70f + Vec3(0.10f, 0.10f, 0.10f), tintCol * 0.12f + Vec3(0.80f, 0.79f, 0.75f)};
+    const int ribs = 8, rings = 3, split = 3;
+    auto edge = [&](float a, float t, float dy) { return pos + Vec3(std::cos(a) * rad * t, topY + 0.06f - (drop + 0.06f) * std::pow(t, 0.88f) + dy, std::sin(a) * rad * t); };
+    auto panel = [&](const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& p3, const Vec3& tint) {
+        Vec3 n = (p1 - p0).cross(p3 - p0);
+        n = n.len2() > 1e-9f ? n.normalized() : Vec3(0, 1, 0);
+        const Vec3 away = (p0 + p2) * 0.5f - pos;
+        if (n.dot(Vec3(away.x, 0.8f, away.z)) < 0.0f) n = -n;
+        awn.setColor(tint, 1.0f);
+        awn.quad(p0, p1, p2, p3, n, 0.5f, 0.5f);
+        awn.setColor(tint * 0.62f, 0.9f);     // light through the cloth
+        awn.quad(p3 - n * 0.006f, p2 - n * 0.006f, p1 - n * 0.006f, p0 - n * 0.006f, -n, 0.5f, 0.5f);
+    };
+    steel.setColor({0.60f, 0.60f, 0.58f}, 1.0f);
+    for (int i = 0; i < ribs; i++) {
+        const Vec3 tint = cloth[i & 1];
+        for (int k = 0; k < split; k++) {
+            const float u0 = k / (float)split, u1 = (k + 1) / (float)split;
+            const float a0 = yaw + (i + u0) / ribs * TAU, a1 = yaw + (i + u1) / ribs * TAU;
+            auto sag = [](float u, float t) { return -0.055f * 4.0f * u * (1.0f - u) * t; };
+            for (int r = 0; r < rings; r++) {
+                const float t0 = 0.10f + 0.90f * r / rings, t1 = 0.10f + 0.90f * (r + 1) / rings;
+                panel(edge(a0, t1, sag(u0, t1)), edge(a1, t1, sag(u1, t1)), edge(a1, t0, sag(u1, t0)), edge(a0, t0, sag(u0, t0)), tint);
             }
+            const Vec3 h0 = edge(a0, 1.0f, sag(u0, 1.0f)), h1 = edge(a1, 1.0f, sag(u1, 1.0f));
+            panel(h0 - Vec3(0, 0.15f, 0), h1 - Vec3(0, 0.15f, 0), h1, h0, tint * 0.96f);
+            panel(edge(a0, 0.18f, 0.07f), edge(a1, 0.18f, 0.07f), edge(a1, 0.02f, 0.10f), edge(a0, 0.02f, 0.10f), cloth[1]);
         }
-        // Backrest posts on outer side of chair
-        float bx = cx + side * 0.18f;
-        steel.cylinder(f.pt(bx, 0.44f, -0.17f), f.pt(bx + side * 0.05f, 0.84f, -0.17f), 0.015f, 5, true);
-        steel.cylinder(f.pt(bx, 0.44f,  0.17f), f.pt(bx + side * 0.05f, 0.84f,  0.17f), 0.015f, 5, true);
-        // Wooden seat & backrest slats
-        wood.setColor({0.90f, 0.80f, 0.66f}, 1.0f);
-        wood.orientedBox(f.pt(cx, 0.45f, 0.0f), f.fwd, f.up, f.right, {0.20f, 0.020f, 0.20f}, true, 0.86f);
-        wood.orientedBox(f.pt(bx + side * 0.03f, 0.72f, 0.0f), f.fwd, f.up, f.right, {0.020f, 0.11f, 0.19f}, true, 0.90f);
+        const float a = yaw + i / (float)ribs * TAU;
+        steel.cylinder(edge(a, 0.05f, -0.03f), edge(a, 0.99f, -0.03f), 0.009f, 5, false);
+        steel.cylinder(pos + Vec3(0, topY - 0.62f, 0), edge(a, 0.52f, -0.03f), 0.007f, 5, false);
     }
 
     // Compact table collision box so skaters can ollie/bonk the bistro table cleanly!
-    w.addSolid({{pos.x - 0.56f, pos.y, pos.z - 0.56f},
-                {pos.x + 0.56f, pos.y + 0.77f, pos.z + 0.56f}, SURF_WOOD});
+    w.addSolid({{pos.x - 0.38f, pos.y, pos.z - 0.38f},
+                {pos.x + 0.38f, pos.y + 0.75f, pos.z + 0.38f}, SURF_WOOD});
 }
 
 void addBikeRack(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell) {
@@ -1390,7 +1191,7 @@ void addBikeRack(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell) {
     // Classic California wavy chrome serpentine bike rack loop (4 smooth arches + top grind bar!)
     chrom.setColor({0.95f, 0.96f, 0.99f}, 1.0f);
     chrom.setUVScale(1.0f);
-    const int wavePts = 28;
+    const int wavePts = 84;
     Vec3 prevPt = f.pt(-halfL, 0.02f, 0.0f);
     for (int i = 1; i <= wavePts; i++) {
         float t = i / (float)wavePts;
@@ -1400,7 +1201,7 @@ void addBikeRack(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell) {
         float ly = 0.03f + (rackH - 0.04f) * std::pow(wave, 0.78f);
         float lz = 0.08f * std::sin(t * TAU * 3.5f);
         Vec3 curPt = f.pt(lx, ly, lz);
-        chrom.cylinder(prevPt, curPt, 0.028f, 8, false);
+        chrom.cylinder(prevPt, curPt, 0.028f, 12, false);
         prevPt = curPt;
     }
     // Continuous smooth horizontal top weld grind rail connecting all wave crests!
@@ -1418,43 +1219,9 @@ void addBikeRack(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell) {
 void addTrashBin(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell) {
     ParkBatcher& b = ctx.batcher;
     World& w = ctx.world;
-    int c = resolveCell(cell, pos.x, pos.z);
+    const int c = resolveCell(cell, pos.x, pos.z);
     LocalFrame f(pos, yaw);
-
-    auto& conc  = b.get(c, MAT_ARCH_CONCRETE, true, LOD_DETAIL);
-    auto& steel = b.get(c, MAT_METAL_STEEL, true, LOD_DETAIL);
-    auto& wood  = b.get(c, MAT_WOOD_SLAT, true, LOD_DETAIL);
-    auto& chrom = b.get(c, MAT_METAL_CHROME, true, LOD_DETAIL);
-
-    // Concrete architectural plinth & street bin frame (0.64m x 0.64m x 1.02m)
-    conc.setColor({0.86f, 0.85f, 0.81f}, 1.0f);
-    conc.setUVScale(0.9f);
-    conc.orientedBox(f.pt(0.0f, 0.05f, 0.0f), f.fwd, f.up, f.right, {0.33f, 0.05f, 0.33f}, false, 0.70f);
-    conc.orientedBox(f.pt(0.0f, 0.42f, 0.0f), f.fwd, f.up, f.right, {0.30f, 0.32f, 0.30f}, false, 0.78f);
-
-    // Warm vertical timber/steel side accent slats
-    wood.setColor({0.78f, 0.64f, 0.48f}, 1.0f);
-    wood.setUVScale(1.1f);
-    for (int s = -1; s <= 1; s++) {
-        float off = s * 0.14f;
-        wood.orientedBox(f.pt(off, 0.42f,  0.312f), f.fwd, f.up, f.right, {0.042f, 0.27f, 0.014f}, false, 0.84f);
-        wood.orientedBox(f.pt(off, 0.42f, -0.312f), f.fwd, f.up, f.right, {0.042f, 0.27f, 0.014f}, false, 0.84f);
-        wood.orientedBox(f.pt( 0.312f, 0.42f, off), f.fwd, f.up, f.right, {0.014f, 0.27f, 0.042f}, false, 0.84f);
-        wood.orientedBox(f.pt(-0.312f, 0.42f, off), f.fwd, f.up, f.right, {0.014f, 0.27f, 0.042f}, false, 0.84f);
-    }
-
-    // Dark steel rain hood w/ throw-in side ports + chrome top trim
-    steel.setColor({0.20f, 0.24f, 0.28f}, 1.0f);
-    for (float sx : {-0.26f, 0.26f}) {
-        for (float sz : {-0.26f, 0.26f}) {
-            steel.orientedBox(f.pt(sx, 0.86f, sz), f.fwd, f.up, f.right, {0.036f, 0.13f, 0.036f}, false, 0.84f);
-        }
-    }
-    steel.orientedBox(f.pt(0.0f, 0.99f, 0.0f), f.fwd, f.up, f.right, {0.33f, 0.045f, 0.33f}, true, 0.90f);
-    chrom.setColor({0.92f, 0.94f, 0.97f}, 1.0f);
-    chrom.orientedBox(f.pt(0.0f, 0.745f, 0.0f), f.fwd, f.up, f.right, {0.32f, 0.014f, 0.32f}, false, 0.94f);
-
-    // Bonk/ollieable solid collision + top edge
+    props::add(b, c, "own_bin", pos, yaw);
     addRotatedSolid(w, pos + Vec3(0.0f, 0.51f, 0.0f), yaw, 0.33f, 0.51f, 0.33f, SURF_METAL);
     w.addEdge({f.pt(-0.32f, 1.04f, 0.31f), f.pt(0.32f, 1.04f, 0.31f), {0, 1, 0}, EDGE_LEDGE, -1, -1});
 }
@@ -1462,58 +1229,16 @@ void addTrashBin(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell) {
 void addElectricalBox(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell) {
     ParkBatcher& b = ctx.batcher;
     World& w = ctx.world;
-    int c = resolveCell(cell, pos.x, pos.z);
+    const int c = resolveCell(cell, pos.x, pos.z);
     LocalFrame f(pos, yaw);
-
-    auto& conc  = b.get(c, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
-    auto& steel = b.get(c, MAT_METAL_STEEL, true, LOD_OBSTACLE);
-    auto& chrom = b.get(c, MAT_METAL_CHROME, true, LOD_DETAIL);
-    auto& yel   = b.get(c, MAT_CURB_YELLOW, false, LOD_DETAIL);
-
-    const float halfL = 0.725f; // 1.45m long along fwd
-    const float halfW = 0.46f;  // 0.92m wide along right
-    const float padH  = 0.14f;
-    const float topY  = 1.22f;
-
-    // 1) Raised beveled concrete pad base
-    conc.setColor({0.90f, 0.89f, 0.85f}, 1.0f);
-    conc.setUVScale(0.6f);
-    conc.orientedBox(f.pt(0.0f, padH * 0.5f, 0.0f), f.fwd, f.up, f.right,
-                     {halfL + 0.09f, padH * 0.5f, halfW + 0.09f}, false, 0.72f);
-
-    // 2) Olive-slate heavy municipal utility transformer cabinet
-    steel.setColor({0.34f, 0.44f, 0.38f}, 1.0f);
-    steel.setUVScale(0.65f);
-    steel.orientedBox(f.pt(0.0f, padH + (topY - padH - 0.06f) * 0.5f, 0.0f), f.fwd, f.up, f.right,
-                      {halfL, (topY - padH - 0.06f) * 0.5f, halfW}, false, 0.76f);
-    // Overhanging skateable lid cap
-    steel.setColor({0.40f, 0.49f, 0.43f}, 1.0f);
-    steel.orientedBox(f.pt(0.0f, topY - 0.03f, 0.0f), f.fwd, f.up, f.right,
-                      {halfL + 0.035f, 0.035f, halfW + 0.035f}, true, 0.92f);
-
-    // Louver cooling vents & door seam + high-voltage yellow warning badge on +right face
-    steel.setColor({0.20f, 0.25f, 0.22f}, 1.0f);
-    for (int v = 0; v < 3; v++) {
-        float vy = 0.42f + v * 0.14f;
-        steel.orientedBox(f.pt(-0.36f, vy, halfW + 0.012f), f.fwd, f.up, f.right, {0.22f, 0.025f, 0.012f}, false, 0.80f);
-        steel.orientedBox(f.pt( 0.36f, vy, halfW + 0.012f), f.fwd, f.up, f.right, {0.22f, 0.025f, 0.012f}, false, 0.80f);
-    }
-    chrom.setColor({0.90f, 0.92f, 0.95f}, 1.0f);
-    chrom.orientedBox(f.pt(0.0f, 0.68f, halfW + 0.020f), f.fwd, f.up, f.right, {0.025f, 0.09f, 0.016f}, false, 0.94f);
-    // Bright chrome coping strip on long front/back top rims
-    chrom.orientedBox(f.pt(0.0f, topY + 0.006f,  halfW + 0.022f), f.fwd, f.up, f.right, {halfL + 0.03f, 0.009f, 0.018f}, false, 0.96f);
-    chrom.orientedBox(f.pt(0.0f, topY + 0.006f, -halfW - 0.022f), f.fwd, f.up, f.right, {halfL + 0.03f, 0.009f, 0.018f}, false, 0.96f);
-
-    yel.setColor({1.0f, 0.88f, 0.18f}, 1.0f);
-    yel.orientedBox(f.pt(0.36f, 0.94f, halfW + 0.010f), f.fwd, f.up, f.right, {0.14f, 0.09f, 0.008f}, false, 0.95f);
-
-    // Skateable solid box + 4 perimeter grind edges on top!
-    addRotatedSolid(w, pos + Vec3(0.0f, topY * 0.5f, 0.0f), yaw, halfL + 0.03f, topY * 0.5f, halfW + 0.03f, SURF_METAL);
-    float ey = topY + 0.015f;
-    w.addEdge({f.pt(-halfL, ey,  halfW), f.pt( halfL, ey,  halfW), {0, 1, 0}, EDGE_LEDGE, -1, -1});
-    w.addEdge({f.pt(-halfL, ey, -halfW), f.pt( halfL, ey, -halfW), {0, 1, 0}, EDGE_LEDGE, -1, -1});
-    w.addEdge({f.pt(-halfL, ey, -halfW), f.pt(-halfL, ey,  halfW), {0, 1, 0}, EDGE_LEDGE, -1, -1});
-    w.addEdge({f.pt( halfL, ey, -halfW), f.pt( halfL, ey,  halfW), {0, 1, 0}, EDGE_LEDGE, -1, -1});
+    const float halfL = 0.58f, halfW = 0.31f, topY = 1.22f;
+    const bool wide = ((int)std::fabs(pos.x * 3.0f + pos.z) % 3) != 0;
+    if (wide) props::add(b, c, "prop_utility_box_02", pos, yaw - PI * 0.5f, {1.40f, topY / 1.12f, 1.25f}, LOD_OBSTACLE);
+    else for (float s : {-1.0f, 1.0f}) props::add(b, c, "prop_utility_box_01", f.pt(s * 0.29f, 0.0f, 0.0f), yaw - PI * 0.5f, {1.40f, topY / 1.12f, 1.10f}, LOD_OBSTACLE);
+    addRotatedSolid(w, pos + Vec3(0.0f, topY * 0.5f, 0.0f), yaw, halfL, topY * 0.5f, halfW, SURF_METAL);
+    const float ey = topY + 0.015f;
+    w.addEdge({f.pt(-halfL, ey, halfW), f.pt(halfL, ey, halfW), {0, 1, 0}, EDGE_LEDGE, -1, -1});
+    w.addEdge({f.pt(-halfL, ey, -halfW), f.pt(halfL, ey, -halfW), {0, 1, 0}, EDGE_LEDGE, -1, -1});
 }
 
 void addPoleJam(WorldBuildContext& ctx, const Vec3& pos, float yaw, float height, int cell) {
@@ -1649,7 +1374,6 @@ void addSuburbanHouse(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     auto& roof   = b.get(c, MAT_BRICK, true, LOD_MACRO);
     auto& wood   = b.get(c, MAT_WOOD_SLAT, true, LOD_OBSTACLE);
     auto& conc   = b.get(c, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
-    auto& glass  = b.get(c, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
     auto& steel  = b.get(c, MAT_METAL_STEEL, true, LOD_OBSTACLE);
     auto& chrom  = b.get(c, MAT_METAL_CHROME, true, LOD_OBSTACLE);
 
@@ -1729,13 +1453,14 @@ void addSuburbanHouse(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     wood.orientedBox(f.pt(-0.2f, porchH + 1.12f, halfD + 0.03f), f.fwd, f.up, f.right, {0.58f, 1.12f, 0.05f}, false, 0.86f);
 
     // Suburban windows with white trim sills on front (+right), back (-right), and -fwd gable wall
-    glass.setColor({0.46f, 0.64f, 0.78f}, 1.0f);
-    glass.setUVScale(0.35f);
-    wood.setColor({0.96f, 0.95f, 0.92f}, 1.0f);
+    facade::Style home;
+    home.stone = {1.06f, 1.05f, 1.02f};
+    unsigned homePick = (unsigned)(std::fabs(pos.x) * 3.0f + std::fabs(pos.z));
     auto addWindow = [&](const Vec3& center, const Vec3& wAxis, const Vec3& outN, float hw, float hh) {
-        glass.orientedBox(center, wAxis, f.up, outN, {hw, hh, 0.04f}, false, 0.92f);
-        wood.orientedBox(center - f.up * (hh + 0.06f) + outN * 0.05f, wAxis, f.up, outN, {hw + 0.10f, 0.06f, 0.08f}, true, 0.88f);
-        wood.orientedBox(center + f.up * (hh + 0.06f) + outN * 0.04f, wAxis, f.up, outN, {hw + 0.08f, 0.05f, 0.07f}, true, 0.90f);
+        facade::window(b, c, center - outN * 0.03f, wAxis, outN, hw * 2.0f, hh * 2.0f, homePick += 9u, home);
+        // Shutters
+        wood.setColor(roofCol * 0.55f + Vec3(0.10f, 0.13f, 0.14f), 1.0f);
+        for (float s : {-1.0f, 1.0f}) wood.orientedBox(center + wAxis * (s * (hw + 0.29f)) + outN * 0.01f, wAxis, f.up, outN, {0.20f, hh + 0.04f, 0.025f}, true, 0.88f);
     };
     addWindow(f.pt(-3.6f, 2.15f,  halfD + 0.03f), f.fwd,  f.right, 0.92f, 0.72f);
     addWindow(f.pt( 3.4f, 2.15f,  halfD + 0.03f), f.fwd,  f.right, 0.92f, 0.72f);
@@ -1919,7 +1644,7 @@ void addLighthouse(WorldBuildContext& ctx, const Vec3& pos, float height, int ce
     auto& conc   = b.get(c, MAT_ARCH_CONCRETE, true, LOD_MACRO);
     auto& steel  = b.get(c, MAT_METAL_STEEL, true, LOD_OBSTACLE);
     auto& chrom  = b.get(c, MAT_METAL_CHROME, true, LOD_OBSTACLE);
-    auto& glass  = b.get(c, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
+    auto& glass  = b.get(c, MAT_GLASS, false, LOD_OBSTACLE);
     auto& beacon = b.get(c, MAT_MARBLE_PLAZA, false, LOD_MACRO, true);
 
     // 1) Heavy coastal stone plinth foundation
@@ -2118,7 +1843,7 @@ void addPortCrane(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     auto& blue  = b.get(c, MAT_METAL_STEEL, true, LOD_MACRO);
     auto& dark  = b.get(c, MAT_CORRUGATED_METAL, true, LOD_MACRO);
     auto& yel   = b.get(c, MAT_CURB_YELLOW, true, LOD_OBSTACLE);
-    auto& glass = b.get(c, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
+    auto& glass = b.get(c, MAT_GLASS, false, LOD_OBSTACLE);
     auto& lamp  = b.get(c, MAT_CURB_RED, false, LOD_DETAIL, true);
 
     const Vec3 portBlue{0.16f, 0.44f, 0.76f};
@@ -2379,29 +2104,33 @@ void addStreetlight(ParkBatcher& b, World& w, int cell,
     auto& steel = b.get(c, MAT_METAL_STEEL, true, LOD_DETAIL);
     auto& lamp  = b.get(c, MAT_METAL_CHROME, false, LOD_DETAIL, true);
 
-    steel.setColor({0.30f, 0.34f, 0.38f}, 1.0f);
-    steel.setUVScale(0.7f);
-    steel.cylinderTaper(basePos, basePos + Vec3(0, 0.65f, 0), 0.18f, 0.12f, 8, false, true);
-    steel.cylinderTaper(basePos + Vec3(0, 0.60f, 0), basePos + Vec3(0, height - 0.7f, 0),
-                        0.095f, 0.055f, 8, false, true);
-
-    Vec3 prev = f.pt(0.0f, height - 0.7f, 0.0f);
-    const int arcSegs = 4;
+    // Tapered mast with base plate, bolts and inspection hatch, swept arm, flat LED head
+    steel.setColor({0.42f, 0.44f, 0.45f}, 1.0f);
+    steel.orientedBox(basePos + Vec3(0, 0.012f, 0), f.fwd, f.up, f.right, {0.19f, 0.012f, 0.19f}, false, 0.7f);
+    for (float sx : {-0.145f, 0.145f})
+        for (float sz : {-0.145f, 0.145f}) steel.cylinder(f.pt(sx, 0.02f, sz), f.pt(sx, 0.065f, sz), 0.016f, 6, true);
+    steel.cylinderTaper(basePos, basePos + Vec3(0, 1.15f, 0), 0.105f, 0.100f, 16, false, false);
+    steel.cylinderTaper(basePos + Vec3(0, 1.15f, 0), basePos + Vec3(0, 1.22f, 0), 0.100f, 0.078f, 16, false, false);
+    steel.cylinderTaper(basePos + Vec3(0, 1.22f, 0), basePos + Vec3(0, height - 0.7f, 0), 0.078f, 0.048f, 16, false, true);
+    steel.setColor({0.34f, 0.36f, 0.37f}, 1.0f);
+    steel.orientedBox(f.pt(0.0f, 0.72f, 0.098f), f.fwd, f.up, f.right, {0.045f, 0.16f, 0.008f}, false, 0.9f);
+    steel.setColor({0.42f, 0.44f, 0.45f}, 1.0f);
+    Vec3 prev = f.pt(0.0f, height - 0.72f, 0.0f);
+    const int arcSegs = 10;
     for (int i = 1; i <= arcSegs; i++) {
         float t = i / (float)arcSegs;
-        float a = t * (PI * 0.55f);
-        Vec3 cur = f.pt(1.45f * (1.0f - std::cos(a)),
-                        height - 0.7f + 0.95f * std::sin(a), 0.0f);
-        steel.cylinder(prev, cur, lerpf(0.052f, 0.036f, t), 7, true);
+        float a = t * (PI * 0.52f);
+        Vec3 cur = f.pt(1.45f * (1.0f - std::cos(a)), height - 0.7f + 0.95f * std::sin(a), 0.0f);
+        steel.cylinder(prev, cur, lerpf(0.047f, 0.030f, t), 12, i == arcSegs);
         prev = cur;
     }
-    steel.orientedBox(prev + f.fwd * 0.22f, f.fwd, f.up, f.right, {0.28f, 0.065f, 0.14f}, true, 0.90f);
+    steel.orientedBox(prev + f.fwd * 0.30f + Vec3(0, 0.005f, 0), f.fwd, f.up, f.right, {0.36f, 0.032f, 0.125f}, true, 0.92f);
+    steel.orientedBox(prev + f.fwd * 0.10f + Vec3(0, 0.050f, 0), f.fwd, f.up, f.right, {0.13f, 0.030f, 0.075f}, true, 0.92f);
+    for (int i = 0; i < 6; i++) steel.orientedBox(prev + f.fwd * (0.32f + i * 0.05f) + Vec3(0, 0.045f, 0), f.fwd, f.up, f.right, {0.006f, 0.018f, 0.10f}, false, 0.92f);
     lamp.setColor({1.0f, 0.92f, 0.74f}, 1.0f);
-    Vec3 lc = prev + f.fwd * 0.24f - Vec3(0, 0.072f, 0);
-    lamp.quad(lc - f.fwd * 0.20f - f.right * 0.10f,
-              lc + f.fwd * 0.20f - f.right * 0.10f,
-              lc + f.fwd * 0.20f + f.right * 0.10f,
-              lc - f.fwd * 0.20f + f.right * 0.10f, {0, -1, 0}, 0.4f, 0.2f);
+    Vec3 lc = prev + f.fwd * 0.34f - Vec3(0, 0.030f, 0);
+    lamp.quad(lc - f.fwd * 0.26f - f.right * 0.09f, lc + f.fwd * 0.26f - f.right * 0.09f,
+              lc + f.fwd * 0.26f + f.right * 0.09f, lc - f.fwd * 0.26f + f.right * 0.09f, {0, -1, 0}, 0.4f, 0.2f);
 
     w.addSolid({{basePos.x - 0.18f, basePos.y, basePos.z - 0.18f},
                 {basePos.x + 0.18f, basePos.y + 3.0f, basePos.z + 0.18f}, SURF_METAL});
