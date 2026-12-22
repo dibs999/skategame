@@ -83,18 +83,42 @@ void Replay::record(float dt, const SkaterRenderState& s, const CameraRenderStat
         m_pendingEvents.pushEvent(e.type, e.intensity, e.surf, e.edge);
     }
     m_acc += dt;
-    if (m_acc < 1.0f / RATE) return;
-    m_acc = std::fmod(m_acc, 1.0f / RATE);
+    const int due = std::min((int)(m_acc * RATE + 1e-3f), 12);
+    if (due < 1) return;
+    m_acc = std::max(0.0f, m_acc - (float)due / RATE);
+    if (m_acc > 1.0f / RATE) m_acc = 0.0f; // a long hitch is not worth replaying
+
     Frame f;
     f.skater = s;
     f.cam = c;
     f.audio = a;
     f.audio.clearEvents();
+    // Below 60 pictures a second several frames are due at once: fill in between, or the replay
+    // would run too fast
+    if (due > 1 && !m_frames.empty()) {
+        const Frame before = frame((int)m_frames.size() - 1);
+        for (int k = 1; k < due; k++) {
+            const float t = (float)k / (float)due;
+            Frame g = f;
+            g.skater = mix(before.skater, s, t);
+            if (before.cam.pos.dist(c.pos) < 3.0f) {
+                g.cam.pos = before.cam.pos.lerp(c.pos, t);
+                g.cam.target = before.cam.target.lerp(c.target, t);
+                g.cam.fovDeg = lerpf(before.cam.fovDeg, c.fovDeg, t);
+                g.cam.roll = lerpf(before.cam.roll, c.roll, t);
+            }
+            push(g);
+        }
+    }
     for (int i = 0; i < m_pendingEvents.eventCount; i++) {
         const AudioEvent& e = m_pendingEvents.events[i];
         f.audio.pushEvent(e.type, e.intensity, e.surf, e.edge);
     }
     m_pendingEvents.clearEvents();
+    push(f);
+}
+
+void Replay::push(const Frame& f) {
     if (m_frames.size() < CAPACITY) {
         m_frames.push_back(f);
     } else {

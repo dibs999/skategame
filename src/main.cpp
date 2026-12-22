@@ -82,6 +82,7 @@ struct App {
     float totalTime = 0.0f;
     bool running = true;
     bool audioReady = false;
+    unsigned lastSpots = 0;
     std::string wavPath;            // scripted runs can write their sound into a file
     std::vector<float> wavData;
     bool audioUnlocked = false;
@@ -191,6 +192,7 @@ void snapshotQuickState(App& app) {
     app.lastStance = (int)ht.baseStance;
     app.lastRadio  = app.game.audioState().radioStation;
     app.lastMuted  = ht.muted;
+    app.lastSpots  = app.game.spotsVersion();
 }
 
 void applyPlatformGraphicsSettings(App& app) {
@@ -590,7 +592,8 @@ void tickFrame(void* arg) {
             (int)ht.camMode != app.lastCam ||
             (int)ht.baseStance != app.lastStance ||
             curRadio != app.lastRadio ||
-            ht.muted != app.lastMuted) {
+            ht.muted != app.lastMuted ||
+            app.game.spotsVersion() != app.lastSpots) {
             app.game.syncToSettings(app.settings);
             app.settings.audio.radioStation = curRadio;
             snapshotQuickState(app);

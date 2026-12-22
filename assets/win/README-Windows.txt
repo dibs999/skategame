@@ -25,10 +25,15 @@ TASTATUR
   SPACE        einfacher Ollie           PFEILE    Tricks ohne Maus
   F            auf- und absteigen        M / T     Marker setzen / dorthin zurueck
   J            Spot bauen                C         Zeitlupe
+  ENTER        Replay der letzten Sekunden: A/D spulen, W/S Tempo, C Kamera, LEERTASTE Pause
   V L O K N    Kamera, Tageszeit, Outfit, Deck, Radio
   BACKSPACE    abwerfen                  1-9, 0    Bezirk wechseln
   ESC          Pause                     TAB       Trickbuch
   Gamepad wird unterstuetzt (rechter Stick = Board, Trigger = Haende).
+
+SPOTS
+  Ueber die Stadt verteilt stehen gut hundert Spots, auf Minimap und Karte als kleine Quadrate.
+  Wer das Hindernis benutzt und dort eine Line ueber die Zielpunktzahl bringt, dem gehoert der Spot.
 
 EINSTELLUNGEN
   Gespeichert unter %APPDATA%\Kantstein\kantstein.cfg

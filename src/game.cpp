@@ -9,6 +9,8 @@
 #include "game.h"
 #include "living_world.h"
 #include <cmath>
+#include <cctype>
+#include <cstring>
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
@@ -541,6 +543,7 @@ bool Game::checkTrafficCollision(const World& world, LivingWorld* living) {
 
 void Game::evaluateSpotScore(int linePts) {
     if (linePts <= 0) return;
+    scoreStreetSpots(linePts, m_line.lineScore() <= 0);
     int d = (m_activeDistrictIdx >= 0 && m_activeDistrictIdx < NUM_DISTRICTS) ? m_activeDistrictIdx : 0;
     DistrictStatus& ds = m_districts[d];
     if (linePts > ds.bestScore) ds.bestScore = linePts;
@@ -565,6 +568,98 @@ void Game::evaluateSpotScore(int linePts) {
     }
 }
 
+// ---- Street spots ----
+
+namespace {
+int spotTarget(const char* design, const Vec3& p) {
+    static const struct { const char* name; int pts; } kTargets[] = {
+        {"twin quarters", 900}, {"step-up", 1100}, {"funbox", 800}, {"kicker gap", 900}, {"ledge line", 1100}, {"mini ramp", 1000},
+        {"rail yard", 1300}, {"wall bank", 700}, {"single quarter", 700}, {"manual pads", 800}, {"kerb", 500},
+    };
+    int base = 800;
+    for (const auto& t : kTargets) if (std::strcmp(t.name, design) == 0) base = t.pts;
+    // Some want a little more than others, always the same ones
+    const int step = (int)(std::fabs(p.x) * 3.0f + std::fabs(p.z)) % 5;
+    return base + step * 100;
+}
+} // namespace
+
+void Game::loadStreetSpots(const World& world, const std::string& saved) {
+    m_spots.clear();
+    m_spotsClaimed = 0;
+    m_nearSpot = -1;
+    for (const auto& s : world.streetSpots()) {
+        SpotState st;
+        st.pos = s.pos;
+        st.yaw = s.yaw;
+        st.halfLen = s.halfLen;
+        st.design = s.design;
+        st.target = spotTarget(s.design, s.pos);
+        m_spots.push_back(st);
+    }
+    // Saved by place, so scores survive changes to the order or number of spots
+    const char* c = saved.c_str();
+    int x = 0, z = 0, best = 0, used = 0;
+    while (std::sscanf(c, "%d,%d,%d;%n", &x, &z, &best, &used) == 3 && used > 0) {
+        for (SpotState& s : m_spots)
+            if ((int)std::lround(s.pos.x) == x && (int)std::lround(s.pos.z) == z) s.best = std::max(0, std::min(best, 9999999));
+        c += used;
+        used = 0;
+    }
+    m_hud.spotMarks.clear();
+    for (const SpotState& s : m_spots) {
+        if (s.best >= s.target) m_spotsClaimed++;
+        m_hud.spotMarks.push_back({s.pos.x, s.pos.z, s.best >= s.target});
+    }
+}
+
+void Game::updateStreetSpots(float dt) {
+    int found = -1;
+    float nearest = 1e9f;
+    for (int i = 0; i < (int)m_spots.size(); i++) {
+        const SpotState& s = m_spots[(size_t)i];
+        const Vec3 d = m_pos - s.pos;
+        const float along = std::fabs(d.dot(fwdFromYaw(s.yaw))), across = std::fabs(d.dot(rightFromYaw(s.yaw)));
+        if (along > s.halfLen + 4.0f || across > 7.5f || std::fabs(d.y) > 8.0f) continue;
+        const float q = along + across;
+        if (q < nearest) { nearest = q; found = i; }
+    }
+    if (found >= 0) {
+        if (found != m_nearSpot && m_nearSpotFade > 0.0f && m_nearSpot >= 0) m_nearSpotFade = 0.0f;
+        m_nearSpot = found;
+        // The line counts for this place once its obstacles are used: a grind, or a trick on or
+        // over something that stands up from the ground. Flat tricks next to it do not.
+        const bool raised = m_groundY > m_spots[(size_t)found].pos.y + 0.12f;
+        const bool trick = m_state == S_GRIND || m_state == S_LIP || (raised && (m_state == S_MANUAL || (m_state == S_AIR && (m_popped || m_airTime > 0.25f))));
+        if (trick) m_spots[(size_t)found].inLine = true;
+    }
+    m_nearSpotFade = clampf(m_nearSpotFade + (found >= 0 ? dt * 5.0f : -dt * 1.2f), 0.0f, 1.0f);
+}
+
+void Game::scoreStreetSpots(int linePts, bool lineOver) {
+    for (size_t i = 0; i < m_spots.size(); i++) {
+        SpotState& s = m_spots[i];
+        if (!s.inLine) continue;
+        if (lineOver) {
+            s.inLine = false;
+            if (linePts >= s.best) m_spotsVersion++; // finished: worth saving
+        }
+        if (linePts <= s.best) continue;
+        const bool had = s.best >= s.target;
+        s.best = linePts;
+        if (had || s.best < s.target) continue;
+        m_spotsClaimed++;
+        m_spotsVersion++;
+        if (i < m_hud.spotMarks.size()) m_hud.spotMarks[i].claimed = true;
+        char up[32];
+        std::snprintf(up, sizeof(up), "%s", s.design);
+        for (char* c = up; *c; c++) *c = (char)std::toupper((unsigned char)*c);
+        std::snprintf(m_challengeBanner, sizeof(m_challengeBanner), "%s IS YOURS   %d OF %d SPOTS", up, m_spotsClaimed, (int)m_spots.size());
+        m_challengeBannerTimer = 3.4f;
+        emitAudio(AUD_MULT_UP, 1.0f);
+    }
+}
+
 void Game::init(const World& world) {
     GameSettings defaults;
     init(world, defaults);
@@ -575,6 +670,7 @@ void Game::init(const World& world, const GameSettings& settings) {
     m_flick.reset();
     m_line.resetAll();
     m_ragdoll.reset();
+    loadStreetSpots(world, settings.spotScores);
 
     m_pos = world.spawnPos();
     m_yaw = world.spawnYaw();
@@ -858,6 +954,13 @@ void Game::syncToSettings(GameSettings& settings) const {
     settings.gameplay.trafficEnabled   = m_trafficEnabled;
     settings.gameplay.aiSkatersEnabled = m_aiSkatersEnabled;
     settings.gameplay.showMinimap      = m_showMinimap;
+    settings.spotScores.clear();
+    for (const SpotState& s : m_spots) {
+        if (s.best <= 0) continue;
+        char b[48];
+        std::snprintf(b, sizeof(b), "%d,%d,%d;", (int)std::lround(s.pos.x), (int)std::lround(s.pos.z), s.best);
+        settings.spotScores += b;
+    }
     settings.audio.muted               = m_muted;
     settings.audio.radioStation        = (m_radioStation >= 0 && m_radioStation <= 3) ? m_radioStation : 1;
 }
@@ -1917,6 +2020,7 @@ void Game::triggerBail(const char* reason, const Vec3& impactDir, const World& w
                     impactDir, m_fallStartY, reason, m_rng, effectiveGoofy(),
                     bodyUp);
     m_line.onBail();
+    for (SpotState& s : m_spots) s.inLine = false;
 
     m_grindEdge = -1;
     m_lipEdge = -1;
@@ -3872,6 +3976,7 @@ void Game::stepSubstep(float dt, World& world, LivingWorld* living) {
 
     // Update live Claim the Spot challenge score & Rep on clean bank
     bool keepLineAlive = (m_state == S_AIR || m_state == S_GRIND || m_state == S_MANUAL || m_state == S_LIP || m_skitching);
+    updateStreetSpots(dt);
     if (m_line.update(dt, keepLineAlive)) {
         int banked = m_line.lastBankedScore();
         evaluateSpotScore(banked);
@@ -4122,6 +4227,15 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     m_hud.compassYaw          = m_yaw;
 
     m_hud.gapsFound = m_totalGapsFound;
+    m_hud.spotsClaimed = m_spotsClaimed;
+    m_hud.streetSpotFade = m_nearSpot >= 0 ? m_nearSpotFade : 0.0f;
+    if (m_nearSpot >= 0) {
+        const SpotState& s = m_spots[(size_t)m_nearSpot];
+        std::snprintf(m_hud.streetSpot, sizeof(m_hud.streetSpot), "%s", s.design);
+        for (char* c = m_hud.streetSpot; *c; c++) *c = (char)std::toupper((unsigned char)*c);
+        m_hud.streetSpotBest = s.best;
+        m_hud.streetSpotTarget = s.target;
+    }
     m_hud.gapsTotal = std::max(1, (int)world.gaps().size());
     int clampedD = (m_activeDistrictIdx < 0) ? 0
                  : (m_activeDistrictIdx >= NUM_DISTRICTS ? NUM_DISTRICTS - 1 : m_activeDistrictIdx);

@@ -28,10 +28,15 @@ TASTATUR
   SPACE        einfacher Ollie           PFEILE    Tricks ohne Maus
   F            auf- und absteigen        M / T     Marker setzen / dorthin zurueck
   J            Spot bauen                C         Zeitlupe
+  ENTER        Replay der letzten Sekunden: A/D spulen, W/S Tempo, C Kamera, LEERTASTE Pause
   V L O K N    Kamera, Tageszeit, Outfit, Deck, Radio
   BACKSPACE    abwerfen                  1-9, 0    Bezirk wechseln
   ESC          Pause                     TAB       Trickbuch
   Gamepad wird unterstuetzt (rechter Stick = Board, Trigger = Haende).
+
+SPOTS
+  Ueber die Stadt verteilt stehen gut hundert Spots, auf Minimap und Karte als kleine Quadrate.
+  Wer das Hindernis benutzt und dort eine Line ueber die Zielpunktzahl bringt, dem gehoert der Spot.
 ```
 
 ## Bauen
@@ -53,6 +58,9 @@ prüft, welcher Trick erkannt wird.
 `skategame --script datei.txt` fährt einen festen Ablauf mit 60 Schritten pro Sekunde ab (Eingaben, Spawns,
 Bildschirmfotos, Zustandsausgaben). Die Befehle stehen über `runScriptFrame` in `src/main.cpp`.
 
+Mit `--wav ton.wav` schreibt ein solcher Ablauf seinen Ton in eine Datei; `mix 0 0` schaltet darin Musik und
+Umgebung stumm.
+
 ## Aufbau
 
 | Datei | Inhalt |
@@ -60,6 +68,9 @@ Bildschirmfotos, Zustandsausgaben). Die Befehle stehen über `runScriptFrame` in
 | `flick_input` | Maus-/Stick-Gesten zu Tricks |
 | `game` | Fahrphysik, Airs, Grinds, Landungen |
 | `ragdoll` | Stürze |
+| `replay` | Aufzeichnung der letzten Sekunden, vier Kameras |
+| `audio` | kompletter Ton, live berechnet |
+| `vehicle_mesh` | Karosserien für Verkehr und Parkplätze |
 | `crowd` | Passanten und andere Skater |
 | `world_spots` | verteilt die Street-Spots auf freie Flächen |
 | `hud`, `menu`, `ui_kit` | Oberfläche |

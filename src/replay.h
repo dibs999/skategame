@@ -44,6 +44,7 @@ private:
         AudioFrameState audio;
     };
     const Frame& frame(int i) const { return m_frames[(m_head + (size_t)i) % m_frames.size()]; }
+    void push(const Frame& f);
     void sample(float t);
     void aim(float dt, const World& world);
 

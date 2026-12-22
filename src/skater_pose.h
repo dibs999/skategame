@@ -382,6 +382,14 @@ struct HudTelemetry {
     int spotBestScore = 0;
     bool spotOwned = false;
     bool spotKilled = false;
+    // Street spots: every ramp, ledge and rail set in the city can be claimed with a good line
+    struct SpotMark { float x = 0.0f, z = 0.0f; bool claimed = false; };
+    std::vector<SpotMark> spotMarks;
+    int spotsClaimed = 0;
+    char streetSpot[32] = {};       // the one being skated, empty = none
+    int streetSpotBest = 0;
+    int streetSpotTarget = 0;
+    float streetSpotFade = 0.0f;    // 0..1
     char challengeBanner[80] = {};
     float challengeBannerTimer = 0.0f;
     DistrictStatus districts[10] = {};

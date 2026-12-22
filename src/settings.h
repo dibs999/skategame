@@ -206,6 +206,7 @@ struct GameSettings {
     GraphicsSettings graphics;
     AudioSettings    audio;
     GameplaySettings gameplay;
+    std::string      spotScores;    // best line per street spot: "x,z,score;..." (progress, not a setting)
 
     void applyPreset(QualityPreset p) {
         if (p == PRESET_CUSTOM) {
@@ -504,7 +505,9 @@ struct GameSettings {
             graphics.filmGrain
         );
         if (n <= 0) return {};
-        return std::string(buf, (size_t)std::min<int>(n, (int)sizeof(buf) - 1));
+        std::string out(buf, (size_t)std::min<int>(n, (int)sizeof(buf) - 1));
+        if (!spotScores.empty()) out += "spotScores=" + spotScores + "\n";
+        return out;
     }
 
     bool deserialize(const std::string& text) {
@@ -581,6 +584,7 @@ struct GameSettings {
                     else if (k == "balanceMode") { gameplay.balanceMode = std::atoi(vs); parsedAny = true; }
                     else if (k == "mouseCapture") { gameplay.mouseCapture = std::atoi(vs) != 0; parsedAny = true; }
                     else if (k == "mirrorFlicks") { gameplay.mirrorFlicks = std::atoi(vs) != 0; parsedAny = true; }
+                    else if (k == "spotScores") { spotScores = vs; }
                     else if (k == "filmLook") { graphics.filmLook = std::atoi(vs); parsedAny = true; }
                     else if (k == "filmGrain") { graphics.filmGrain = (float)std::atof(vs); parsedAny = true; }
                 }

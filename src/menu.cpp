@@ -581,6 +581,12 @@ void PauseMenu::drawMap(QuadBatch& qb, const HudTelemetry& t, GLuint tex) {
     const Vec2 me = mapPos(t.playerX, t.playerZ);
     const Vec2 f{std::cos(t.playerYaw), std::sin(t.playerYaw)}, r{-f.y, f.x};
 
+    for (const auto& m : t.spotMarks) {
+        const Vec2 p = mapPos(m.x, m.z);
+        const float e = 4.0f * u_;
+        qb.rect(p.x - e, p.y - e, 2 * e, 2 * e, col(INK));
+        qb.rect(p.x - e * 0.62f, p.y - e * 0.62f, 1.24f * e, 1.24f * e, col(m.claimed ? BRICK : BONE_2));
+    }
     for (int pass = 0; pass < 2; pass++) for (int i = 0; i < 10; i++) {
         const bool on = i == mapSel_;
         if (on != (pass == 1)) continue;
@@ -616,6 +622,7 @@ void PauseMenu::drawMap(QuadBatch& qb, const HudTelemetry& t, GLuint tex) {
         line("BEST LINE HERE", d.bestScore, 0);
         line("TARGET", d.ownTarget, 0);
         line("GAPS", d.gapsFound, d.gapsTotal);
+        line("SPOTS CLAIMED", t.spotsClaimed, (int)t.spotMarks.size());
         fonts_->text.draw(qb, sx, y + 6.0f * u_, 16.0f * u_, col(BRICK), "CLICK TO GO THERE", false);
     }
 }

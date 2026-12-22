@@ -23,6 +23,7 @@ public:
     void init(const World& world, const GameSettings& settings);
     void applySettings(const GameSettings& settings);
     void syncToSettings(GameSettings& settings) const;
+    unsigned spotsVersion() const { return m_spotsVersion; } // changes with every new best
     void warpToDistrict(int idx, const World& world);
     void setPerfStats(int drawCalls, int activeTris, float frameMs);
     void setPaused(bool paused);
@@ -138,6 +139,9 @@ private:
     void predictLanding(const World& world);
     static WallHit collideBody(const World& world, Vec3& pos, Vec3& vel, const Vec3& up, float radius);
     void updateBodyMotion(float dt);
+    void loadStreetSpots(const World& world, const std::string& saved);
+    void updateStreetSpots(float dt);
+    void scoreStreetSpots(int linePts, bool lineOver);
     void updatePump(float dt, const SupportInfo& sup, bool onSlope);
     void updateBalance(float dt, float difficulty, float control);
     static float yawFromSurfaceDir(const Vec3& dir, const Vec3& normal, float fallback);
@@ -208,6 +212,14 @@ private:
     float m_spinVel = 0.0f;
     bool m_fromLip = false;         // airborne out of a steep transition
     bool m_popped = false;          // left the ground with a pop (not by rolling off)
+
+    // Street spots
+    struct SpotState { Vec3 pos; float yaw = 0.0f, halfLen = 0.0f; const char* design = ""; int target = 0, best = 0; bool inLine = false; };
+    std::vector<SpotState> m_spots;
+    int m_nearSpot = -1;
+    int m_spotsClaimed = 0;
+    float m_nearSpotFade = 0.0f;
+    unsigned m_spotsVersion = 0;
 
     // Secondary body motion (springs)
     BodyMotion m_body;

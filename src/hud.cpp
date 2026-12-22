@@ -313,7 +313,25 @@ void Hud::drawFlickPad(const HudTelemetry& t, const GameSettings& s) {
 // ---- Top left: where am I ----
 
 void Hud::drawPlace(const HudTelemetry& t) {
-    if (t.districtBannerTimer <= 0.0f || !t.districtName[0]) return;
+    if (t.districtBannerTimer <= 0.0f || !t.districtName[0]) {
+        // The spot being skated: what it is, best line so far, what claims it
+        if (t.streetSpotFade <= 0.01f || !t.streetSpot[0] || t.activeMode != 0 || t.slamClinicActive) return;
+        const float a = t.streetSpotFade;
+        const bool mine = t.streetSpotBest >= t.streetSpotTarget;
+        const float x = m_ + 172.0f * u_, bw = 190.0f * u_;
+        fonts_.display.draw(qb_, x, m_, 27.0f * u_, col(BONE, a), t.streetSpot, true);
+        char b[24], g[24], line[80];
+        commas(t.streetSpotBest, b, sizeof(b));
+        commas(t.streetSpotTarget, g, sizeof(g));
+        if (mine) std::snprintf(line, sizeof(line), "YOURS   BEST %s", b);
+        else std::snprintf(line, sizeof(line), "BEST %s   CLAIM IT WITH %s", b, g);
+        const float y = m_ + 33.0f * u_;
+        qb_.rect(x, y, bw, 6.0f * u_, col(INK, 0.55f * a));
+        const float done = clampf((float)std::max(t.streetSpotBest, t.lineScore) / (float)std::max(1, t.streetSpotTarget), 0.0f, 1.0f);
+        if (done > 0.01f) curbStripes(qb_, x, y, bw * done, 6.0f * u_, 14.0f * u_, col(CURB, a), mine ? col(BRICK, a) : col(INK, a));
+        fonts_.text.draw(qb_, x, y + 11.0f * u_, 14.0f * u_, col(BONE, 0.85f * a), line, true);
+        return;
+    }
     const float a = fade(t.districtBannerTimer, 0.6f);
     const float sz = 46.0f * u_;
     const float x = m_ + 172.0f * u_;
@@ -529,6 +547,14 @@ void Hud::drawMiniMap(const HudTelemetry& t) {
     }
 
     // What is around: skaters, cars, hidden decks. Marker and race gate stay pinned to the rim.
+    for (const auto& s : t.spotMarks) { // small kerb squares, filled once claimed
+        const Vec2 o = toScreen(s.x - t.playerX, s.z - t.playerZ);
+        if (o.len() > r - 7.0f * u_) continue;
+        const Vec2 p = c + o;
+        const float k = 3.6f * u_;
+        qb_.rect(p.x - k, p.y - k, 2 * k, 2 * k, col(INK));
+        qb_.rect(p.x - k * 0.62f, p.y - k * 0.62f, 1.24f * k, 1.24f * k, col(s.claimed ? BRICK : BONE_2));
+    }
     for (int i = 0; i < t.blipCount; i++) {
         const MinimapBlip& b = t.blips[i];
         Vec2 o = toScreen(b.x - t.playerX, b.z - t.playerZ);
