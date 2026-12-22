@@ -71,7 +71,7 @@ enum MatId {
     MAT_GLASS,              // plain pane, opaque
     MAT_GLASS_CLEAR,        // pane you can look through
     MAT_PROP_0,
-    MAT_PROP_LAST = MAT_PROP_0 + 39,
+    MAT_PROP_LAST = MAT_PROP_0 + 63,
 
     MAT_COUNT
 };

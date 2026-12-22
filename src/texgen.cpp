@@ -1807,7 +1807,11 @@ void MaterialLibrary::init(const char* assetDir) {
 
     // Street furniture
     const std::vector<ModelPart>& parts = props::parts();
-    for (size_t i = 0; i < parts.size() && MAT_PROP_0 + (int)i <= MAT_PROP_LAST; i++) mats[MAT_PROP_0 + (int)i] = models::material(parts[i].name, parts[i].name);
+    for (size_t i = 0; i < parts.size() && MAT_PROP_0 + (int)i <= MAT_PROP_LAST; i++) {
+        std::string n = parts[i].name;
+        if (!n.empty() && n.back() == '~') continue;     // shares the picture of the full one
+        mats[MAT_PROP_0 + (int)i] = models::material(n, n);
+    }
 
     initialized = true;
 }

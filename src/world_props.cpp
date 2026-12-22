@@ -67,7 +67,7 @@ void ParkBatcher::flush(World& world, const MaterialLibrary& lib) {
         batch.mat.castShadow = batch.castShadow;
         batch.cellId = (uint8_t)std::max(0, std::min(WorldLayout::CELL_SKYLINE, k.cell));
         batch.lodTier = (uint8_t)k.lod;
-        batch.castShadowFar = batch.castShadow && (k.lod != LOD_DETAIL) && (k.cell != WorldLayout::CELL_SKYLINE);
+        batch.castShadowFar = batch.castShadow && (k.lod != LOD_DETAIL) && k.mat < MAT_PROP_0 && (k.cell != WorldLayout::CELL_SKYLINE);
 
         // Guarantee alpha-cutout & double-sided behavior on foliage and chainlink fences
         if (k.mat == MAT_PALM_FROND || k.mat == MAT_FOLIAGE_LEAF || k.mat == MAT_CHAINLINK) {
@@ -1240,7 +1240,7 @@ void addBikeRack(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell) {
     // Classic California wavy chrome serpentine bike rack loop (4 smooth arches + top grind bar!)
     chrom.setColor({0.95f, 0.96f, 0.99f}, 1.0f);
     chrom.setUVScale(1.0f);
-    const int wavePts = 84;
+    const int wavePts = 48;
     Vec3 prevPt = f.pt(-halfL, 0.02f, 0.0f);
     for (int i = 1; i <= wavePts; i++) {
         float t = i / (float)wavePts;
@@ -1250,7 +1250,7 @@ void addBikeRack(WorldBuildContext& ctx, const Vec3& pos, float yaw, int cell) {
         float ly = 0.03f + (rackH - 0.04f) * std::pow(wave, 0.78f);
         float lz = 0.08f * std::sin(t * TAU * 3.5f);
         Vec3 curPt = f.pt(lx, ly, lz);
-        chrom.cylinder(prevPt, curPt, 0.028f, 12, false);
+        chrom.cylinder(prevPt, curPt, 0.028f, 9, false);
         prevPt = curPt;
     }
     // Continuous smooth horizontal top weld grind rail connecting all wave crests!

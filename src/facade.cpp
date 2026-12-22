@@ -93,9 +93,9 @@ void facade::serviceDoor(ParkBatcher& b, int cell, const Wall& w, float at, cons
 void facade::roof(ParkBatcher& b, int cell, const Vec3& centre, const Vec3& fwd, const Vec3& right, float halfL, float halfW,
                   const Vec3& stone, unsigned seed) {
     auto& conc = b.get(cell, MAT_ARCH_CONCRETE, true, LOD_MACRO);
-    auto& steel = b.get(cell, MAT_METAL_STEEL, true, LOD_MACRO);
-    auto& pipe = b.get(cell, MAT_METAL_CHROME, true, LOD_OBSTACLE);
-    auto& wood = b.get(cell, MAT_PIER_WOOD, true, LOD_MACRO);
+    auto& steel = b.get(cell, MAT_METAL_STEEL, true, LOD_OBSTACLE);
+    auto& pipe = b.get(cell, MAT_METAL_CHROME, true, LOD_DETAIL);
+    auto& wood = b.get(cell, MAT_PIER_WOOD, true, LOD_OBSTACLE);
     seed ^= (unsigned)(std::fabs(centre.x) * 13.0f + std::fabs(centre.z) * 29.0f);
     auto at = [&](float x, float y, float z) { return centre + fwd * x + UP * y + right * z; };
     auto box = [&](MeshBuilder& m, const Vec3& c, float x, float y, float z) { m.orientedBox(c, fwd, UP, right, {x, y, z}, false, 0.8f); };
