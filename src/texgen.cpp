@@ -1059,44 +1059,6 @@ static Material buildOceanWater(Scratch& s) {
                    0.07f, 0.0f, 1.0f, 1.0f, false, false, true, false);
 }
 
-// ============================================================================
-// Group 7: 6-District Varnhaven Open-World Procedural Materials & Fallbacks
-// ============================================================================
-static Material buildSandBeach(Scratch& s) {
-    const int W = 256;
-    s.resize(W, W);
-    fillFbmGrid(s.n0, W, W, 8, 8, 3, 5501u);    // soft coastal sand dune undulations
-    fillFbmGrid(s.n1, W, W, 64, 64, 2, 5531u);  // fine silica mineral grain
-
-    const float invW = 1.0f / W;
-    for (int y = 0; y < W; y++) {
-        float v = y * invW;
-        for (int x = 0; x < W; x++) {
-            int idx = y * W + x;
-            float u = x * invW;
-            float dune = s.n0[idx];
-            float grain = s.n1[idx];
-            float sparkle = hash2f(x, y, 5569u);
-            float ripple = std::sin((v * 14.0f + (dune - 0.5f) * 1.35f + std::sin(u * TAU) * 0.15f) * TAU) * 0.5f + 0.5f;
-
-            Vec3 c = rgb(228, 208, 170).lerp(rgb(206, 182, 144), clampf(dune * 0.65f + (1.0f - ripple) * 0.28f, 0.0f, 1.0f));
-            c = c * (0.92f + grain * 0.14f);
-            if (sparkle > 0.94f) c = c.lerp(rgb(248, 242, 224), 0.35f);
-
-            float hVal = clampf(0.32f + ripple * 0.36f + dune * 0.18f + (grain - 0.5f) * 0.14f, 0.0f, 1.0f);
-            float ao = clampf(0.84f + ripple * 0.14f, 0.76f, 1.0f);
-            float rough = (sparkle > 0.95f) ? 0.52f : clampf(0.88f + (1.0f - grain) * 0.08f, 0.82f, 0.97f);
-
-            s.setAlbedo(idx, c);
-            s.height[idx] = hVal;
-            s.setOrm(idx, ao, rough, 0.0f);
-        }
-    }
-    buildNormalMap(s, W, W, 1.9f, true);
-    return makeMat(uploadAlbedo(s.albedo, W, W), uploadTex(s.normal, W, W), uploadTex(s.orm, W, W),
-                   0.92f, 0.0f, 0.85f);
-}
-
 static Material buildGraffiti3Fallback(Scratch& s) {
     const int W = 256;
     s.resize(W, W);
@@ -1687,7 +1649,6 @@ void MaterialLibrary::init(const char* assetDir) {
     }
     mats[MAT_CHAINLINK]    = buildChainlink(scratch);
     mats[MAT_OCEAN_WATER]  = buildOceanWater(scratch);
-    mats[MAT_SAND_BEACH]   = buildSandBeach(scratch);
     mats[MAT_RUBBER]       = buildRubber(scratch);
     mats[MAT_CAR_PAINT]    = buildCarPaint(scratch);
 
@@ -1777,6 +1738,8 @@ void MaterialLibrary::init(const char* assetDir) {
     mats[MAT_GLASS_CLEAR].grain = 4;
     surface(MAT_GLASS_TOWER, "gen_tower", 12.0f, {1.55f, 1.18f, 1.02f}, {1, 1, 1}, 0.6f);
     surface(MAT_WINDOW, "gen_window", 0.0f, {1, 1, 1}, {1, 1, 1}, 0.8f);
+    surface(MAT_SAND_BEACH, "ph_sand_02", 2.14f, {198, 176, 140}, {97, 86, 72}, 1.0f);
+    mats[MAT_SAND_BEACH].grain = 9;
     surface(MAT_STUCCO, "gen_stucco", 2.0f, {1, 1, 1}, {1, 1, 1}, 0.8f);
     surface(MAT_SIDING, "gen_siding", 1.2f, {1, 1, 1}, {1, 1, 1}, 1.0f);
     surface(MAT_TRIM, "gen_trim", 0.6f, {1, 1, 1}, {1, 1, 1}, 0.8f);

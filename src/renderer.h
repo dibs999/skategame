@@ -95,7 +95,7 @@ private:
     };
     struct WaterLocs {
         GLint mvp = -1, model = -1, time = -1, normalTex = -1, hasNormal = -1;
-        GLint waterQuality = -1, shoreZ = -1, camPos = -1, sunDir = -1, sunColor = -1;
+        GLint waterQuality = -1, shore = -1, hasShore = -1, camPos = -1, sunDir = -1, sunColor = -1;
         GLint skyZenith = -1, skyHorizon = -1, skySunGlow = -1;
         GLint fogColor = -1, fogSunColor = -1, fogDensity = -1;
     };

@@ -190,6 +190,8 @@ struct World {
     const std::vector<StreetSpot>& streetSpots() const { return m_streetSpots; }
     void addStreetSpot(const StreetSpot& s) { m_streetSpots.push_back(s); }
     const std::vector<DrawBatch>& batches() const { return m_batches; }
+    // Distance to the waterline, see shore.h; the water keeps it where other surfaces have roughness
+    void setShoreMap(GLuint tex) { m_shoreTex = tex; for (auto& b : m_waterBatches) b.mat.ormTex = tex; }
     const std::vector<DrawBatch>& waterBatches() const { return m_waterBatches; }
     const std::vector<Vec3>& floodlightPositions() const { return m_floodlights; }
     const std::vector<RoadLane>& trafficLanes() const { return m_trafficLanes; }
@@ -260,6 +262,7 @@ private:
     std::vector<WarpPoint> m_warps;
     std::vector<DrawBatch> m_batches;
     std::vector<DrawBatch> m_waterBatches;
+    GLuint m_shoreTex = 0;
     std::vector<Vec3> m_floodlights;
     std::vector<RoadLane> m_trafficLanes;
     std::vector<RoadLane> m_aiSkaterPaths;

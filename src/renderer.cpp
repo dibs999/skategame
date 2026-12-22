@@ -387,7 +387,8 @@ void Renderer::cacheUniforms() {
     m_waterLoc.normalTex    = m_water.loc("uNormalTex");
     m_waterLoc.hasNormal    = m_water.loc("uHasNormal");
     m_waterLoc.waterQuality = m_water.loc("uWaterQuality");
-    m_waterLoc.shoreZ       = m_water.loc("uShoreZ");
+    m_waterLoc.shore        = m_water.loc("uShore");
+    m_waterLoc.hasShore     = m_water.loc("uHasShore");
     m_waterLoc.camPos       = m_water.loc("uCamPos");
     m_waterLoc.sunDir       = m_water.loc("uSunDir");
     m_waterLoc.sunColor     = m_water.loc("uSunColor");
@@ -399,6 +400,7 @@ void Renderer::cacheUniforms() {
     m_waterLoc.fogDensity   = m_water.loc("uFogDensity");
     m_water.use();
     m_water.setI(m_waterLoc.normalTex, 0);
+    m_water.setI(m_waterLoc.shore, 1);
 
     // 5. Contact, Point & Decal shaders
     m_contactLoc.mvp      = m_contact.loc("uMVP");
@@ -1350,15 +1352,10 @@ void Renderer::renderFrame(const World& world,
 
     // 2e. Quality-Tiered Animated Coastal Ocean Water
     if (!world.waterBatches().empty()) {
-        float wMinX, wMaxX, wMinZ, wMaxZ;
-        world.getBounds(wMinX, wMaxX, wMinZ, wMaxZ);
-        const float shoreZ = (wMaxZ > 100.0f) ? 112.0f : 64.0f;
-
         st.setCullBack(false);
-        st.setBlend(0);
+        st.setBlend(1);
         st.useProg(m_water.prog);
         m_water.setI(m_waterLoc.waterQuality, (int)m_cfg.waterQuality);
-        m_water.setF(m_waterLoc.shoreZ, shoreZ);
         m_water.setVec3(m_waterLoc.camPos, cam.pos);
         m_water.setVec3(m_waterLoc.sunDir, atmo.sunDir);
         m_water.setVec3(m_waterLoc.sunColor, atmo.sunColor);
@@ -1375,10 +1372,13 @@ void Renderer::renderFrame(const World& world,
             if (wb.worldBounds.valid() && !camFrustum.intersects(wb.worldBounds)) continue;
             st.bindTex(0, wb.mat.normalTex ? wb.mat.normalTex : m_flatNormTex);
             m_water.setI(m_waterLoc.hasNormal, wb.mat.normalTex ? 1 : 0);
+            m_water.setI(m_waterLoc.hasShore, wb.mat.ormTex ? 1 : 0);
+            st.bindTex(1, wb.mat.ormTex ? wb.mat.ormTex : m_whiteTex);
             m_water.setMat4(m_waterLoc.mvp, Mat4::mul(vp, wb.model));
             m_water.setMat4(m_waterLoc.model, wb.model);
             st.drawMesh(wb.mesh, dc, tris);
         }
+        st.setBlend(0);
     }
 
     // 2e2. Translucent dynamic items (Object Dropper hologram shells, Hill Bomb glowing gate beacons)

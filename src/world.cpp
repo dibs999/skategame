@@ -5,6 +5,7 @@
 //   - Orchestrates all 5 parallel district modules + expanded coastal backdrop
 #include "world.h"
 #include "world_internal.h"
+#include "shore.h"
 #include "loose_props.h"
 #include "world_props.h"
 #include "spatial_grid.h"
@@ -527,6 +528,8 @@ void World::destroy() {
     for (auto& b : m_batches) b.mesh.destroy();
     for (auto& b : m_waterBatches) b.mesh.destroy();
     for (auto& b : m_dynamicPropBatches) b.mesh.destroy();
+    if (m_shoreTex) glDeleteTextures(1, &m_shoreTex);
+    m_shoreTex = 0;
     m_batches.clear();
     m_waterBatches.clear();
     m_dynamicPropBatches.clear();
@@ -1462,5 +1465,6 @@ void World::build(const MaterialLibrary& lib) {
     setSpawn(m_warps[0].pos, m_warps[0].yaw);
 
     // 9) Upload all 64-cell + 3-LOD-tier static meshes into OpenGL!
+    setShoreMap(shore::buildMap(batcher, oceanY()));
     batcher.flush(*this, lib);
 }

@@ -89,7 +89,7 @@ uniform float uRoughness;
 uniform float uMetallic;
 uniform float uEmissive;
 uniform float uNormalStrength;
-uniform int uGrain;            // -1 moving things, 0 static, 1 road, 2 plain asphalt, 3 skin, 4 clear glass, 5 foliage, 6 horizon, 7 lawn, 8 car
+uniform int uGrain;            // -1 moving things, 0 static, 1 road, 2 plain asphalt, 3 skin, 4 clear glass, 5 foliage, 6 horizon, 7 lawn, 8 car, 9 sand
 uniform float uWorldScale;     // > 0: laid out in world space, tiles per metre
 uniform sampler2D uRoadC;
 uniform sampler2D uRoadN;
@@ -480,6 +480,15 @@ void main() {
         }
     }
 
+    if (uGrain == 9) { // sand: trampled above, dark and smooth where the last wave has been
+        vec2 p = vWorld.xz;
+        float a = vnoise(p * 0.045 + 1.9), b = vnoise(p * 0.31 + 7.3), y = vWorld.y + 0.65;
+        float wet = 1.0 - smoothstep(0.16, 0.46, y + (b - 0.5) * 0.10), damp = 1.0 - smoothstep(0.42, 0.66, y + (a - 0.5) * 0.16);
+        albedo *= (0.88 + 0.26 * a) * (0.94 + 0.12 * b);
+        albedo *= mix(vec3(1.0), vec3(0.80, 0.77, 0.73), damp) * mix(vec3(1.0), vec3(0.68, 0.66, 0.65), wet);
+        N = normalize(mix(N, geoN, damp * 0.45 + wet * 0.42));
+        rough = mix(rough, 0.20, wet);
+    }
     vec3 F0 = mix(vec3(0.04 + 0.035 * lacquer), albedo, metal);
 
     // 1. Directional Sun Light + Quality-Tiered HW CSM Shadows
@@ -722,6 +731,8 @@ layout(location=2) in vec2 aUV;
 uniform mat4 uMVP;
 uniform mat4 uModel;
 uniform float uTime;
+uniform sampler2D uShore;
+uniform int uHasShore;
 
 out vec3 vWorld;
 out vec2 vUV;
@@ -730,6 +741,10 @@ void main() {
     vec4 w = uModel * vec4(aPos, 1.0);
     float swell = sin(w.x * 0.09 + uTime * 0.85) * 0.06
                 + cos(w.z * 0.07 - uTime * 0.65) * 0.05;
+    if (uHasShore != 0) {   // calm over the sand, or the coarse mesh would cut a jagged edge into the beach
+        vec2 s = textureLod(uShore, w.xz / 960.0 + 0.5, 0.0).rg;
+        swell *= mix(1.0, smoothstep(0.35, 0.95, s.r), s.g);
+    }
     w.y += swell;
     vWorld = w.xyz;
     vUV = aUV;
@@ -744,7 +759,8 @@ in vec2 vUV;
 uniform sampler2D uNormalTex;
 uniform int uHasNormal;
 uniform int uWaterQuality;     // 0=LOW, 1=MEDIUM, 2=HIGH
-uniform float uShoreZ;         // Seawall shoreline Z (112.0 on 6-district map, 64.0 legacy)
+uniform sampler2D uShore;      // see shore.h: distance to the waterline, sand
+uniform int uHasShore;
 uniform vec3 uCamPos;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
@@ -809,11 +825,27 @@ void main() {
     float omv2 = omv * omv;
     float fres = 0.02 + 0.98 * (omv2 * omv2 * omv);
 
-    // Rich California Pacific cobalt-teal body + turquoise sunlit wave crests
-    vec3 deepWater = vec3(0.007, 0.072, 0.178);
-    vec3 shallowTint = vec3(0.015, 0.235, 0.315);
+    // Distance to the waterline and whether it is sand; outside the map there is only open sea
+    vec2 su = vWorld.xz / 960.0 + 0.5;
+    vec3 sm = (uHasShore != 0 && su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0) ? texture(uShore, su).rgb : vec3(1.0, 0.0, 0.0);
+    float off = sm.x * 32.0, sandy = sm.y;
+    float ripple = 0.5, broad = 0.5;
+    if (uHasNormal != 0) {
+        ripple = texture(uNormalTex, vWorld.xz * 0.21 + vec2(uTime * 0.021, -uTime * 0.017)).x;
+        broad = texture(uNormalTex, vWorld.xz * 0.0031 + vec2(uTime * 0.0006, 0.0)).y;
+    }
+
+    // Body: deep blue outside, turquoise over the sand bank, green and dark along the walls. The pattern
+    // of the waves only shows close by, further out wind draws broad matt and dark fields
+    vec3 deepWater = mix(vec3(0.006, 0.058, 0.140), vec3(0.010, 0.088, 0.185), smoothstep(0.32, 0.68, broad));
+    vec3 shallowTint = vec3(0.015, 0.215, 0.290);
     float sunWrap = max(dot(N, L) * 0.5 + 0.5, 0.0);
-    vec3 bodyCol = mix(deepWater, shallowTint, clamp(crest * 0.52 * sunWrap + 0.14, 0.0, 0.72));
+    float close = 1.0 - smoothstep(30.0, 170.0, dist);
+    vec3 bodyCol = mix(deepWater, shallowTint, clamp((mix(0.30, crest, close * 0.8 + 0.1)) * 0.46 * sunWrap + 0.10, 0.0, 0.72));
+    float bank = sandy * exp(-off * 0.135), film = sandy * exp(-off * 0.95);
+    bodyCol = mix(bodyCol, vec3(0.040, 0.330, 0.335) * (0.75 + 0.5 * sunWrap) * (0.88 + 0.24 * crest), bank * 0.86);
+    bodyCol = mix(bodyCol, vec3(0.330, 0.330, 0.235), film * 0.72);
+    bodyCol = mix(bodyCol, vec3(0.012, 0.072, 0.075), (1.0 - sandy) * exp(-off * 0.55) * 0.75);
 
     // Sky reflection biased toward rich coastal zenith blue
     vec3 R = reflect(-V, N);
@@ -835,15 +867,16 @@ void main() {
     float reflWeight = clamp(fres * 0.58, 0.06, 0.54);
     vec3 col = mix(bodyCol, skyRefl, reflWeight) + sunGlint;
 
-    // Animated shoreline foam along seawall (zero procedural wnoise -> uses wave sin + crest!)
-    if (uWaterQuality >= 1) {
-        float shoreDist = abs(vWorld.z - uShoreZ);
-        if (shoreDist < 6.0) {
-            float waveEdge = 0.5 + 0.5 * sin(vWorld.x * 0.35 + uTime * 1.6 + crest * 4.2);
-            float shoreFoam = smoothstep(5.5, 0.0, shoreDist) * smoothstep(0.28, 0.78, waveEdge * 0.65 + crest * 0.55);
-            vec3 foamCol = vec3(0.75, 0.86, 0.92) * (0.35 + 0.075 * length(uSunColor));
-            col = mix(col, foamCol, shoreFoam * 0.52);
-        }
+    // Foam: rollers that break on the beach and run out, a restless line along walls, posts and hulls
+    if (off < 24.0) {
+        vec3 foamCol = vec3(0.80, 0.87, 0.90) * (0.30 + 0.085 * length(uSunColor));
+        float along = texture(uNormalTex, vWorld.xz * 0.013).x * 7.0, lace = smoothstep(0.38, 0.62, ripple * 0.62 + crest * 0.38);
+        float roll = off * 0.62 + uTime * 0.72 + along, set = fract(roll / 6.2832);
+        float breaker = smoothstep(0.62, 0.93, set) * smoothstep(1.0, 0.95, set) * smoothstep(17.0, 5.0, off) * smoothstep(0.0, 1.2, off);
+        float wash = smoothstep(2.6 + 0.9 * sin(uTime * 0.55 + along * 1.3), 0.0, off);
+        float beach = clamp(breaker * (0.45 + 0.75 * lace) + wash * (0.30 + 0.70 * lace), 0.0, 1.0) * sandy;
+        float wall = smoothstep(0.62 + 0.30 * sin(uTime * 0.9 + along * 2.0), 0.05, off) * (0.25 + 0.75 * lace) * (1.0 - sandy);
+        col = mix(col, foamCol, clamp(beach * 0.88 + wall * 0.62, 0.0, 0.92) * (1.0 - smoothstep(160.0, 420.0, dist) * 0.6));
     }
 
     // Coastal ocean fog
@@ -856,7 +889,9 @@ void main() {
 
     if (any(isnan(col)) || any(isinf(col))) col = fogCol;
     col = clamp(col, vec3(0.0), vec3(32.0));
-    fragColor = vec4(col, 1.0);
+    // On sand the last metre is a film that runs up and drains away
+    float edge = sm.z > 0.5 ? -off : off;
+    fragColor = vec4(col, mix(1.0, smoothstep(0.75, 2.7, edge + 0.55 * sin(uTime * 0.55 + vWorld.x * 0.11) + 0.8 * (ripple - 0.5)), sandy));
 }
 )";
 
