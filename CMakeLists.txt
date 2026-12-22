@@ -24,6 +24,7 @@ set(SKATEGAME_SOURCES
     src/world_northside.cpp
     src/world_spots.cpp
     src/world_harbor_dress.cpp
+    src/boats.cpp
     src/shore.cpp
     src/living_world.cpp
     src/crowd.cpp

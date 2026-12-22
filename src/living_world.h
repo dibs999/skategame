@@ -18,6 +18,7 @@
 #include "skater_model.h"
 #include "crowd.h"
 #include "loose_props.h"
+#include "boats.h"
 
 struct SkitchCarInfo {
     bool found = false;
@@ -36,6 +37,7 @@ public:
                 bool trafficEnabled, bool peopleEnabled);
     Crowd& crowd() { return mCrowd; }
     const Crowd& crowd() const { return mCrowd; }
+    const Boats& boats() const { return mBoats; }
     // Something light was knocked over since the last call: how hard, 0 if nothing
     float takeKnock(int& kind) { const float k = mKnock; kind = mKnockKind; mKnock = 0.0f; return k; }
 
@@ -140,6 +142,7 @@ private:
     bool mInitialized = false;
     bool mTrafficEnabled = true;
     bool mAiSkatersEnabled = true;
+    Boats mBoats;
     Crowd mCrowd;
 
     VehicleArchetype mCarStyles[CAR_STYLE_COUNT];

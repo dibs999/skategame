@@ -23,6 +23,7 @@ public:
     void resize(int w, int h);
     void setRoadSurface(const Material& m) { m_road[0] = m.albedoTex; m_road[1] = m.normalTex; m_road[2] = m.ormTex; }
     void setWear(GLuint tex) { m_road[3] = tex; }
+    void setWakes(const std::vector<Vec4>& w) { m_wakes = w; }     // boats under way, see boats.h
     void applySettings(const GraphicsSettings& cfg);
     void destroy();
 
@@ -95,7 +96,7 @@ private:
     };
     struct WaterLocs {
         GLint mvp = -1, model = -1, time = -1, normalTex = -1, hasNormal = -1;
-        GLint waterQuality = -1, shore = -1, hasShore = -1, camPos = -1, sunDir = -1, sunColor = -1;
+        GLint waterQuality = -1, shore = -1, hasShore = -1, wake = -1, wakes = -1, camPos = -1, sunDir = -1, sunColor = -1;
         GLint skyZenith = -1, skyHorizon = -1, skySunGlow = -1;
         GLint fogColor = -1, fogSunColor = -1, fogDensity = -1;
     };
@@ -281,6 +282,7 @@ private:
     size_t m_decalVboCap = 0;
     GLuint m_whiteTex = 0;
     float m_windTime = 0.0f;
+    std::vector<Vec4> m_wakes;
     GLuint m_road[4] = {0, 0, 0, 0};   // asphalt under every road marking (owned by the material library)
     GLuint m_flatNormTex = 0;
     GLuint m_defaultOrmTex = 0;

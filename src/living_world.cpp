@@ -902,6 +902,7 @@ void LivingWorld::init(const World& world, const MaterialLibrary& mats) {
     mDiscoveredSecretsMask = 0u;
 
     // 4) Initialize 14 Soaring Coastal Seagulls
+    mBoats.init(world.oceanY());
     initSeagulls();
 
     mTrafficEnabled = true;
@@ -913,6 +914,7 @@ void LivingWorld::init(const World& world, const MaterialLibrary& mats) {
 }
 
 void LivingWorld::destroy() {
+    mBoats.destroy();
     for (int i = 0; i < CAR_STYLE_COUNT; ++i) mCarStyles[i].destroy();
     mGullBody.destroy();
     mGullWingL.destroy();
@@ -959,6 +961,7 @@ void LivingWorld::update(float dt, const World& world, const CrowdPlayer& player
         mKnock = knock;
         mKnockKind = kind;
     }
+    mBoats.update(dt);
     updateSeagulls(dt);
 }
 
@@ -1356,6 +1359,7 @@ void LivingWorld::collectDrawItems(const MaterialLibrary& mats,
 
     // 2. People
     if (mAiSkatersEnabled) mCrowd.collect(mats, outItems);
+    mBoats.collect(mats, outItems);
     mLoose.collect(mats, mEye, outItems);
 
     // ------------------------------------------------------------------------

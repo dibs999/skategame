@@ -649,6 +649,7 @@ void tickFrame(void* arg) {
     app.dynItems.clear();
     app.skaterModel.collectDrawItems(shown, app.mats, app.dynItems);
     app.living.collectDrawItems(app.mats, app.skaterModel, app.game.timeOfDay(), app.totalTime, app.dynItems);
+    app.renderer.setWakes(app.living.boats().wakes());
 
     // Collect particle sprites for this frame
     app.particles.clear();

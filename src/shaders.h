@@ -761,6 +761,8 @@ uniform int uHasNormal;
 uniform int uWaterQuality;     // 0=LOW, 1=MEDIUM, 2=HIGH
 uniform sampler2D uShore;      // see shore.h: distance to the waterline, sand
 uniform int uHasShore;
+uniform vec4 uWake[6];         // boats under way: x, z, heading, speed
+uniform int uWakes;
 uniform vec3 uCamPos;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
@@ -877,6 +879,16 @@ void main() {
         float beach = clamp(breaker * (0.45 + 0.75 * lace) + wash * (0.30 + 0.70 * lace), 0.0, 1.0) * sandy;
         float wall = smoothstep(0.85 + 0.30 * sin(uTime * 0.9 + along * 2.0), 0.0, off) * (0.25 + 0.75 * lace) * (1.0 - sandy);
         col = mix(col, foamCol, clamp(beach * 0.88 + wall * 0.62, 0.0, 0.92) * (1.0 - smoothstep(160.0, 420.0, dist) * 0.6));
+    }
+
+    for (int i = 0; i < uWakes; i++) {      // bow wave spreading to both sides, churned water behind the stern
+        vec2 d = vWorld.xz - uWake[i].xy, dir = vec2(cos(uWake[i].z), sin(uWake[i].z));
+        float back = 5.0 - dot(d, dir), side = abs(d.x * dir.y - d.y * dir.x), sp = uWake[i].w, reach = 9.0 + sp * 7.0;
+        if (back < 0.0 || back > reach || side > 22.0) continue;
+        float fade = 1.0 - back / reach, lace2 = smoothstep(0.30, 0.70, ripple * 0.7 + crest * 0.3);
+        float arm = smoothstep(0.55 + back * 0.05, 0.0, abs(side - 0.35 - back * 0.30)) * fade * fade;
+        float churn = smoothstep(1.3 + back * 0.03, 0.2, side) * smoothstep(6.0, 10.0, back) * fade * min(sp / 5.0, 1.0);
+        col = mix(col, vec3(0.80, 0.87, 0.90) * (0.30 + 0.085 * length(uSunColor)), clamp((arm + churn) * (0.35 + 0.65 * lace2), 0.0, 0.85));
     }
 
     // Coastal ocean fog

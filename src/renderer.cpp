@@ -389,6 +389,8 @@ void Renderer::cacheUniforms() {
     m_waterLoc.waterQuality = m_water.loc("uWaterQuality");
     m_waterLoc.shore        = m_water.loc("uShore");
     m_waterLoc.hasShore     = m_water.loc("uHasShore");
+    m_waterLoc.wake         = m_water.loc("uWake");
+    m_waterLoc.wakes        = m_water.loc("uWakes");
     m_waterLoc.camPos       = m_water.loc("uCamPos");
     m_waterLoc.sunDir       = m_water.loc("uSunDir");
     m_waterLoc.sunColor     = m_water.loc("uSunColor");
@@ -1366,6 +1368,9 @@ void Renderer::renderFrame(const World& world,
         m_water.setVec3(m_waterLoc.fogSunColor, atmo.fogSunColor);
         m_water.setF(m_waterLoc.fogDensity, atmo.fogDensity);
         m_water.setF(m_waterLoc.time, timeSec);
+        const int wakes = std::min((int)m_wakes.size(), 6);
+        m_water.setI(m_waterLoc.wakes, wakes);
+        if (wakes > 0) glUniform4fv(m_waterLoc.wake, wakes, &m_wakes[0].x);
 
         for (const auto& wb : world.waterBatches()) {
             if (!wb.mesh.valid()) continue;

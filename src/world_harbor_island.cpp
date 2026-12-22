@@ -1086,10 +1086,63 @@ void buildDistrict8IndustrialHarbor(WorldBuildContext& ctx) {
             steel.setColor({0.24f, 0.28f, 0.33f}, 1.0f);
             steel.bevelBoxMinMax({dockX0 - 0.4f, dockY + 3.25f, z0 - 0.3f}, {x0 + 0.1f, dockY + 3.55f, z1 + 0.3f},
                                  0.03f, true, 0.84f);
+            const Vec3 up(0, 1, 0), out(-1, 0, 0), along(0, 0, 1);
+            auto& paint = B.get(cell, MAT_TRIM, true, LOD_OBSTACLE);
+            auto& edge  = B.get(cell, MAT_CURB_YELLOW, true, LOD_OBSTACLE);
+            auto& glass = B.get(cell, MAT_GLASS, false, LOD_OBSTACLE);
+            auto& roller = B.get(cell, MAT_SIDING, true, LOD_OBSTACLE);      // its boards read as shutter slats
+            const Vec3 gate = (muralMat == MAT_GRAFFITI_4) ? Vec3(0.24f, 0.44f, 0.58f) : Vec3(0.66f, 0.32f, 0.22f);
+            static const char* const kSheet = "ABCD1234567890^x";
             for (int b = 0; b < 3; b++) {
-                float bz = lerpf(z0 + 4.8f, z1 - 4.8f, b / 2.0f);
-                steel.box({x0 - 0.04f, dockY + 1.55f, bz}, {0.06f, 1.50f, 2.2f}, false, 0.80f);
+                const float bz = lerpf(z0 + 4.8f, z1 - 4.8f, b / 2.0f);
+                const bool open = b == 1;
+                // Shutter, the middle one half up with the dark hall behind it
+                steel.setColor({0.07f, 0.07f, 0.08f}, 1.0f);
+                steel.box({x0 - 0.01f, dockY + 1.45f, bz}, {0.03f, 1.45f, 2.1f}, false, 0.8f);
+                roller.setColor(gate, 1.0f);
+                roller.box({x0 - 0.05f, dockY + (open ? 2.25f : 1.45f), bz}, {0.04f, open ? 0.65f : 1.45f, 2.08f}, true, 0.86f);
+                for (float q : {-1.0f, 1.0f}) edge.box({x0 - 0.09f, dockY + 1.5f, bz + q * 2.22f}, {0.09f, 1.5f, 0.13f}, false, 0.84f);
+                steel.setColor({0.40f, 0.42f, 0.44f}, 1.0f);
+                steel.box({x0 - 0.16f, dockY + 3.05f, bz}, {0.18f, 0.16f, 2.35f}, true, 0.84f);
+                // Rubber buffers on the dock, number plate, lamp
+                for (float q : {-1.0f, 1.0f}) { steel.setColor({0.10f, 0.10f, 0.11f}, 1.0f); steel.box({dockX0 - 0.07f, dockY - 0.42f, bz + q * 1.2f}, {0.07f, 0.24f, 0.16f}, true, 0.8f); }
+                paint.setColor({0.96f, 0.95f, 0.91f}, 1.0f);
+                paint.box({x0 - 0.05f, dockY + 2.45f, bz + 3.05f}, {0.03f, 0.46f, 0.46f}, true, 0.9f);
+                const int k = (muralMat == MAT_GRAFFITI_4 ? 4 : 7) + b;
+                auto& num = B.get(cell, MAT_STENCIL, false, LOD_DETAIL);
+                num.setColor(kSheet[k] ? Vec3(0.20f, 0.22f, 0.24f) : Vec3(1, 1, 1), 1.0f);
+                const Vec3 c(x0 - 0.09f, dockY + 2.45f, bz + 3.05f), h = up * 0.42f, w = along * 0.42f;
+                const float u0 = (k % 4) * 0.25f, v1 = 1.0f - (k / 4) * 0.25f;
+                num.quadUV(c - h - w, c - h + w, c + h + w, c + h - w, out, {u0, v1 - 0.25f}, {u0 + 0.25f, v1 - 0.25f}, {u0 + 0.25f, v1}, {u0, v1});
+                steel.setColor({0.18f, 0.20f, 0.22f}, 1.0f);
+                steel.cylinder({x0 - 0.05f, dockY + 3.02f, bz + 3.05f}, {x0 - 0.42f, dockY + 3.14f, bz + 3.05f}, 0.022f, 6, true);
+                steel.cone({x0 - 0.44f, dockY + 2.98f, bz + 3.05f}, {x0 - 0.44f, dockY + 3.20f, bz + 3.05f}, 0.17f, 12, true);
             }
+            // Strip of factory glass above the canopy, corner posts, gutter and downpipes
+            const int panes = 12;
+            for (int i = 0; i < panes; i++) {
+                const float z = lerpf(z0 + 1.6f, z1 - 1.6f, (i + 0.5f) / panes);
+                glass.setColor((i * 7) % 5 == 0 ? Vec3(0.95f, 0.90f, 0.70f) : Vec3(0.55f, 0.62f, 0.64f), 1.0f);
+                glass.box({x0 - 0.02f, roofY - 0.62f, z}, {0.03f, 0.34f, 0.88f}, false, 1.0f);
+                paint.setColor({0.62f, 0.64f, 0.64f}, 1.0f);
+                paint.box({x0 - 0.05f, roofY - 0.62f, z + 0.93f}, {0.04f, 0.38f, 0.04f}, false, 0.9f);
+            }
+            for (float h : {-1.0f, 1.0f}) paint.box({x0 - 0.05f, roofY - 0.62f + h * 0.38f, 0.5f * (z0 + z1)}, {0.05f, 0.04f, 0.5f * (z1 - z0) - 1.5f}, true, 0.9f);
+            steel.setColor({0.50f, 0.52f, 0.54f}, 1.0f);
+            steel.cylinder({x0 - 0.14f, roofY - 0.08f, z0}, {x0 - 0.14f, roofY - 0.08f, z1}, 0.10f, 8, true);
+            for (float z : {z0 + 0.35f, z1 - 0.35f}) steel.cylinder({x0 - 0.12f, dockY, z}, {x0 - 0.12f, roofY - 0.1f, z}, 0.055f, 8, false);
+            // Shallow gable roof with light ridge
+            metal.setColor(wallTint * 0.92f, 1.0f);
+            const float mx = 0.5f * (x0 + x1), rise = 1.5f;
+            metal.quad({x0 - 0.3f, roofY, z0 - 0.3f}, {x0 - 0.3f, roofY, z1 + 0.3f}, {mx, roofY + rise, z1 + 0.3f}, {mx, roofY + rise, z0 - 0.3f}, Vec3(-rise, mx - x0, 0).normalized());
+            metal.quad({x1 + 0.3f, roofY, z0 - 0.3f}, {x1 + 0.3f, roofY, z1 + 0.3f}, {mx, roofY + rise, z1 + 0.3f}, {mx, roofY + rise, z0 - 0.3f}, Vec3(rise, mx - x0, 0).normalized());
+            for (float z : {z0 - 0.02f, z1 + 0.02f}) {
+                const Vec3 n(0, 0, z < 0.5f * (z0 + z1) ? -1.0f : 1.0f);
+                const unsigned a = metal.vert({x0, roofY, z}, n, 0, 0, 0.9f), b = metal.vert({x1, roofY, z}, n, 1, 0, 0.9f), c = metal.vert({mx, roofY + rise, z}, n, 0.5f, 1, 0.95f);
+                metal.triFacing(a, b, c, n);
+            }
+            glass.setColor({0.62f, 0.70f, 0.72f}, 1.0f);
+            glass.box({mx, roofY + rise + 0.22f, 0.5f * (z0 + z1)}, {0.9f, 0.24f, 0.5f * (z1 - z0) - 3.0f}, false, 1.0f);
 
             // Bold Varnhaven harbor street-art mural on West/South gable wall!
             mural.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
