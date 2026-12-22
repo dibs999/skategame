@@ -1379,7 +1379,7 @@ static Material buildBrick(Scratch& s) {
 }
 
 static Material buildArchConcrete(Scratch& s) {
-    const int W = 256;
+    const int W = 512;
     s.resize(W, W);
     fillFbmGrid(s.n0, W, W, 8, 8, 4, 2707u);
     fillFbmGrid(s.n1, W, W, 32, 4, 3, 2777u); // vertical rain stain streaks
@@ -1391,25 +1391,25 @@ static Material buildArchConcrete(Scratch& s) {
     for (int y = 0; y < W; y++) {
         float v = y * invW;
         float py = v * 2.0f - std::floor(v * 2.0f);
-        float seamY = 1.0f - smoothstep(0.008f, 0.022f, std::min(py, 1.0f - py));
+        float seamY = 1.0f - smoothstep(0.003f, 0.009f, std::min(py, 1.0f - py));
         float rib = std::sin(v * 16.0f * TAU) * 0.5f + 0.5f;
         for (int x = 0; x < W; x++) {
             int idx = y * W + x;
             float u = x * invW;
             float px = u * 2.0f - std::floor(u * 2.0f);
-            float seamX = 1.0f - smoothstep(0.008f, 0.022f, std::min(px, 1.0f - px));
+            float seamX = 1.0f - smoothstep(0.003f, 0.009f, std::min(px, 1.0f - px));
             float seam = std::max(seamX, seamY);
 
             float mott = s.n0[idx];
             float streak = s.n1[idx];
             float grain = hash2f(x >> 1, y >> 1, 2741u);
 
-            Vec3 c = rgb(166, 164, 158) * (0.86f + mott * 0.20f + rib * 0.05f + (grain - 0.5f) * 0.08f);
+            Vec3 c = rgb(166, 164, 158) * (0.86f + mott * 0.20f + rib * 0.012f + (grain - 0.5f) * 0.08f);
             c = c.lerp(rgb(112, 108, 100), smoothstep(0.62f, 0.88f, streak) * 0.16f);
-            c = c.lerp(rgb(68, 66, 62), seam * 0.78f);
+            c = c.lerp(rgb(68, 66, 62), seam * 0.42f);
 
-            float hVal = 0.54f + rib * 0.07f + (mott - 0.5f) * 0.08f + (grain - 0.5f) * 0.06f - seam * 0.34f;
-            float ao = clampf(0.95f - seam * 0.48f - (1.0f - rib) * 0.08f, 0.38f, 1.0f);
+            float hVal = 0.54f + rib * 0.012f + (mott - 0.5f) * 0.08f + (grain - 0.5f) * 0.06f - seam * 0.20f;
+            float ao = clampf(0.95f - seam * 0.30f, 0.38f, 1.0f);
             float rough = clampf(0.76f + (1.0f - mott) * 0.14f + seam * 0.15f, 0.60f, 0.94f);
 
             for (int i = 0; i < 2; i++) {
@@ -1419,13 +1419,13 @@ static Material buildArchConcrete(Scratch& s) {
                     float dv = py - hy[j];
                     float d2 = du * du + dv * dv;
                     if (d2 < 0.00176f) {
-                        float hole = 1.0f - smoothstep(0.016f, 0.036f, std::sqrt(d2));
-                        hVal -= hole * 0.36f;
-                        ao = lerpf(ao, 0.26f, hole);
-                        c = c.lerp(rgb(54, 52, 48), hole * 0.85f);
+                        float hole = 1.0f - smoothstep(0.008f, 0.020f, std::sqrt(d2));
+                        hVal -= hole * 0.12f;
+                        ao = lerpf(ao, 0.70f, hole);
+                        c = c.lerp(rgb(54, 52, 48), hole * 0.30f);
                     } else if (dv < 0.0f && dv > -0.22f && std::fabs(du) < 0.022f) {
                         float drip = (1.0f - std::fabs(du) / 0.022f) * (1.0f + dv / 0.22f);
-                        c = c.lerp(rgb(122, 104, 86), drip * 0.22f);
+                        c = c.lerp(rgb(122, 104, 86), drip * 0.10f);
                     }
                 }
             }
@@ -2263,50 +2263,43 @@ static Material buildBark(Scratch& s) {
 }
 
 static Material buildFoliageLeaf(Scratch& s) {
-    const int W = 256;
+    const int W = 512;
     s.resize(W, W);
     for (int i = 0; i < W * W; i++) {
-        s.setAlbedo(i, rgb(64, 134, 48), 0.0f);
+        s.setAlbedo(i, rgb(70, 112, 48), 0.0f);
         s.height[i] = 0.25f;
-        s.setOrm(i, 0.88f, 0.58f, 0.0f);
+        s.setOrm(i, 0.88f, 0.62f, 0.0f);
     }
 
-    const Vec2 twigEnds[3] = { {0.50f, 0.86f}, {0.22f, 0.66f}, {0.78f, 0.68f} };
-    for (int y = 0; y < W; y++) {
-        float v = (y + 0.5f) / (float)W;
-        for (int x = 0; x < W; x++) {
-            float u = (x + 0.5f) / (float)W;
-            Vec2 p(u, v);
-            float dt2 = std::min(sdSegment2(p, {0.50f, 0.08f}, twigEnds[0]),
-                        std::min(sdSegment2(p, {0.50f, 0.34f}, twigEnds[1]),
-                                 sdSegment2(p, {0.50f, 0.38f}, twigEnds[2])));
-            if (dt2 < 0.000256f) {
-                float a = 1.0f - smoothstep(0.009f, 0.016f, std::sqrt(dt2));
-                int idx = y * W + x;
-                s.setAlbedo(idx, rgb(92, 74, 48), a);
-                s.height[idx] = 0.42f;
-                s.setOrm(idx, 0.78f, 0.84f, 0.0f);
-            }
+    // A spray of small leaves on seven twigs, about 10 cm long on the tree
+    struct LeafSpec { float cx, cy, ang, len, wid, shade; };
+    std::vector<LeafSpec> LEAVES;
+    auto rnd = [](int a, unsigned k) { return hash1f(a, 7001u + k); };
+    for (int t = 0; t < 7; t++) {
+        const float ta = PI * (0.5f + (t - 3) * 0.235f) + (rnd(t, 1) - 0.5f) * 0.15f;
+        const float tl = 0.44f + 0.10f * rnd(t, 2);
+        const Vec2 root(0.5f, 0.30f), dir(std::cos(ta), std::sin(ta));
+        for (int y = 0; y < W; y++) for (int x = 0; x < W; x++) {
+            const Vec2 p((x + 0.5f) / W, (y + 0.5f) / W);
+            const float d2 = sdSegment2(p, {0.5f, 0.12f}, root), d3 = sdSegment2(p, root, {root.x + dir.x * tl, root.y + dir.y * tl});
+            const float d = std::sqrt(std::min(d2, d3));
+            if (d > 0.006f) continue;
+            const int idx = y * W + x;
+            s.setAlbedo(idx, rgb(84, 68, 46), 1.0f - smoothstep(0.003f, 0.006f, d));
+            s.height[idx] = 0.40f;
+        }
+        for (int k = 0; k < 26; k++) {
+            const int id = t * 40 + k;
+            const float along = tl * (0.10f + 0.92f * k / 26.0f);
+            const float sideA = ta + ((k & 1) ? 1.0f : -1.0f) * (0.55f + 0.75f * rnd(id, 3));
+            const float len = 0.034f + 0.018f * rnd(id, 4), off = len * (0.8f + 1.1f * rnd(id, 5));
+            LEAVES.push_back({clampf(root.x + dir.x * along + std::cos(sideA) * off, 0.06f, 0.94f), clampf(root.y + dir.y * along + std::sin(sideA) * off, 0.06f, 0.94f),
+                              sideA, len, len * (0.40f + 0.14f * rnd(id, 6)), 0.62f + 0.42f * rnd(id, 7)});
         }
     }
 
-    struct LeafSpec { float cx, cy, ang, len, wid, shade; };
-    static const LeafSpec LEAVES[22] = {
-        {0.34f, 0.36f,  2.35f, 0.16f, 0.082f, 0.72f}, {0.66f, 0.36f,  0.78f, 0.16f, 0.082f, 0.74f},
-        {0.26f, 0.54f,  2.65f, 0.17f, 0.085f, 0.76f}, {0.74f, 0.54f,  0.48f, 0.17f, 0.085f, 0.76f},
-        {0.50f, 0.44f,  1.57f, 0.17f, 0.090f, 0.74f}, {0.38f, 0.70f,  2.05f, 0.17f, 0.084f, 0.80f},
-        {0.62f, 0.70f,  1.08f, 0.17f, 0.084f, 0.82f}, {0.18f, 0.68f,  2.75f, 0.15f, 0.074f, 0.82f},
-        {0.82f, 0.68f,  0.38f, 0.15f, 0.074f, 0.82f}, {0.32f, 0.24f,  2.55f, 0.15f, 0.076f, 0.86f},
-        {0.68f, 0.24f,  0.58f, 0.15f, 0.076f, 0.88f}, {0.22f, 0.42f,  2.85f, 0.16f, 0.078f, 0.90f},
-        {0.78f, 0.42f,  0.28f, 0.16f, 0.078f, 0.90f}, {0.44f, 0.54f,  1.92f, 0.16f, 0.082f, 0.94f},
-        {0.56f, 0.54f,  1.22f, 0.16f, 0.082f, 0.96f}, {0.30f, 0.64f,  2.30f, 0.16f, 0.080f, 0.96f},
-        {0.70f, 0.64f,  0.84f, 0.16f, 0.080f, 0.98f}, {0.48f, 0.78f,  1.68f, 0.17f, 0.084f, 1.02f},
-        {0.54f, 0.80f,  1.38f, 0.16f, 0.080f, 1.04f}, {0.36f, 0.80f,  2.05f, 0.14f, 0.070f, 1.00f},
-        {0.64f, 0.80f,  1.10f, 0.14f, 0.070f, 1.02f}, {0.50f, 0.28f,  1.52f, 0.14f, 0.072f, 0.90f},
-    };
-
-    for (int li = 0; li < 22; li++) {
-        const auto& L = LEAVES[li];
+    for (int li = 0; li < (int)LEAVES.size(); li++) {
+        const auto& L = LEAVES[(size_t)li];
         float ca = std::cos(L.ang), sa = std::sin(L.ang);
         float rad = L.len + 0.02f;
         int x0 = std::max(0, (int)std::floor((L.cx - rad) * W));
@@ -2314,8 +2307,8 @@ static Material buildFoliageLeaf(Scratch& s) {
         int y0 = std::max(0, (int)std::floor((L.cy - rad) * W));
         int y1 = std::min(W - 1, (int)std::ceil((L.cy + rad) * W));
         float hVar = hash1f(li, 4507u);
-        Vec3 baseG = rgb(44, 114, 38).lerp(rgb(88, 152, 48), hVar);
-        Vec3 tipG  = rgb(116, 174, 56);
+        Vec3 baseG = rgb(56, 98, 40).lerp(rgb(92, 128, 50), hVar);
+        Vec3 tipG  = rgb(124, 152, 64);
 
         for (int y = y0; y <= y1; y++) {
             float v = (y + 0.5f) / (float)W;
@@ -2364,7 +2357,7 @@ static Material buildFoliageLeaf(Scratch& s) {
 }
 
 static Material buildPalmFrond(Scratch& s) {
-    const int W = 256;
+    const int W = 512;
     s.resize(W, W);
     const float invW = 1.0f / W;
     for (int y = 0; y < W; y++) {
@@ -2372,7 +2365,7 @@ static Material buildPalmFrond(Scratch& s) {
         float stemX = 0.50f + 0.025f * std::sin(v * PI);
         float sv = std::sin(clampf(v, 0.0f, 0.98f) * PI);
         float span = 0.46f * std::sqrt(std::max(sv, 0.0f)) * (0.85f + 0.15f * sv);
-        float stemHalfW = lerpf(0.022f, 0.005f, v);
+        float stemHalfW = lerpf(0.014f, 0.004f, v);
         float invSpan = 1.0f / std::max(span, 0.02f);
 
         for (int x = 0; x < W; x++) {
@@ -2394,19 +2387,19 @@ static Material buildPalmFrond(Scratch& s) {
             if (v > 0.07f && v < 0.97f && adx > stemHalfW * 0.5f && adx < span + 0.03f) {
                 float fracSpan = clampf(adx * invSpan, 0.0f, 1.2f);
                 float vRoot = v - adx * 0.42f + adx * adx * 0.25f;
-                float pairCoord = vRoot * 20.0f;
+                float pairCoord = vRoot * 34.0f;
                 int pairIdx = (int)std::floor(pairCoord);
                 float centerDist = std::fabs((pairCoord - (float)pairIdx) - 0.5f) * 2.0f;
 
-                float bladeHalfW = (0.76f * (1.0f - fracSpan * 0.85f)) * smoothstep(0.05f, 0.14f, vRoot);
+                float bladeHalfW = (0.80f * (1.0f - fracSpan * 0.80f)) * smoothstep(0.05f, 0.14f, vRoot);
                 float inSpan = 1.0f - smoothstep(0.92f, 1.03f, fracSpan);
                 float aLeaf = smoothstep(-0.08f, 0.12f, bladeHalfW - centerDist) * inSpan;
                 if (aLeaf > alpha) {
                     alpha = aLeaf;
                     float lVar = hash1f(pairIdx + (dx > 0 ? 100 : 0), 4603u);
-                    col = rgb(58, 128, 44).lerp(rgb(118, 172, 56), fracSpan * 0.65f + lVar * 0.25f);
+                    col = rgb(62, 104, 44).lerp(rgb(118, 146, 62), fracSpan * 0.65f + lVar * 0.25f);
                     float rib = 1.0f - smoothstep(0.0f, 0.28f, centerDist);
-                    col = col.lerp(rgb(148, 188, 72), rib * 0.28f);
+                    col = col.lerp(rgb(150, 168, 84), rib * 0.28f);
                     hVal = 0.64f - centerDist * 0.22f;
                     ao = clampf(0.76f + fracSpan * 0.22f, 0.72f, 1.0f);
                     rough = clampf(0.46f + (1.0f - rib) * 0.12f, 0.38f, 0.64f);
@@ -3649,6 +3642,15 @@ void MaterialLibrary::init(const char* assetDir) {
         mats[MAT_ROAD_MARKED] = buildRoadMarkedFallback(scratch);
     }
     mats[MAT_CAR_PAINT] = buildCarPaint(scratch);
+
+    // Ground pictures span metres, so their relief must stay shallow; the shader adds true-scale grain
+    mats[MAT_ASPHALT].grain = mats[MAT_ROAD_MARKED].grain = 1;
+    mats[MAT_ASPHALT].normalStrength = 0.10f;
+    mats[MAT_ROAD_MARKED].normalStrength = 0.14f;
+    mats[MAT_CONCRETE_PLAZA].normalStrength = 0.20f;
+    mats[MAT_MARBLE_PLAZA].normalStrength = 0.22f;
+    mats[MAT_MARBLE_PLAZA].grain = 2;
+    mats[MAT_CONCRETE_PLAZA].grain = mats[MAT_CONCRETE_BOWL].grain = mats[MAT_ARCH_CONCRETE].grain = 2;
 
     initialized = true;
 }

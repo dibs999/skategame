@@ -74,6 +74,7 @@ private:
         GLint mvp = -1, model = -1, normalMat = -1, shadowVP0 = -1, shadowVP1 = -1, uvScale = -1;
         GLint albedoTex = -1, normalTex = -1, ormTex = -1, shadowMap0 = -1, shadowMap1 = -1;
         GLint color = -1, roughness = -1, metallic = -1, emissive = -1, normalStrength = -1, alpha = -1;
+        GLint grain = -1, grainTex = -1;
         GLint hasAlbedo = -1, hasNormal = -1, hasOrm = -1, alphaCutout = -1, unlit = -1;
         GLint shadowQuality = -1, useNormalMaps = -1, shadowTexel0 = -1, shadowTexel1 = -1;
         GLint sunDir = -1, sunColor = -1, camPos = -1;
@@ -136,6 +137,7 @@ private:
         GLuint matAlbedo = 0, matNormal = 0, matOrm = 0;
         Vec3 matColor{0, 0, 0};
         float matRough = -1.0f, matMetal = -1.0f, matUvScale = -1.0f;
+        int matGrain = -1;
         float matEmissive = -1.0f, matNormStr = -1.0f, matAlpha = -1.0f;
         bool matHasAlbedo = false, matHasNormal = false, matHasOrm = false;
         bool matCutout = false, matUnlit = false;
@@ -275,6 +277,7 @@ private:
     GLuint m_decalVbo = 0;
     size_t m_decalVboCap = 0;
     GLuint m_whiteTex = 0;
+    GLuint m_grainTex = 0;  // stones (RG normal, B height) and concrete pores (A)
     GLuint m_flatNormTex = 0;
     GLuint m_defaultOrmTex = 0;
     GLuint m_blackTex = 0;

@@ -1,6 +1,7 @@
 // Varnhaven open-world props, landmarks, foliage, floodlights,
 // expanded seawall promenade, city skyline, red Bay Bridge, hills, and ocean water.
 #include "world_props.h"
+#include "vehicle_mesh.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -1562,91 +1563,47 @@ void addParkedCar(WorldBuildContext& ctx, const Vec3& pos, float yaw,
                   const Vec3& paintCol, int cell) {
     ParkBatcher& b = ctx.batcher;
     World& w = ctx.world;
-    int c = resolveCell(cell, pos.x, pos.z);
+    const int c = resolveCell(cell, pos.x, pos.z);
+
+    static VehicleMesh models[3];
+    static bool ready = false;
+    if (!ready) {
+        for (int k = 0; k < 3; k++) buildVehicleMesh(k, models[k]);
+        ready = true;
+    }
+    // Same place, same car: mostly hatchbacks, a few vans and pickups
+    const unsigned h = (unsigned)(std::fabs(pos.x) * 13.0f + std::fabs(pos.z) * 7.0f);
+    const VehicleMesh& m = models[h % 5u == 0u ? VEHICLE_VAN : (h % 5u == 1u ? VEHICLE_PICKUP : VEHICLE_HATCH)];
+    const Mat4 at = Mat4::translation(pos) * Mat4::yawMatrix(yaw);
+
+    auto put = [&](MatId mat, const MeshBuilder& src, const Mat4& x, const Vec3& tint, bool shadow, BatchLod lod) {
+        auto& dst = b.get(c, mat, shadow, lod);
+        const size_t first = dst.v.size();
+        dst.merge(src, &x);
+        for (size_t i = first; i < dst.v.size(); i++) {
+            dst.v[i].col.x *= tint.x;
+            dst.v[i].col.y *= tint.y;
+            dst.v[i].col.z *= tint.z;
+        }
+    };
+    put(MAT_CAR_PAINT, m.body, at, paintCol, true, LOD_OBSTACLE);
+    put(MAT_CAR_PAINT, m.glass, at, {0.10f, 0.12f, 0.14f}, true, LOD_OBSTACLE);
+    put(MAT_SKIN, m.trim, at, {0.13f, 0.13f, 0.14f}, true, LOD_OBSTACLE);
+    put(MAT_METAL_CHROME, m.chrome, at, {1, 1, 1}, false, LOD_DETAIL);
+    if (!m.extra.empty()) put(MAT_CAR_PAINT, m.extra, at, {0.42f, 0.40f, 0.34f}, true, LOD_OBSTACLE);
+    put(MAT_CAR_PAINT, m.head, at, {0.92f, 0.90f, 0.84f}, false, LOD_DETAIL);
+    put(MAT_CAR_PAINT, m.tail, at, {0.72f, 0.10f, 0.08f}, false, LOD_DETAIL);
+    for (float ax : {m.frontAxle, m.rearAxle}) put(MAT_CAR_PAINT, m.axle, at * Mat4::translation({ax, m.wheelR, 0.0f}), {0.85f, 0.85f, 0.85f}, true, LOD_OBSTACLE);
+
+    // Collision in two steps, roof edges can be ground
     LocalFrame f(pos, yaw);
-
-    auto& paint = b.get(c, MAT_CAR_PAINT, true, LOD_OBSTACLE);
-    auto& glass = b.get(c, MAT_GLASS_TOWER, false, LOD_OBSTACLE);
-    auto& steel = b.get(c, MAT_METAL_STEEL, true, LOD_OBSTACLE);
-    auto& chrom = b.get(c, MAT_METAL_CHROME, true, LOD_DETAIL);
-    auto& tire  = b.get(c, MAT_ASPHALT, true, LOD_DETAIL);
-    auto& red   = b.get(c, MAT_CURB_RED, false, LOD_DETAIL);
-    auto& hlite = b.get(c, MAT_MARBLE_PLAZA, false, LOD_DETAIL);
-
-    // 1) Sculpted lower California street car body (4.35m along +fwd, 1.84m wide along right)
-    paint.setColor(paintCol, 1.0f);
-    paint.setUVScale(0.55f);
-    // Main mid-body chassis + lower sills
-    paint.orientedBox(f.pt(-0.05f, 0.62f, 0.0f), f.fwd, f.up, f.right, {1.42f, 0.28f, 0.90f}, true, 0.72f);
-    // Tapered front hood & nose (+fwd)
-    Vec3 hoodUp = f.dir(0.08f, 0.996f, 0.0f);
-    Vec3 hoodFwd = hoodUp.cross(f.right).normalized();
-    paint.orientedBox(f.pt(1.48f, 0.60f, 0.0f), hoodFwd, hoodUp, f.right, {0.66f, 0.24f, 0.87f}, true, 0.76f);
-    // Rear trunk deck (-fwd)
-    paint.orientedBox(f.pt(-1.58f, 0.65f, 0.0f), f.fwd, f.up, f.right, {0.56f, 0.25f, 0.87f}, true, 0.76f);
-    // Sculpted wheel-arch fender flares
-    for (float wx : {-1.34f, 1.34f}) {
-        for (float wz : {-0.90f, 0.90f}) {
-            paint.orientedBox(f.pt(wx, 0.50f, wz), f.fwd, f.up, f.right, {0.42f, 0.16f, 0.045f}, false, 0.80f);
-        }
+    addRotatedSolid(w, pos + Vec3(0.0f, m.hoodY * 0.5f, 0.0f), yaw, m.halfLen, m.hoodY * 0.5f, m.halfWidth, SURF_METAL);
+    const float rx = 0.5f * (m.roofX0 + m.roofX1), rl = 0.5f * (m.roofX1 - m.roofX0), rh = 0.5f * (m.height - m.hoodY);
+    addRotatedSolid(w, f.pt(rx, m.hoodY + rh, 0.0f), yaw, rl, rh, m.halfWidth * 0.82f, SURF_METAL);
+    for (float s : {-1.0f, 1.0f}) {
+        const float z = s * m.halfWidth * 0.80f;
+        w.addEdge({f.pt(m.roofX0, m.height + 0.01f, z), f.pt(m.roofX1, m.height + 0.01f, z), {0, 1, 0}, EDGE_LEDGE, -1, -1});
     }
-
-    // 2) Tinted greenhouse cabin + painted roof cap & side mirrors
-    glass.setColor({0.20f, 0.30f, 0.40f}, 1.0f);
-    glass.setUVScale(0.45f);
-    // Central cabin window greenhouse
-    glass.orientedBox(f.pt(-0.18f, 1.14f, 0.0f), f.fwd, f.up, f.right, {0.72f, 0.25f, 0.74f}, false, 0.90f);
-    // Sloped front windshield (+fwd)
-    Vec3 wsUp = f.dir(0.58f, 0.815f, 0.0f);
-    Vec3 wsFwd = wsUp.cross(f.right).normalized();
-    glass.orientedBox(f.pt(0.68f, 1.11f, 0.0f), wsFwd, wsUp, f.right, {0.34f, 0.045f, 0.72f}, false, 0.92f);
-    // Sloped rear window (-fwd)
-    Vec3 rwUp = f.dir(-0.56f, 0.828f, 0.0f);
-    Vec3 rwFwd = rwUp.cross(f.right).normalized();
-    glass.orientedBox(f.pt(-1.05f, 1.12f, 0.0f), rwFwd, rwUp, f.right, {0.34f, 0.045f, 0.72f}, false, 0.92f);
-
-    // Painted glossy skateable roof panel + B-pillars + wing mirrors
-    paint.setColor(paintCol * 1.04f, 1.0f);
-    paint.orientedBox(f.pt(-0.18f, 1.40f, 0.0f), f.fwd, f.up, f.right, {0.74f, 0.045f, 0.75f}, true, 0.95f);
-    for (float sz : {-0.75f, 0.75f}) {
-        paint.orientedBox(f.pt(-0.14f, 1.14f, sz), f.fwd, f.up, f.right, {0.065f, 0.25f, 0.03f}, false, 0.86f);
-        paint.orientedBox(f.pt( 0.62f, 0.96f, sz * 1.24f), f.fwd, f.up, f.right, {0.075f, 0.055f, 0.11f}, true, 0.88f);
-    }
-
-    // 3) Bumpers, radiator grille, headlights & ruby taillights
-    steel.setColor({0.18f, 0.20f, 0.23f}, 1.0f);
-    steel.orientedBox(f.pt( 2.13f, 0.36f, 0.0f), f.fwd, f.up, f.right, {0.10f, 0.12f, 0.88f}, true, 0.74f);
-    steel.orientedBox(f.pt(-2.14f, 0.38f, 0.0f), f.fwd, f.up, f.right, {0.10f, 0.12f, 0.88f}, true, 0.74f);
-    // Front dark grille & chrome trim strip
-    steel.orientedBox(f.pt(2.14f, 0.56f, 0.0f), f.fwd, f.up, f.right, {0.03f, 0.09f, 0.42f}, false, 0.82f);
-    chrom.setColor({0.94f, 0.95f, 0.98f}, 1.0f);
-    chrom.orientedBox(f.pt( 2.21f, 0.37f, 0.0f), f.fwd, f.up, f.right, {0.02f, 0.03f, 0.86f}, false, 0.95f);
-    chrom.orientedBox(f.pt(-2.22f, 0.39f, 0.0f), f.fwd, f.up, f.right, {0.02f, 0.03f, 0.86f}, false, 0.95f);
-    // Headlights & Taillights
-    hlite.setColor({1.0f, 0.97f, 0.86f}, 1.0f);
-    red.setColor({0.95f, 0.16f, 0.14f}, 1.0f);
-    for (float sz : {-0.62f, 0.62f}) {
-        hlite.orientedBox(f.pt( 2.14f, 0.60f, sz), f.fwd, f.up, f.right, {0.025f, 0.085f, 0.17f}, false, 1.0f);
-        red.orientedBox  (f.pt(-2.14f, 0.66f, sz), f.fwd, f.up, f.right, {0.025f, 0.085f, 0.19f}, false, 1.0f);
-    }
-
-    // 4) 4 Rubber Wheels + Brushed Alloy Rims
-    tire.setColor({0.14f, 0.15f, 0.16f}, 1.0f);
-    chrom.setColor({0.86f, 0.88f, 0.92f}, 1.0f);
-    for (float wx : {-1.34f, 1.34f}) {
-        for (float sgn : {-1.0f, 1.0f}) {
-            Vec3 wIn  = f.pt(wx, 0.33f, sgn * 0.72f);
-            Vec3 wOut = f.pt(wx, 0.33f, sgn * 0.94f);
-            tire.cylinder(wIn, wOut, 0.33f, 12, true);
-            chrom.cylinder(f.pt(wx, 0.33f, sgn * 0.925f), f.pt(wx, 0.33f, sgn * 0.955f), 0.20f, 10, true);
-        }
-    }
-
-    // 5) Stepped Skateable Collision (lower hood/trunk + raised cabin roof + roof grind edges!)
-    addRotatedSolid(w, pos + Vec3(0.0f, 0.44f, 0.0f), yaw, 2.15f, 0.44f, 0.90f, SURF_METAL);
-    addRotatedSolid(w, f.pt(-0.18f, 1.15f, 0.0f), yaw, 0.95f, 0.29f, 0.75f, SURF_METAL);
-    w.addEdge({f.pt(-0.92f, 1.455f,  0.74f), f.pt(0.56f, 1.455f,  0.74f), {0, 1, 0}, EDGE_LEDGE, -1, -1});
-    w.addEdge({f.pt(-0.92f, 1.455f, -0.74f), f.pt(0.56f, 1.455f, -0.74f), {0, 1, 0}, EDGE_LEDGE, -1, -1});
 }
 
 void addCrosswalk(WorldBuildContext& ctx, const Vec3& pos, float yaw,
@@ -2630,13 +2587,14 @@ void addPalmTree(ParkBatcher& b, int cell,
     }
 
     struct Whorl { int count; float pitchStart; float dropAmt; float len; float width; Vec3 tint; float ao; };
-    const Whorl whorls[3] = {
-        {4,  0.14f, 1.35f, 2.75f, 0.90f, {0.78f, 0.88f, 0.68f}, 0.84f},
-        {5,  0.48f, 1.05f, 2.95f, 0.94f, {0.92f, 1.00f, 0.82f}, 0.94f},
-        {3,  0.92f, 0.62f, 2.25f, 0.78f, {1.00f, 1.05f, 0.88f}, 1.00f}
+    const Whorl whorls[4] = {
+        {6, -0.55f, 0.95f, 1.90f, 0.95f, {0.92f, 0.74f, 0.46f}, 0.70f},   // last year's, dry and hanging
+        {8,  0.10f, 1.50f, 2.90f, 1.25f, {0.70f, 0.82f, 0.60f}, 0.84f},
+        {8,  0.50f, 1.25f, 3.05f, 1.30f, {0.84f, 0.94f, 0.72f}, 0.94f},
+        {6,  0.98f, 0.80f, 2.45f, 1.10f, {0.98f, 1.04f, 0.82f}, 1.00f}
     };
 
-    for (int wIdx = 0; wIdx < 3; wIdx++) {
+    for (int wIdx = 0; wIdx < 4; wIdx++) {
         const auto& wh = whorls[wIdx];
         float phase = randf(seed) * TAU;
         for (int k = 0; k < wh.count; k++) {
@@ -2660,8 +2618,8 @@ void addPalmTree(ParkBatcher& b, int cell,
                 float u1 = (s + 1) / (float)fSegs;
                 float w0 = fWid * (0.28f + 0.72f * std::sin(u0 * PI * 0.88f + 0.15f));
                 float w1 = fWid * (0.28f + 0.72f * std::sin(u1 * PI * 0.88f + 0.15f));
-                float droop0 = w0 * 0.26f;
-                float droop1 = w1 * 0.26f;
+                float droop0 = w0 * 0.20f;
+                float droop1 = w1 * 0.20f;
 
                 Vec3 tanDir = (spine[s + 1] - spine[s]).normalized();
                 Vec3 upF = rt.cross(tanDir).normalized();
@@ -2795,7 +2753,7 @@ void addDeciduousTree(ParkBatcher& b, int cell,
             float depth = clampf(0.5f + 0.5f * oy, 0.0f, 1.0f);
             float aoBot = lerpf(0.72f, 0.92f, t) * lerpf(0.86f, 1.0f, depth);
             float aoTop = lerpf(0.86f, 1.00f, t) * lerpf(0.90f, 1.0f, depth);
-            leaf.quadUV(p0, p1, p2, p3, outN, {0.0f, 0.0f}, {2.0f, 0.0f}, {2.0f, 2.0f}, {0.0f, 2.0f},
+            leaf.quadUV(p0, p1, p2, p3, outN, {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f},
                         aoBot, aoBot, aoTop, aoTop);
         }
     }
@@ -3009,89 +2967,79 @@ void addVarnhavenSkyline(ParkBatcher& b) {
     cliff.setUVScale(1.0f);
     cap.setUVScale(0.032f);
 
+    // Hills: a cliff foot, then slopes cut by ridges and gullies up to a rounded top
+    auto lattice = [](int x, int z) {
+        unsigned h = (unsigned)x * 374761393u + (unsigned)z * 668265263u;
+        h = (h ^ (h >> 13)) * 1274126177u;
+        return (float)((h ^ (h >> 16)) & 0xffffu) / 65535.0f;
+    };
+    auto noise = [&](float x, float z) {
+        const int ix = (int)std::floor(x), iz = (int)std::floor(z);
+        const float fx = smoothstep(0.0f, 1.0f, x - ix), fz = smoothstep(0.0f, 1.0f, z - iz);
+        return lerpf(lerpf(lattice(ix, iz), lattice(ix + 1, iz), fx), lerpf(lattice(ix, iz + 1), lattice(ix + 1, iz + 1), fx), fz);
+    };
+    auto ridged = [&](float x, float z) { return 1.0f - std::fabs(noise(x, z) * 2.0f - 1.0f); };
+
     auto addCoastalCliffHeadland = [&](const Vec3& center, float rx, float ry, float rz,
                                        const Vec3& rockTint, const Vec3& grassTint, int groveTrees) {
-        const int segA = 20;
-        const float profR[6]  = { 1.00f, 0.86f, 0.80f, 0.67f, 0.61f, 0.54f };
-        const float profH[6]  = { 0.00f, 0.28f, 0.40f, 0.76f, 0.87f, 0.94f };
-        const float profAO[6] = { 0.68f, 0.82f, 0.76f, 0.92f, 0.86f, 0.96f };
-
-        auto ridgeFactor = [&](float a, int tier) -> float {
-            float r = 1.0f
-                    + 0.15f * std::sin(2.0f * a + center.x * 0.043f)
-                    + 0.11f * std::cos(3.0f * a + center.z * 0.037f)
-                    + 0.06f * std::sin(5.0f * a + tier * 0.65f + center.x * 0.02f);
-            return clampf(r, 0.72f, 1.32f);
+        const int segA = 72, rows = 17;
+        auto hillPoint = [&](float a, float u) { // u: 0 = foot, 1 = top
+            const float out = 1.0f + 0.15f * std::sin(2.0f * a + center.x * 0.043f) + 0.10f * std::cos(3.0f * a + center.z * 0.037f)
+                            + 0.05f * std::sin(7.0f * a + center.x);
+            const float r = (1.0f - u) * out;
+            Vec3 p(center.x + std::cos(a) * rx * r, 0.0f, center.z + std::sin(a) * rz * r);
+            // Never reach into the playable 800 x 640 m
+            if (center.x < -405.0f && p.x > -404.0f) p.x = -404.0f;
+            if (center.x >  405.0f && p.x <  406.0f) p.x =  406.0f;
+            if (center.z < -325.0f && p.z > -324.0f) p.z = -324.0f;
+            const float foot = 0.17f * smoothstep(0.0f, 0.07f, u);
+            const float slope = 0.83f * std::pow(smoothstep(-0.12f, 1.0f, u), 1.25f);
+            const float cut = (ridged(p.x * 0.013f, p.z * 0.013f) - 0.55f) * 0.42f + (ridged(p.x * 0.034f + 7.0f, p.z * 0.034f) - 0.5f) * 0.17f
+                            + (noise(p.x * 0.10f, p.z * 0.10f) - 0.5f) * 0.05f;
+            const float where = smoothstep(0.02f, 0.30f, u) * (1.0f - 0.55f * smoothstep(0.6f, 1.0f, u));
+            p.y = center.y + ry * std::max(0.0f, foot + slope + cut * where);
+            return p;
         };
-
-        Vec3 rings[6][21];
-        float arcU[6][21];
-        for (int j = 0; j < 6; j++) {
-            for (int i = 0; i <= segA; i++) {
-                float a = (i / (float)segA) * TAU;
-                float rf = ridgeFactor(a, j);
-                float px = center.x + std::cos(a) * rx * profR[j] * rf;
-                float pz = center.z + std::sin(a) * rz * profR[j] * rf;
-                // Guarantee ZERO skyline cliff intrusion inside 800m x 640m playable Varnhaven!
-                if (center.x < -405.0f && px > -404.0f) px = -404.0f;
-                if (center.x >  405.0f && px <  406.0f) px =  406.0f;
-                if (center.z < -325.0f && pz > -324.0f) pz = -324.0f;
-                float shelfJitter = (j > 0 && j < 5) ? (0.035f * ry * std::sin(3.0f * a + j * 1.7f)) : 0.0f;
-                float py = center.y + profH[j] * ry + shelfJitter;
-                rings[j][i] = {px, py, pz};
-                if (i == 0) arcU[j][i] = 0.0f;
-                else arcU[j][i] = arcU[j][i - 1] + std::hypot(px - rings[j][i - 1].x, pz - rings[j][i - 1].z);
+        std::vector<Vec3> P((size_t)rows * (segA + 1)), Nn(P.size(), Vec3(0, 0, 0));
+        auto at = [&](int j, int k) { return (size_t)j * (segA + 1) + k; };
+        for (int j = 0; j < rows; j++) for (int k = 0; k <= segA; k++)
+            P[at(j, k)] = hillPoint((k % segA) / (float)segA * TAU, j < 3 ? j * 0.035f : lerpf(0.07f, 1.0f, (j - 2) / (float)(rows - 3)));
+        for (int j = 0; j < rows; j++) for (int k = 0; k <= segA; k++) {
+            const Vec3 da = P[at(j, (k + 1) % segA)] - P[at(j, (k + segA - 1) % segA)];
+            const Vec3 du = P[at(std::min(j + 1, rows - 1), k)] - P[at(std::max(j - 1, 0), k)];
+            Vec3 n = da.cross(du);
+            n = n.len2() > 1e-6f ? n.normalized() : Vec3(0, 1, 0);
+            if (n.y < 0.0f) n = -n;
+            Nn[at(j, k)] = n;
+        }
+        // Bare rock at the foot and where it is steep, dry scrub everywhere else
+        auto emit = [&](MeshBuilder& mb, bool rock) {
+            const unsigned base = (unsigned)mb.v.size();
+            for (int j = 0; j < rows; j++) for (int k = 0; k <= segA; k++) {
+                const Vec3 &p = P[at(j, k)], &n = Nn[at(j, k)];
+                const float patch = noise(p.x * 0.045f + 3.0f, p.z * 0.045f);
+                const float hollow = clampf(0.72f + 0.5f * ridged(p.x * 0.034f + 7.0f, p.z * 0.034f) * 0.6f, 0.0f, 1.0f);
+                if (rock) {
+                    mb.setColor(rockTint * lerpf(0.72f, 0.96f, patch), 1.0f);
+                    mb.vert(p, n, (k / (float)segA) * 9.0f + p.y * 0.004f, p.y * 0.021f, hollow);
+                } else {
+                    const Vec3 dry = Vec3(0.92f, 0.84f, 0.58f), green = grassTint * 0.82f;
+                    mb.setColor(green.lerp(dry, smoothstep(0.35f, 0.75f, patch) * 0.75f), 1.0f);
+                    mb.vert(p, n, p.x * 0.03f, -p.z * 0.03f, hollow);
+                }
             }
-        }
-
-        cliff.setColor(rockTint, 1.0f);
-        const float uTileScale = 0.032f;
-        const float vTileScale = 0.048f;
-        for (int j = 0; j < 5; j++) {
-            for (int i = 0; i < segA; i++) {
-                const Vec3& p00 = rings[j][i];
-                const Vec3& p10 = rings[j][i + 1];
-                const Vec3& p11 = rings[j + 1][i + 1];
-                const Vec3& p01 = rings[j + 1][i];
-
-                Vec3 midXZ = ((p00 + p10 + p11 + p01) * 0.25f) - center;
-                Vec3 outRef = Vec3(midXZ.x, 0.25f, midXZ.z).normalized();
-                Vec3 fn = (p10 - p00).cross(p01 - p00);
-                if (fn.len2() < 1e-6f) fn = outRef;
-                else fn = fn.normalized();
-                if (fn.dot(outRef) < 0.0f) fn = -fn;
-
-                cliff.quadUV(p00, p10, p11, p01, fn,
-                             {arcU[j][i] * uTileScale,         (p00.y - center.y) * vTileScale},
-                             {arcU[j][i + 1] * uTileScale,     (p10.y - center.y) * vTileScale},
-                             {arcU[j + 1][i + 1] * uTileScale, (p11.y - center.y) * vTileScale},
-                             {arcU[j + 1][i] * uTileScale,     (p01.y - center.y) * vTileScale},
-                             profAO[j], profAO[j], profAO[j + 1], profAO[j + 1]);
+            for (int j = 0; j + 1 < rows; j++) for (int k = 0; k < segA; k++) {
+                const float steep = 0.25f * (Nn[at(j, k)].y + Nn[at(j + 1, k)].y + Nn[at(j, k + 1)].y + Nn[at(j + 1, k + 1)].y);
+                const bool isRock = j < 2 || steep < 0.60f;
+                if (isRock != rock) continue;
+                const unsigned a0 = base + (unsigned)at(j, k), a1 = a0 + 1, b0 = base + (unsigned)at(j + 1, k), b1 = b0 + 1;
+                const Vec3 ref = (mb.v[a0].norm + mb.v[b1].norm).normalized();
+                mb.triFacing(a0, a1, b1, ref);
+                mb.triFacing(a0, b1, b0, ref);
             }
-        }
-
-        cap.setColor(grassTint, 1.0f);
-        Vec3 peakPos(center.x, center.y + ry * 1.03f, center.z);
-        unsigned iPeak = cap.vert(peakPos, {0, 1, 0}, peakPos.x * 0.03f, -peakPos.z * 0.03f, 1.0f);
-        unsigned iMidRing = (unsigned)cap.v.size();
-        for (int i = 0; i <= segA; i++) {
-            Vec3 pRim = rings[5][i];
-            Vec3 pMid = pRim.lerp(peakPos, 0.48f);
-            pMid.y += ry * 0.025f;
-            Vec3 nMid = (Vec3(pMid.x - center.x, ry * 1.2f, pMid.z - center.z)).normalized();
-            cap.vert(pMid, nMid, pMid.x * 0.03f, -pMid.z * 0.03f, 0.96f);
-        }
-        unsigned iRimRing = (unsigned)cap.v.size();
-        for (int i = 0; i <= segA; i++) {
-            Vec3 pRim = rings[5][i];
-            Vec3 nRim = (Vec3(pRim.x - center.x, ry * 0.9f, pRim.z - center.z)).normalized();
-            cap.vert(pRim, nRim, pRim.x * 0.03f, -pRim.z * 0.03f, 0.88f);
-        }
-        for (int i = 0; i < segA; i++) {
-            cap.triFacing(iPeak, iMidRing + i, iMidRing + i + 1, {0, 1, 0});
-            cap.triFacing(iMidRing + i, iRimRing + i, iRimRing + i + 1, {0, 1, 0});
-            cap.triFacing(iMidRing + i, iRimRing + i + 1, iMidRing + i + 1, {0, 1, 0});
-        }
+        };
+        emit(cliff, true);
+        emit(cap, false);
 
         for (int g = 0; g < groveTrees; g++) {
             float ga = randf(sd) * TAU;
@@ -3101,7 +3049,7 @@ void addVarnhavenSkyline(ParkBatcher& b) {
             if (center.x < -405.0f && tx > -408.0f) tx = -408.0f;
             if (center.x >  405.0f && tx <  408.0f) tx =  408.0f;
             if (center.z < -325.0f && tz > -328.0f) tz = -328.0f;
-            float ty = center.y + ry * lerpf(1.01f, 0.94f, gr / 0.50f);
+            const float ty = hillPoint(ga, 1.0f - gr).y;
 
             if (g % 3 == 0) {
                 float pH = 12.5f + randf(sd) * 4.5f;

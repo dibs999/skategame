@@ -205,6 +205,7 @@ struct Material {
     float uvScale = 1.0f;
     float emissive = 0.0f;
     float normalStrength = 1.0f;
+    int grain = 0;              // fine world-scale surface: 0 none, 1 asphalt, 2 concrete
     float alpha = 1.0f;
     bool alphaCutout = false;
     bool doubleSided = false;

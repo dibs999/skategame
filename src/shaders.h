@@ -81,6 +81,8 @@ uniform float uRoughness;
 uniform float uMetallic;
 uniform float uEmissive;
 uniform float uNormalStrength;
+uniform int uGrain;            // 0 none, 1 asphalt, 2 concrete
+uniform sampler2D uGrainTex;
 uniform float uAlpha;
 uniform int uHasAlbedo;
 uniform int uHasNormal;
@@ -347,6 +349,15 @@ void main() {
     vec4 texSample = (uHasAlbedo != 0) ? texture(uAlbedoTex, vUV) : vec4(1.0);
     float alpha = texSample.a * uAlpha;
     if (uAlphaCutout != 0 && alpha < 0.45) discard;
+    float paint = 0.0;
+    if (uGrain == 1) {
+        // The road picture spans several metres: keep its patches, cracks and markings, drop its
+        // blown-up stones. The real ones come from the grain texture below.
+        // Paint is a wide bright area, a pale stone is bright only for itself.
+        vec3 soft = texture(uAlbedoTex, vUV, 3.2).rgb;
+        paint = smoothstep(0.36, 0.52, texSample.r) * smoothstep(0.15, 0.26, soft.r);
+        texSample.rgb = mix(soft, texSample.rgb, max(paint, 0.05));
+    }
 
     // Albedo textures are uploaded as GL_SRGB8_ALPHA8 (hardware linear decode = 0 ALU!).
     // Vertex tint * uColor uses fast sRGB->linear square (zero pow() ALU & zero NaN).
@@ -384,7 +395,7 @@ void main() {
     float rough = clamp(uRoughness, 0.05, 1.0);
     float metal = clamp(uMetallic, 0.0, 1.0);
     if (uHasOrm != 0) {
-        vec3 orm = texture(uOrmTex, vUV).rgb;
+        vec3 orm = texture(uOrmTex, vUV, uGrain == 1 ? 3.5 : 0.0).rgb;
         ao *= orm.r;
         rough = clamp(orm.g, 0.05, 1.0);
         metal = clamp(orm.b, 0.0, 1.0);
@@ -402,6 +413,22 @@ void main() {
         float stain = smoothstep(0.66, 0.84, vnoise(wp * 0.62 + 31.0)) * smoothstep(0.35, 0.75, mid);
         albedo *= clamp(1.0 + w * amt - stain * 0.20 * amt, 0.55, 1.30);
         rough = clamp(rough - stain * 0.16 + (big - 0.5) * 0.10, 0.05, 1.0);
+    }
+
+    // Fine surface at true scale, level ground only (mips fade it out with distance)
+    if (uGrain != 0 && geoN.y > 0.55) {
+        vec4 g = texture(uGrainTex, vWorld.xz * 0.625);
+        if (uGrain == 1) {
+            float k = 1.0 - 0.75 * paint;
+            albedo *= mix(1.0, 0.42 + g.b * 1.32, k);
+            rough = clamp(rough + (0.45 - g.b) * 0.25 * k, 0.05, 1.0);
+            if (uUseNormalMaps != 0) {
+                vec2 n = (g.rg * 2.0 - 1.0) * 0.55 * k;
+                N = safeNorm(N + vec3(n.x, 0.0, n.y), N);
+            }
+        } else {
+            albedo *= 0.62 + g.a * 0.76;
+        }
     }
 
     vec3 F0 = mix(vec3(0.04), albedo, metal);

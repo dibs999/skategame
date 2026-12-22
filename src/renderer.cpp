@@ -307,6 +307,8 @@ void Renderer::cacheUniforms() {
     m_litLoc.metallic        = m_lit.loc("uMetallic");
     m_litLoc.emissive        = m_lit.loc("uEmissive");
     m_litLoc.normalStrength  = m_lit.loc("uNormalStrength");
+    m_litLoc.grain           = m_lit.loc("uGrain");
+    m_litLoc.grainTex        = m_lit.loc("uGrainTex");
     m_litLoc.alpha           = m_lit.loc("uAlpha");
     m_litLoc.hasAlbedo       = m_lit.loc("uHasAlbedo");
     m_litLoc.hasNormal       = m_lit.loc("uHasNormal");
@@ -345,6 +347,7 @@ void Renderer::cacheUniforms() {
     m_lit.setI(m_litLoc.ormTex,     2);
     m_lit.setI(m_litLoc.shadowMap0, 3);
     m_lit.setI(m_litLoc.shadowMap1, 4);
+    m_lit.setI(m_litLoc.grainTex,   5);
 
     // 2. Depth shaders
     m_depthOpLoc.mvp        = m_depthOpaque.loc("uMVP");
@@ -473,6 +476,56 @@ void Renderer::cacheUniforms() {
     glUseProgram(0);
 }
 
+// Tileable 1.6 m patch of road surface at 3 mm per texel: crushed stone in dark binder, and in the
+// alpha channel the pores and fine sand of cast concrete
+static GLuint makeGroundGrain() {
+    const int N = 512;
+    auto rnd = [](int x, int y, int k) {
+        unsigned h = (unsigned)x * 374761393u + (unsigned)y * 668265263u + (unsigned)k * 2246822519u;
+        h = (h ^ (h >> 13)) * 1274126177u;
+        return (float)((h ^ (h >> 16)) & 0xffffu) / 65535.0f;
+    };
+    std::vector<float> height((size_t)N * N), tone((size_t)N * N);
+    std::vector<uint8_t> px((size_t)N * N * 4);
+    const int cells[2] = {136, 88};     // stones of roughly 8 and 12 mm
+    for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) {
+        float h = 0.0f, t = 0.36f + 0.10f * rnd(x, y, 9);
+        for (int layer = 0; layer < 2; layer++) {
+            const int C = cells[layer];
+            const float fx = (float)x / N * C, fy = (float)y / N * C;
+            const int cx = (int)fx, cy = (int)fy;
+            float best = 9.0f; int bx = 0, by = 0;
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+                const int gx = (cx + i + C) % C, gy = (cy + j + C) % C;
+                const float dx = cx + i + 0.15f + 0.7f * rnd(gx, gy, layer * 4) - fx;
+                const float dy = cy + j + 0.15f + 0.7f * rnd(gx, gy, layer * 4 + 1) - fy;
+                const float d = dx * dx + dy * dy;
+                if (d < best) { best = d; bx = gx; by = gy; }
+            }
+            if (layer == 1 && rnd(bx, by, 6) > 0.14f) continue; // the big ones are sparse
+            const float r = 0.36f + 0.22f * rnd(bx, by, layer * 4 + 2);
+            const float dome = clampf(1.0f - std::sqrt(best) / r, 0.0f, 1.0f);
+            const float up = smoothstep(0.0f, 0.45f, dome) * (0.55f + 0.45f * rnd(bx, by, layer * 4 + 3));
+            if (up > h) { h = up; t = lerpf(t, 0.34f + 0.42f * rnd(bx, by, layer * 4 + 5), smoothstep(0.0f, 0.3f, up)); }
+        }
+        height[(size_t)y * N + x] = h;
+        tone[(size_t)y * N + x] = t;
+    }
+    for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) {
+        auto H = [&](int a, int b) { return height[(size_t)((b + N) % N) * N + (a + N) % N]; };
+        const Vec3 n = Vec3((H(x - 1, y) - H(x + 1, y)) * 0.9f, (H(x, y - 1) - H(x, y + 1)) * 0.9f, 1.0f).normalized();
+        float c = 0.5f + (rnd(x, y, 20) - 0.5f) * 0.10f + (rnd(x / 2, y / 2, 21) - 0.5f) * 0.10f + (rnd(x / 5, y / 5, 22) - 0.5f) * 0.08f;
+        const float pore = rnd(x / 3, y / 3, 23);
+        if (pore > 0.992f) c -= 0.22f;
+        uint8_t* p = &px[((size_t)y * N + x) * 4];
+        p[0] = (uint8_t)clampf(n.x * 127.5f + 127.5f, 0.0f, 255.0f);
+        p[1] = (uint8_t)clampf(n.y * 127.5f + 127.5f, 0.0f, 255.0f);
+        p[2] = (uint8_t)clampf(tone[(size_t)y * N + x] * 255.0f, 0.0f, 255.0f);
+        p[3] = (uint8_t)clampf(c * 255.0f, 0.0f, 255.0f);
+    }
+    return Texture::createRGBA(N, N, px.data(), true, false, false).id;
+}
+
 bool Renderer::init(int w, int h, const GraphicsSettings& cfg) {
     destroy();
     m_width = std::max(1, w);
@@ -534,6 +587,7 @@ bool Renderer::init(int w, int h, const GraphicsSettings& cfg) {
     m_contactQuad = buildContactShadowQuad();
 
     m_whiteTex      = makeSolid1x1(255, 255, 255, 255);
+    m_grainTex      = makeGroundGrain();
     m_flatNormTex   = makeSolid1x1(128, 128, 255, 255);
     m_defaultOrmTex = makeSolid1x1(255, 178,   0, 255);
     m_blackTex      = makeSolid1x1(  0,   0,   0, 255);
@@ -686,6 +740,7 @@ void Renderer::destroy() {
     if (m_decalVao)      { glDeleteVertexArrays(1, &m_decalVao); m_decalVao = 0; }
     m_decalVboCap = 0;
     if (m_whiteTex)      { glDeleteTextures(1, &m_whiteTex); m_whiteTex = 0; }
+    if (m_grainTex)      { glDeleteTextures(1, &m_grainTex); m_grainTex = 0; }
     if (m_flatNormTex)   { glDeleteTextures(1, &m_flatNormTex); m_flatNormTex = 0; }
     if (m_defaultOrmTex) { glDeleteTextures(1, &m_defaultOrmTex); m_defaultOrmTex = 0; }
     if (m_blackTex)      { glDeleteTextures(1, &m_blackTex); m_blackTex = 0; }
@@ -977,6 +1032,10 @@ void Renderer::bindPbrMaterial(const Material& mat, StateCache& st) const {
         m_lit.setF(m_litLoc.normalStrength, mat.normalStrength);
         st.matNormStr = mat.normalStrength;
     }
+    if (!st.matValid || st.matGrain != mat.grain) {
+        m_lit.setI(m_litLoc.grain, mat.grain);
+        st.matGrain = mat.grain;
+    }
     if (!st.matValid || st.matAlpha != mat.alpha) {
         m_lit.setF(m_litLoc.alpha, mat.alpha);
         st.matAlpha = mat.alpha;
@@ -1157,6 +1216,7 @@ void Renderer::renderFrame(const World& world,
         st.bindTex(3, (shQual > 0 && m_shadow0.tex) ? m_shadow0.tex : m_dummyShadowTex);
         st.bindTex(4, (shQual >= (int)SHADOW_HIGH && m_shadow1.tex) ? m_shadow1.tex : m_dummyShadowTex);
 
+        st.bindTex(5, m_grainTex);
         m_lit.setI(m_litLoc.shadowQuality, shQual);
         m_lit.setI(m_litLoc.useNormalMaps, m_cfg.normalMaps ? 1 : 0);
         m_lit.setMat4(m_litLoc.shadowVP0, shadowVP0);

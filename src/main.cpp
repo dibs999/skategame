@@ -641,6 +641,7 @@ void tickFrame(void* arg) {
 
         const Renderer::PerfStats ps = app.renderer.stats();
         app.game.setPerfStats(ps.drawCalls, ps.triangles, ps.frameMs);
+        if (app.scriptActive) std::printf("  frame: %d draws, %d triangles\n", (int)ps.drawCalls, (int)ps.triangles);
 
         // Native-resolution 2D HUD + Pause/Settings Menu overlay
         FBO::bindDefault(app.winW, app.winH);

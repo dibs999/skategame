@@ -26,6 +26,7 @@ set(SKATEGAME_SOURCES
     src/living_world.cpp
     src/crowd.cpp
     src/replay.cpp
+    src/vehicle_mesh.cpp
     src/input.cpp
     src/flick_input.cpp
     src/tricks.cpp

@@ -9,6 +9,7 @@
 // - Object Dropper Hologram Preview (Kicker, Quarterpipe, Flatbar, Ledge, Funbox).
 // - Zero per-frame heap allocations!
 #include "living_world.h"
+#include "vehicle_mesh.h"
 #include "geom.h"
 #include <algorithm>
 #include <cmath>
@@ -61,65 +62,6 @@ void addTaperedHull(MeshBuilder& mb,
     emitFace(b00, b10, t10, t00, {0, 0.15f, -1}, botAO, botAO, 1.0f, 1.0f);
     // Right (+Z)
     emitFace(b11, b01, t01, t11, {0, 0.15f, 1}, botAO, botAO, 1.0f, 1.0f);
-}
-
-// Builds a single spinning wheel-axle pair (left + right sculpted tires, silver alloy rims,
-// 5 visible spokes per wheel, and connecting steel axle shaft) centered at local (0,0,0).
-Mesh buildWheelAxleMesh(float halfTrack, float wheelR, float tireW) {
-    MeshBuilder mb;
-    mb.setUVScale(1.0f);
-
-    // Connecting dark underbody axle shaft
-    mb.setColor({0.20f, 0.21f, 0.24f}, 0.85f);
-    mb.cylinder({0.0f, 0.0f, -halfTrack + tireW * 0.35f},
-                {0.0f, 0.0f,  halfTrack - tireW * 0.35f}, 0.042f, 8, false);
-
-    const float rimR = wheelR * 0.62f;
-    const float hw = tireW * 0.5f;
-
-    for (float side : {-1.0f, 1.0f}) {
-        Vec3 center(0.0f, 0.0f, side * halfTrack);
-        Vec3 outAxis(0.0f, 0.0f, side);
-
-        // Dark sculpted rubber tire profile (inner sidewall -> rounded tread -> outer sidewall)
-        mb.setColor({0.14f, 0.14f, 0.16f}, 0.90f);
-        std::vector<Vec2> tireProf = {
-            {rimR * 0.94f, -hw * 0.82f},
-            {wheelR * 0.92f, -hw * 0.96f},
-            {wheelR,         -hw * 0.72f},
-            {wheelR,          hw * 0.72f},
-            {wheelR * 0.92f,  hw * 0.96f},
-            {rimR * 0.98f,    hw * 0.84f}
-        };
-        mb.lathe(center, outAxis, tireProf, 16, true, false);
-
-        // Bright silver alloy rim lip + recessed dish
-        mb.setColor({0.84f, 0.87f, 0.92f}, 1.0f);
-        std::vector<Vec2> rimProf = {
-            {rimR * 0.98f,  hw * 0.84f},
-            {rimR * 0.88f,  hw * 0.90f},
-            {rimR * 0.80f,  hw * 0.60f},
-            {rimR * 0.26f,  hw * 0.68f}
-        };
-        mb.lathe(center, outAxis, rimProf, 14, false, true);
-
-        // 5 bright alloy spokes so wheel rotation reads unmistakably on screen!
-        mb.setColor({0.90f, 0.93f, 0.97f}, 1.0f);
-        for (int s = 0; s < 5; ++s) {
-            float ang = (s / 5.0f) * TAU;
-            Vec3 radial(std::cos(ang), std::sin(ang), 0.0f);
-            Vec3 pIn  = center + outAxis * (hw * 0.74f) + radial * (rimR * 0.18f);
-            Vec3 pOut = center + outAxis * (hw * 0.78f) + radial * (rimR * 0.85f);
-            mb.cylinder(pIn, pOut, wheelR * 0.068f, 6, true);
-        }
-
-        // Center hubcap dome
-        mb.setColor({0.24f, 0.26f, 0.30f}, 1.0f);
-        mb.cylinder(center + outAxis * (hw * 0.64f),
-                    center + outAxis * (hw * 0.90f), rimR * 0.22f, 8, true);
-    }
-
-    return mb.build();
 }
 
 // Helper for crisp wireframe holographic struts (used by Object Dropper preview).
@@ -279,322 +221,27 @@ void LivingWorld::sampleLane(const LaneData& lane, float dist, Vec3& outPos, Vec
 // ============================================================================
 
 void LivingWorld::buildVehicleMeshes() {
-    // ------------------------------------------------------------------------
-    // Style 0: California Coastal Hatchback / Sport Sedan
-    // ------------------------------------------------------------------------
-    {
-        auto& a = mCarStyles[0];
-        a.halfLen = 2.18f;
-        a.halfWidth = 0.92f;
-        a.height = 1.44f;
-        a.rearBumperOffset = 2.74f;
-        a.frontAxleX = 1.32f;
-        a.rearAxleX = -1.28f;
-        a.wheelRadius = 0.34f;
-
-        MeshBuilder body, glass, trim, chrome, extra, head, tail;
-        body.setUVScale(0.55f);
-        glass.setUVScale(0.6f);
-        trim.setUVScale(0.8f);
-        chrome.setUVScale(1.0f);
-
-        // Main sculpted lower body hull (beltline crease + tapered nose & rear)
-        body.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        addTaperedHull(body, -2.06f, 2.08f, -1.96f, 1.98f, 0.32f, 0.78f, 0.91f, 0.87f, true, 0.72f);
-        // Aerodynamic sloped hood & cowl
-        addTaperedHull(body, 0.58f, 2.02f, 0.56f, 1.88f, 0.75f, 0.89f, 0.86f, 0.78f, false, 0.90f);
-        // Rear hatchback deck shoulder + subtle sporty ducktail lip
-        addTaperedHull(body, -1.98f, -1.35f, -1.92f, -1.42f, 0.76f, 0.92f, 0.86f, 0.80f, false, 0.90f);
-        body.bevelBox({-1.92f, 0.96f, 0.0f}, {0.10f, 0.045f, 0.76f}, 0.015f, true, 0.92f);
-        // Sculpted cabin roof crown
-        addTaperedHull(body, -1.26f, 0.42f, -1.14f, 0.30f, 1.34f, 1.44f, 0.74f, 0.68f, false, 0.96f);
-        // A-pillars, B-pillars, C-pillars framing cabin glazing
-        for (float sz : {-1.0f, 1.0f}) {
-            body.cylinder({ 0.60f, 0.86f, sz * 0.80f}, { 0.30f, 1.36f, sz * 0.71f}, 0.045f, 6, true);
-            body.cylinder({-0.30f, 0.84f, sz * 0.81f}, {-0.32f, 1.36f, sz * 0.72f}, 0.048f, 6, true);
-            body.cylinder({-1.56f, 0.88f, sz * 0.79f}, {-1.16f, 1.36f, sz * 0.71f}, 0.058f, 6, true);
-            // Subtle flared fender brows over front & rear wheels
-            body.bevelBox({a.frontAxleX, 0.68f, sz * 0.90f}, {0.42f, 0.11f, 0.05f}, 0.02f, false, 0.88f);
-            body.bevelBox({a.rearAxleX,  0.68f, sz * 0.90f}, {0.42f, 0.11f, 0.05f}, 0.02f, false, 0.88f);
-            // Painted mirror shells
-            body.bevelBox({0.46f, 0.96f, sz * 0.95f}, {0.08f, 0.055f, 0.10f}, 0.02f, true, 0.90f);
-        }
-
-        // Tinted reflective cabin greenhouse glass
-        glass.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        addTaperedHull(glass, -1.52f, 0.60f, -1.14f, 0.28f, 0.86f, 1.35f, 0.79f, 0.70f, false, 0.92f);
-
-        // Matte dark bumpers, rocker sills, front grille, dark wheel wells & undertray
-        trim.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        trim.bevelBox({ 2.08f, 0.44f, 0.0f}, {0.11f, 0.14f, 0.89f}, 0.03f, true, 0.72f);
-        trim.bevelBox({-2.08f, 0.45f, 0.0f}, {0.11f, 0.14f, 0.89f}, 0.03f, true, 0.72f);
-        trim.bevelBox({ 2.11f, 0.62f, 0.0f}, {0.04f, 0.10f, 0.48f}, 0.015f, false, 0.76f); // Front grille
-        trim.box({0.0f, 0.28f, 0.0f}, {1.92f, 0.05f, 0.78f}, true, 0.60f); // Underbody pan
-        for (float sz : {-1.0f, 1.0f}) {
-            trim.box({0.0f, 0.30f, sz * 0.89f}, {1.02f, 0.06f, 0.04f}, false, 0.70f); // Side skirt
-            trim.cylinder({0.46f, 0.90f, sz * 0.83f}, {0.46f, 0.95f, sz * 0.91f}, 0.022f, 6, false);
-        }
-
-        // Chrome accents (grille bar, door handles, dual exhausts)
-        chrome.setColor({0.95f, 0.97f, 1.0f}, 1.0f);
-        chrome.bevelBox({ 2.14f, 0.64f, 0.0f}, {0.02f, 0.025f, 0.42f}, 0.008f, false, 1.0f);
-        chrome.bevelBox({-2.15f, 0.56f, 0.0f}, {0.02f, 0.022f, 0.64f}, 0.008f, false, 1.0f);
-        for (float sz : {-1.0f, 1.0f}) {
-            chrome.bevelBox({0.02f, 0.78f, sz * 0.90f}, {0.10f, 0.022f, 0.022f}, 0.008f, false, 1.0f);
-            chrome.cylinder({-2.06f, 0.30f, sz * 0.46f}, {-2.20f, 0.30f, sz * 0.46f}, 0.036f, 8, true);
-        }
-
-        // Front headlights + warm corner markers
-        head.setColor({1.0f, 0.98f, 0.90f}, 1.0f);
-        for (float sz : {-1.0f, 1.0f}) {
-            head.bevelBox({2.09f, 0.67f, sz * 0.65f}, {0.055f, 0.075f, 0.17f}, 0.018f, false, 1.0f);
-        }
-
-        // Rear crimson taillights + high-mount brake light strip
-        tail.setColor({1.0f, 0.18f, 0.14f}, 1.0f);
-        for (float sz : {-1.0f, 1.0f}) {
-            tail.bevelBox({-2.09f, 0.72f, sz * 0.63f}, {0.055f, 0.085f, 0.21f}, 0.018f, false, 1.0f);
-        }
-        tail.bevelBox({-1.22f, 1.32f, 0.0f}, {0.03f, 0.022f, 0.28f}, 0.008f, false, 1.0f);
-
-        a.bodyMesh      = body.build();
-        a.glassMesh     = glass.build();
-        a.trimMesh      = trim.build();
-        a.chromeMesh    = chrome.build();
-        a.extraMesh     = extra.build();
-        a.headlightMesh = head.build();
-        a.taillightMesh = tail.build();
-        a.wheelAxleMesh = buildWheelAxleMesh(a.halfWidth - 0.11f, a.wheelRadius, 0.24f);
-    }
-
-    // ------------------------------------------------------------------------
-    // Style 1: California Coastal Surf-Van / Kombi Wagon w/ Surfboard on Roof
-    // ------------------------------------------------------------------------
-    {
-        auto& a = mCarStyles[1];
-        a.halfLen = 2.42f;
-        a.halfWidth = 0.96f;
-        a.height = 1.92f;
-        a.rearBumperOffset = 2.98f;
-        a.frontAxleX = 1.44f;
-        a.rearAxleX = -1.42f;
-        a.wheelRadius = 0.36f;
-
-        MeshBuilder body, glass, trim, chrome, extra, head, tail;
-        body.setUVScale(0.55f);
-        glass.setUVScale(0.6f);
-        trim.setUVScale(0.8f);
-        chrome.setUVScale(1.0f);
-        extra.setUVScale(0.7f);
-
-        // Two-tone California Surf Bus body: vibrant lower belt + crisp cream upper roof
-        body.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        addTaperedHull(body, -2.34f, 2.34f, -2.30f, 2.26f, 0.34f, 1.04f, 0.95f, 0.93f, true, 0.72f);
-        // Sculpted upper roof crown (bright sunlit cream-tinted white vertex color)
-        body.setColor({0.98f, 0.97f, 0.94f}, 1.0f);
-        addTaperedHull(body, -2.18f, 2.02f, -2.02f, 1.84f, 1.66f, 1.88f, 0.87f, 0.78f, false, 0.96f);
-        // Vertical window mullions / corner pillars (4 per side)
-        for (float sz : {-1.0f, 1.0f}) {
-            body.setColor({0.98f, 0.97f, 0.94f}, 1.0f);
-            body.cylinder({ 2.24f, 1.02f, sz * 0.90f}, { 1.96f, 1.68f, sz * 0.84f}, 0.052f, 6, true);
-            body.cylinder({ 0.72f, 1.02f, sz * 0.91f}, { 0.70f, 1.68f, sz * 0.85f}, 0.046f, 6, true);
-            body.cylinder({-0.68f, 1.02f, sz * 0.91f}, {-0.68f, 1.68f, sz * 0.85f}, 0.046f, 6, true);
-            body.cylinder({-2.26f, 1.02f, sz * 0.90f}, {-2.14f, 1.68f, sz * 0.84f}, 0.056f, 6, true);
-            // Wheel arch eyebrows
-            body.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-            body.bevelBox({a.frontAxleX, 0.72f, sz * 0.94f}, {0.44f, 0.11f, 0.05f}, 0.02f, false, 0.88f);
-            body.bevelBox({a.rearAxleX,  0.72f, sz * 0.94f}, {0.44f, 0.11f, 0.05f}, 0.02f, false, 0.88f);
-        }
-
-        // Panoramic wraparound dark cabin glass
-        glass.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        addTaperedHull(glass, -2.24f, 2.20f, -2.12f, 1.96f, 1.04f, 1.67f, 0.89f, 0.84f, false, 0.94f);
-
-        // Bumpers, front vent grille, roof rack bars & side mirrors
-        trim.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        trim.bevelBox({ 2.36f, 0.44f, 0.0f}, {0.11f, 0.14f, 0.95f}, 0.03f, true, 0.72f);
-        trim.bevelBox({-2.36f, 0.44f, 0.0f}, {0.11f, 0.14f, 0.95f}, 0.03f, true, 0.72f);
-        trim.bevelBox({ 2.32f, 0.90f, 0.0f}, {0.04f, 0.08f, 0.56f}, 0.012f, false, 0.78f);
-        trim.box({0.0f, 0.30f, 0.0f}, {2.16f, 0.05f, 0.84f}, true, 0.60f);
-        // Roof rack crossbars + mounting feet
-        for (float rx : {-1.10f, 0.85f}) {
-            trim.cylinder({rx, 1.91f, -0.78f}, {rx, 1.91f, 0.78f}, 0.024f, 6, true);
-            for (float sz : {-1.0f, 1.0f}) {
-                trim.cylinder({rx, 1.84f, sz * 0.74f}, {rx, 1.91f, sz * 0.74f}, 0.022f, 6, true);
-            }
-        }
-        for (float sz : {-1.0f, 1.0f}) {
-            trim.bevelBox({1.80f, 1.16f, sz * 1.01f}, {0.06f, 0.10f, 0.04f}, 0.015f, true, 0.85f);
-            trim.cylinder({1.80f, 1.06f, sz * 0.92f}, {1.80f, 1.14f, sz * 0.99f}, 0.018f, 6, false);
-        }
-
-        // Chrome vintage bumper guards, front emblem ring & headlight bezels
-        chrome.setColor({0.96f, 0.98f, 1.0f}, 1.0f);
-        chrome.bevelBox({ 2.41f, 0.46f, 0.0f}, {0.03f, 0.05f, 0.92f}, 0.012f, false, 1.0f);
-        chrome.bevelBox({-2.41f, 0.46f, 0.0f}, {0.03f, 0.05f, 0.92f}, 0.012f, false, 1.0f);
-        chrome.cylinder({2.30f, 0.78f, 0.0f}, {2.38f, 0.78f, 0.0f}, 0.13f, 12, true); // Iconic front emblem
-        for (float sz : {-1.0f, 1.0f}) {
-            chrome.cylinder({2.28f, 0.72f, sz * 0.64f}, {2.37f, 0.72f, sz * 0.64f}, 0.145f, 12, true);
-        }
-
-        // Sculpted California Longboard Surfboard strapped onto roof rack!
-        {
-            // Slightly angled longboard with curved rocker nose, tapered pin tail, racing stripe & skeg fin
-            extra.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-            const int segs = 12;
-            const float boardLen = 2.75f;
-            const float maxHW = 0.29f;
-            const float baseY = 1.96f;
-            const float zOff = 0.12f;
-            for (int i = 0; i < segs; ++i) {
-                float u0 = i / (float)segs;
-                float u1 = (i + 1) / (float)segs;
-                float x0 = lerpf(-boardLen * 0.52f, boardLen * 0.48f, u0);
-                float x1 = lerpf(-boardLen * 0.52f, boardLen * 0.48f, u1);
-                // Smooth classic longboard planform width (tapered pin tail -> wide mid -> rounded nose)
-                float w0 = maxHW * std::pow(std::sin(clampf(u0 * PI, 0.04f, PI - 0.04f)), 0.58f);
-                float w1 = maxHW * std::pow(std::sin(clampf(u1 * PI, 0.04f, PI - 0.04f)), 0.58f);
-                // Subtle upward nose rocker
-                float r0 = (u0 > 0.75f) ? (u0 - 0.75f) * (u0 - 0.75f) * 1.25f : 0.0f;
-                float r1 = (u1 > 0.75f) ? (u1 - 0.75f) * (u1 - 0.75f) * 1.25f : 0.0f;
-                float thick = 0.042f;
-                // Top & bottom beveled slabs per longitudinal slice
-                Vec3 a0(x0, baseY + r0 + thick, zOff - w0), a1(x0, baseY + r0 + thick, zOff + w0);
-                Vec3 b0(x1, baseY + r1 + thick, zOff - w1), b1(x1, baseY + r1 + thick, zOff + w1);
-                Vec3 c0(x0, baseY + r0,         zOff - w0), c1(x0, baseY + r0,         zOff + w0);
-                Vec3 d0(x1, baseY + r1,         zOff - w1), d1(x1, baseY + r1,         zOff + w1);
-                extra.quad(a0, b0, b1, a1, {0, 1, 0});
-                extra.quad(c1, d1, d0, c0, {0, -1, 0});
-                extra.quad(c0, d0, b0, a0, {0, 0, -1});
-                extra.quad(d1, c1, a1, b1, {0, 0, 1});
-            }
-            // Crisp white center stringer stripe + upright tail fin
-            extra.setColor({0.98f, 0.98f, 0.98f}, 1.0f);
-            extra.bevelBox({-0.06f, baseY + 0.052f, zOff}, {1.10f, 0.012f, 0.048f}, 0.004f, false, 1.0f);
-            extra.bevelBox({-1.15f, baseY + 0.13f,  zOff}, {0.14f, 0.10f,  0.012f}, 0.004f, false, 0.95f);
-        }
-
-        // Iconic round coastal headlights & vertical red van taillights
-        head.setColor({1.0f, 0.96f, 0.86f}, 1.0f);
-        for (float sz : {-1.0f, 1.0f}) {
-            head.cylinder({2.33f, 0.72f, sz * 0.64f}, {2.39f, 0.72f, sz * 0.64f}, 0.12f, 12, true);
-        }
-        tail.setColor({1.0f, 0.16f, 0.12f}, 1.0f);
-        for (float sz : {-1.0f, 1.0f}) {
-            tail.bevelBox({-2.36f, 0.80f, sz * 0.76f}, {0.045f, 0.19f, 0.09f}, 0.015f, false, 1.0f);
-        }
-
-        a.bodyMesh      = body.build();
-        a.glassMesh     = glass.build();
-        a.trimMesh      = trim.build();
-        a.chromeMesh    = chrome.build();
-        a.extraMesh     = extra.build();
-        a.headlightMesh = head.build();
-        a.taillightMesh = tail.build();
-        a.wheelAxleMesh = buildWheelAxleMesh(a.halfWidth - 0.11f, a.wheelRadius, 0.25f);
-    }
-
-    // ------------------------------------------------------------------------
-    // Style 2: California Coastal Pickup Truck (Open Bed + Chrome Rollbar + Cooler)
-    // ------------------------------------------------------------------------
-    {
-        auto& a = mCarStyles[2];
-        a.halfLen = 2.52f;
-        a.halfWidth = 0.99f;
-        a.height = 1.72f;
-        a.rearBumperOffset = 3.08f;
-        a.frontAxleX = 1.54f;
-        a.rearAxleX = -1.46f;
-        a.wheelRadius = 0.40f;
-
-        MeshBuilder body, glass, trim, chrome, extra, head, tail;
-        body.setUVScale(0.55f);
-        glass.setUVScale(0.6f);
-        trim.setUVScale(0.8f);
-        chrome.setUVScale(1.0f);
-        extra.setUVScale(0.7f);
-
-        body.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        // Front hood + engine bay + cab lower body
-        addTaperedHull(body, -0.36f, 2.40f, -0.36f, 2.34f, 0.42f, 1.06f, 0.98f, 0.94f, true, 0.72f);
-        // Sculpted cab roof
-        addTaperedHull(body, -0.34f, 0.82f, -0.26f, 0.68f, 1.60f, 1.72f, 0.84f, 0.78f, false, 0.96f);
-        // Open pickup bed side walls + closed rear tailgate!
-        for (float sz : {-1.0f, 1.0f}) {
-            body.bevelBox({-1.40f, 0.74f, sz * 0.91f}, {1.06f, 0.32f, 0.08f}, 0.025f, true, 0.76f);
-            // Muscular flared fender arches
-            body.bevelBox({a.frontAxleX, 0.82f, sz * 0.98f}, {0.48f, 0.12f, 0.06f}, 0.025f, false, 0.88f);
-            body.bevelBox({a.rearAxleX,  0.82f, sz * 0.98f}, {0.48f, 0.12f, 0.06f}, 0.025f, false, 0.88f);
-            // Cab A-pillars & B-pillars
-            body.cylinder({ 0.94f, 1.05f, sz * 0.88f}, { 0.74f, 1.62f, sz * 0.82f}, 0.048f, 6, true);
-            body.cylinder({-0.30f, 1.05f, sz * 0.88f}, {-0.28f, 1.62f, sz * 0.82f}, 0.056f, 6, true);
-        }
-        // Rear tailgate
-        body.bevelBox({-2.38f, 0.74f, 0.0f}, {0.075f, 0.32f, 0.89f}, 0.025f, true, 0.76f);
-
-        // Cab glass (windshield, side windows, rear cab slider window)
-        glass.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        addTaperedHull(glass, -0.32f, 0.94f, -0.26f, 0.72f, 1.05f, 1.61f, 0.88f, 0.81f, false, 0.92f);
-
-        // Heavy-duty bumpers, dark bed-liner floor, grille, running boards & mirrors
-        trim.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        trim.bevelBox({ 2.42f, 0.50f, 0.0f}, {0.12f, 0.15f, 0.98f}, 0.03f, true, 0.72f);
-        trim.bevelBox({-2.44f, 0.50f, 0.0f}, {0.12f, 0.14f, 0.98f}, 0.03f, true, 0.72f);
-        trim.bevelBox({ 2.41f, 0.82f, 0.0f}, {0.04f, 0.16f, 0.62f}, 0.015f, false, 0.75f); // Truck grille
-        trim.box({-1.40f, 0.50f, 0.0f}, {0.98f, 0.08f, 0.84f}, true, 0.66f); // Sprayed dark bed liner
-        trim.box({0.0f, 0.36f, 0.0f}, {2.24f, 0.06f, 0.84f}, true, 0.60f);   // Chassis frame
-        for (float sz : {-1.0f, 1.0f}) {
-            trim.bevelBox({0.24f, 0.38f, sz * 0.96f}, {0.72f, 0.04f, 0.09f}, 0.012f, true, 0.75f); // Side step
-            trim.bevelBox({0.80f, 1.24f, sz * 1.04f}, {0.06f, 0.12f, 0.045f}, 0.015f, true, 0.85f);
-            trim.cylinder({0.80f, 1.14f, sz * 0.92f}, {0.80f, 1.22f, sz * 1.02f}, 0.020f, 6, false);
-        }
-
-        // Polished Chrome Rollbar behind cab + grille bars + step bumper chrome!
-        chrome.setColor({0.96f, 0.98f, 1.0f}, 1.0f);
-        chrome.cylinder({-0.46f, 1.05f, -0.82f}, {-0.46f, 1.66f, -0.74f}, 0.048f, 8, true);
-        chrome.cylinder({-0.46f, 1.05f,  0.82f}, {-0.46f, 1.66f,  0.74f}, 0.048f, 8, true);
-        chrome.cylinder({-0.46f, 1.66f, -0.74f}, {-0.46f, 1.66f,  0.74f}, 0.048f, 8, true);
-        // Rear diagonal rollbar braces into truck bed
-        chrome.cylinder({-0.46f, 1.60f, -0.74f}, {-1.26f, 1.04f, -0.82f}, 0.040f, 8, true);
-        chrome.cylinder({-0.46f, 1.60f,  0.74f}, {-1.26f, 1.04f,  0.82f}, 0.040f, 8, true);
-        // Chrome grille slats & rear bumper top
-        chrome.bevelBox({ 2.45f, 0.86f, 0.0f}, {0.02f, 0.025f, 0.58f}, 0.008f, false, 1.0f);
-        chrome.bevelBox({ 2.45f, 0.78f, 0.0f}, {0.02f, 0.025f, 0.58f}, 0.008f, false, 1.0f);
-        chrome.bevelBox({-2.50f, 0.56f, 0.0f}, {0.04f, 0.03f, 0.90f}, 0.01f, false, 1.0f);
-
-        // Beach gear in open truck bed (cooler + strapped gear box)
-        extra.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
-        extra.bevelBox({-0.96f, 0.78f, -0.34f}, {0.32f, 0.22f, 0.26f}, 0.03f, false, 0.88f);
-        extra.setColor({0.98f, 0.98f, 0.98f}, 1.0f);
-        extra.bevelBox({-0.96f, 1.01f, -0.34f}, {0.33f, 0.035f, 0.27f}, 0.012f, false, 1.0f); // White cooler lid
-        extra.setColor({0.95f, 0.78f, 0.22f}, 1.0f);
-        extra.bevelBox({-1.66f, 0.72f,  0.28f}, {0.42f, 0.16f, 0.30f}, 0.025f, false, 0.86f); // Gear crate
-
-        // Bold wide truck headlights + auxiliary rollbar lamps + tall red taillights
-        head.setColor({1.0f, 0.97f, 0.88f}, 1.0f);
-        for (float sz : {-1.0f, 1.0f}) {
-            head.bevelBox({2.41f, 0.83f, sz * 0.76f}, {0.055f, 0.11f, 0.16f}, 0.018f, false, 1.0f);
-            head.cylinder({-0.46f, 1.76f, sz * 0.36f}, {-0.38f, 1.76f, sz * 0.36f}, 0.075f, 10, true);
-        }
-        tail.setColor({1.0f, 0.16f, 0.12f}, 1.0f);
-        for (float sz : {-1.0f, 1.0f}) {
-            tail.bevelBox({-2.44f, 0.82f, sz * 0.84f}, {0.05f, 0.20f, 0.09f}, 0.015f, false, 1.0f);
-        }
-
-        a.bodyMesh      = body.build();
-        a.glassMesh     = glass.build();
-        a.trimMesh      = trim.build();
-        a.chromeMesh    = chrome.build();
-        a.extraMesh     = extra.build();
-        a.headlightMesh = head.build();
-        a.taillightMesh = tail.build();
-        a.wheelAxleMesh = buildWheelAxleMesh(a.halfWidth - 0.11f, a.wheelRadius, 0.28f);
+    for (int k = 0; k < CAR_STYLE_COUNT; k++) {
+        VehicleMesh m;
+        buildVehicleMesh(k, m);
+        auto& a = mCarStyles[k];
+        a.halfLen = m.halfLen;
+        a.halfWidth = m.halfWidth;
+        a.height = m.height;
+        a.rearBumperOffset = m.halfLen + 0.42f; // where hands reach the bumper
+        a.frontAxleX = m.frontAxle;
+        a.rearAxleX = m.rearAxle;
+        a.wheelRadius = m.wheelR;
+        a.bodyMesh = m.body.build();
+        a.glassMesh = m.glass.build();
+        a.trimMesh = m.trim.build();
+        a.chromeMesh = m.chrome.build();
+        if (!m.extra.empty()) a.extraMesh = m.extra.build();
+        a.headlightMesh = m.head.build();
+        a.taillightMesh = m.tail.build();
+        a.wheelAxleMesh = m.axle.build();
     }
 }
-
-// ============================================================================
-// 2. Animated Waterfront Seagull Meshes (Body + Flapping Left/Right Wings)
-// ============================================================================
 
 void LivingWorld::buildSeagullMeshes() {
     // Sleek Western Gull body (snow-white breast, soft gull-grey mantle, fanned tail, yellow-orange beak)
