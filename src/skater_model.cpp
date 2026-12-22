@@ -1971,8 +1971,10 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
     // 5. Analytical 2-Bone Leg IK
     Vec3 hipL = pelvisPos - torsoRgt * 0.102f - torsoUp * 0.025f;
     Vec3 hipR = pelvisPos + torsoRgt * 0.102f - torsoUp * 0.025f;
-    Vec3 kneePoleL = safeNorm(torsoFwd - torsoRgt * 0.24f, torsoFwd);
-    Vec3 kneePoleR = safeNorm(torsoFwd + torsoRgt * 0.24f, torsoFwd);
+    // Front knee over the toes, back knee tucked in behind it; both open up on hard landings
+    const float open = 0.20f * landSq + 0.10f * ollieCrouch, tucked = -0.24f + 0.40f * landSq + 0.20f * ollieCrouch;
+    Vec3 kneePoleL = safeNorm(torsoFwd - torsoRgt * (goofy ? tucked : 0.02f + open), torsoFwd);
+    Vec3 kneePoleR = safeNorm(torsoFwd + torsoRgt * (goofy ? 0.02f + open : tucked), torsoFwd);
     if (pushBlend > 0.01f) {
         kneePoleL = safeNorm(kneePoleL.lerp(skFwd - skRight * (0.12f * chestSign), pushBlend * 0.85f), skFwd);
         kneePoleR = safeNorm(kneePoleR.lerp(skFwd + skRight * (0.12f * chestSign), pushBlend * 0.85f), skFwd);
@@ -2004,9 +2006,9 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
     Vec3 baseShoL = chestPos - torsoRgt * 0.195f - torsoUp * 0.065f;
     Vec3 baseShoR = chestPos + torsoRgt * 0.195f - torsoUp * 0.065f;
 
-    float spread = 0.23f + std::fabs(carve) * 0.22f + landSq * 0.24f + wmAbs * 0.26f
+    float spread = 0.150f + 0.10f * ollieCrouch + std::fabs(carve) * 0.22f + landSq * 0.24f + wmAbs * 0.26f
                  + (grinding || manualing || lipStall ? 0.12f : 0.0f) + (inAir ? 0.05f : 0.0f);
-    float armDrop = 0.36f - (grinding || manualing ? 0.05f : 0.0f) - (inAir ? 0.04f : 0.0f)
+    float armDrop = 0.42f - 0.05f * ollieCrouch - (grinding || manualing ? 0.05f : 0.0f) - (inAir ? 0.04f : 0.0f)
                   - wmAbs * 0.14f - landSq * 0.06f;
     float balWave = (grinding || manualing || lipStall) ? s.balance * 0.26f : (carve * 0.14f);
 

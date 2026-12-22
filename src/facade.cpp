@@ -17,7 +17,7 @@ float yawOf(const Vec3& d) { return std::atan2(-d.z, d.x); }
 void facade::window(ParkBatcher& b, int cell, const Vec3& c, const Vec3& along, const Vec3& out, float w, float h,
                     unsigned pick, const Style& s) {
     auto& pic = b.get(cell, MAT_WINDOW, false, LOD_MACRO);
-    auto& stone = b.get(cell, MAT_ARCH_CONCRETE, true, LOD_OBSTACLE);
+    auto& stone = b.get(cell, MAT_ARCH_CONCRETE, false, LOD_OBSTACLE);
     const int n = std::max(1, (int)std::lround(w / (h * 0.75f)));
     pic.setColor(s.frame, 1.0f);
     static const unsigned kOffice[4] = {4, 9, 2, 6}, kHome[8] = {0, 1, 3, 5, 7, 8, 10, 11};

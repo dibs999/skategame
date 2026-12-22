@@ -10,6 +10,29 @@
 #include <vector>
 
 void ParkBatcher::flush(World& world, const MaterialLibrary& lib) {
+    // Paving belongs on the ground: the upright sides of ledges, stairs and plinths are cast concrete
+    for (auto it = buckets.begin(); it != buckets.end(); ++it) {
+        if (it->first.mat != MAT_CONCRETE_PLAZA && it->first.mat != MAT_MARBLE_PLAZA) continue;
+        MeshBuilder& from = it->second;
+        Key k = it->first;
+        k.mat = MAT_ARCH_CONCRETE;
+        MeshBuilder& to = buckets[k];       // sorts after the key it comes from or was visited already, both fine
+        std::vector<unsigned> keep;
+        keep.reserve(from.idx.size());
+        for (size_t t = 0; t + 2 < from.idx.size(); t += 3) {
+            const Vertex &va = from.v[from.idx[t]], &vb = from.v[from.idx[t + 1]], &vc = from.v[from.idx[t + 2]];
+            const Vec3 n = (vb.pos - va.pos).cross(vc.pos - va.pos);
+            if (std::fabs(n.y) > 0.45f * n.len()) {
+                for (int e = 0; e < 3; e++) keep.push_back(from.idx[t + e]);
+                continue;
+            }
+            const unsigned base = (unsigned)to.v.size();
+            for (const Vertex* q : {&va, &vb, &vc}) to.v.push_back(*q);
+            for (unsigned e = 0; e < 3; e++) to.idx.push_back(base + e);
+        }
+        from.idx.swap(keep);
+    }
+
     for (auto& kv : buckets) {
         const Key& k = kv.first;
         MeshBuilder& mb = kv.second;

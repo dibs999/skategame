@@ -1309,7 +1309,7 @@ static Material buildChainlink(Scratch& s) {
             Vec3 c = rgb(182, 188, 194) * (0.82f + galv * 0.24f + hVal * 0.14f);
             s.setAlbedo(idx, c, alpha);
             s.height[idx] = hVal * 0.6f;
-            s.setOrm(idx, 0.78f + hVal * 0.22f, clampf(0.32f + (1.0f - galv) * 0.16f, 0.22f, 0.52f), 0.88f);
+            s.setOrm(idx, 0.78f + hVal * 0.22f, clampf(0.52f + (1.0f - galv) * 0.16f, 0.45f, 0.70f), 0.55f);
         }
     }
     buildNormalMap(s, W, W, 2.6f, true);
@@ -3665,7 +3665,7 @@ void MaterialLibrary::init(const char* assetDir) {
     surface(MAT_ASPHALT, "ph_clean_asphalt", 2.1f, {76, 76, 78}, {69, 70, 70}, 1.0f);
     surface(MAT_CONCRETE_PLAZA, "ph_concrete_pavement", 3.6f, {156, 151, 143}, {127, 116, 102}, 0.9f);
     surface(MAT_CONCRETE_BOWL, "ph_concrete_floor_worn_001", 3.0f, {150, 149, 145}, {86, 86, 84}, 0.8f);
-    surface(MAT_ARCH_CONCRETE, "ph_concrete_wall_007", 2.16f, {160, 153, 140}, {139, 130, 110}, 0.9f);
+    surface(MAT_ARCH_CONCRETE, "ph_concrete_wall_007", 2.16f, {158, 154, 146}, {139, 130, 110}, 0.9f);
     surface(MAT_MARBLE_PLAZA, "ph_concrete_pavement_02", 3.6f, {172, 166, 156}, {130, 118, 107}, 0.9f);
     surface(MAT_BRICK, "ph_red_brick_03", 1.0f, {128, 84, 72}, {106, 83, 75}, 1.0f);
     surface(MAT_GRASS, "ph_leafy_grass", 2.0f, {120, 122, 74}, {151, 131, 89}, 1.0f);
