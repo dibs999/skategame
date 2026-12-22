@@ -120,11 +120,17 @@ struct App {
     int scriptStrokeLeft = 0;
     float titleTime = 0.0f;
     float hudDt = 0.0f;
-    bool relCam = false, fixedCam = false;
+    bool relCam = false, fixedCam = false, crowdCamTurned = false;
+    float crowdCamHeight = 0.95f, crowdCamFov = 42.0f;
     Vec3 fixedCamAt;
     float relCamHeight = 0.85f, relCamFov = 40.0f;
     int crowdCam = -1;
     Vec3 relCamOff;
+    Vec3 crowdOffset() const {
+        if (!crowdCamTurned) return relCamOff;
+        const float yaw = living.crowd().facing(crowdCam);
+        return fwdFromYaw(yaw) * relCamOff.x + Vec3(0.0f, relCamOff.y, 0.0f) + rightFromYaw(yaw) * relCamOff.z;
+    }
 };
 
 App* g_app = nullptr;
@@ -332,6 +338,17 @@ void runScriptFrame(App& app) {
             // Close-up of person <i> from a fixed offset
             app.crowdCam = (int)num(c, 0, -1.0f);
             app.relCamOff = Vec3{num(c, 1, 2.0f), num(c, 2, 0.4f), num(c, 3, 2.0f)};
+            // [turned: offset is forward/up/right of the person] [height of the target] [fov]
+            app.crowdCamTurned = num(c, 4, 0.0f) > 0.5f;
+            app.crowdCamHeight = num(c, 5, 0.95f);
+            app.crowdCamFov = num(c, 6, 42.0f);
+        } else if (c.op == "walkers") {
+            // walkers <speed>: numbers of everybody moving at least that fast right now
+            for (int i = 0; i < app.living.crowd().count(); i++)
+                if (app.living.crowd().speed(i) >= num(c, 0, 0.8f)) {
+                    const Vec3 q = app.living.crowd().position(i);
+                    std::printf("walker %d %.2f act %d at %.1f %.1f %.1f\n", i, app.living.crowd().speed(i), app.living.crowd().act(i), q.x, q.y, q.z);
+                }
         } else if (c.op == "camrel") {
             // camrel <dx> <dy> <dz> [height of the target above the ground] [fov]: close-ups
             app.relCam = true;
@@ -587,8 +604,9 @@ void tickFrame(void* arg) {
         who.camPos = app.replay.active() ? app.replay.camera().pos : (app.relCam ? (app.fixedCam ? app.fixedCamAt : rs.pos) + app.relCamOff : cs.pos);
         who.camDir = ((app.replay.active() ? app.replay.camera().target : (app.relCam ? (app.fixedCam ? app.fixedCamAt : rs.pos) : cs.target)) - who.camPos).normalized();
         if (app.crowdCam >= 0 && app.crowdCam < app.living.crowd().count()) {
-            who.camPos = app.living.crowd().position(app.crowdCam) + Vec3(0.0f, 0.95f, 0.0f) + app.relCamOff;
-            who.camDir = -app.relCamOff.normalized();
+            const Vec3 off = app.crowdOffset();
+            who.camPos = app.living.crowd().position(app.crowdCam) + Vec3(0.0f, app.crowdCamHeight, 0.0f) + off;
+            who.camDir = -off.normalized();
         }
         who.cheer = app.game.audioState().crowdCheerTrigger;
         app.living.update(livingDt, app.world, who,
@@ -663,9 +681,9 @@ void tickFrame(void* arg) {
             camState.roll = 0.0f;
         }
         if (app.crowdCam >= 0 && app.crowdCam < app.living.crowd().count()) {
-            camState.target = app.living.crowd().position(app.crowdCam) + Vec3(0.0f, 0.95f, 0.0f);
-            camState.pos = camState.target + app.relCamOff;
-            camState.fovDeg = 42.0f;
+            camState.target = app.living.crowd().position(app.crowdCam) + Vec3(0.0f, app.crowdCamHeight, 0.0f);
+            camState.pos = camState.target + app.crowdOffset();
+            camState.fovDeg = app.crowdCamFov;
         }
         if (app.menu.isTitle()) {
             // Slow circle around the waiting skater behind the title

@@ -60,6 +60,24 @@ void Crowd::init(const World& world, unsigned seed) {
         p.phase = randf(m_rng);
         p.idleSeed = randf(m_rng) * 20.0f;
         p.nextTrick = randRange(m_rng, 2.0f, 7.0f);
+        p.step = randRange(m_rng, 0.90f, 1.12f);
+        p.spring = randRange(m_rng, 0.6f, 1.5f);
+        p.swing = randRange(m_rng, 0.55f, 1.35f);
+        p.hips = randRange(m_rng, 0.7f, 1.2f) * (p.woman ? 1.5f : 0.8f);
+        p.twist = randRange(m_rng, 0.6f, 1.4f);
+        p.stoop = randRange(m_rng, -0.02f, 0.12f);
+        p.splay = randRange(m_rng, 0.02f, 0.26f);
+        // Every fourth sits down where there is a bench; of the others every third pair belongs together
+        if (!p.skater) {
+            p.sitter = i % 4 == 3;
+            if (i % 6 == 1 || i % 12 == 5) p.mate = (int)i - 1;
+            if (p.mate >= 0) {
+                p.sitter = false;
+                m_people[(size_t)p.mate].sitter = false;
+                m_people[(size_t)p.mate].mate = (int)i;
+                p.pace = m_people[(size_t)p.mate].pace;
+            }
+        }
     }
 
     std::vector<ModelPart> parts;
@@ -132,6 +150,44 @@ bool Crowd::place(const World& w, Person& p, const CrowdPlayer& pl, float minDis
     Vec3 look{pl.vel.x, 0, pl.vel.z};
     const bool moving = look.len2() > 1.0f;
     if (moving) look = look.normalized();
+    p.seat = -1;
+    if (p.sitter && !w.seats().empty()) {
+        for (int tries = 0; tries < 40; tries++) {
+            const int k = (int)(randf(m_rng) * w.seats().size()) % (int)w.seats().size();
+            const Vec4& s = w.seats()[(size_t)k];
+            const float dx = s.x - pl.pos.x, dz = s.z - pl.pos.z, r = std::hypot(dx, dz);
+            if (r < minDist || r > std::max(maxDist, 60.0f)) continue;
+            if (p.placed && moving && r < 50.0f && (look.x * dx + look.z * dz) / r > 0.1f) continue;
+            bool taken = false;
+            for (const Person& q : m_people) taken |= &q != &p && q.placed && q.seat == k;
+            if (taken) continue;
+            p.pos = {s.x, s.y, s.z};
+            p.vel = {0, 0, 0};
+            p.yaw = s.w;
+            p.placed = true;
+            p.seat = k;
+            p.act = SIT;
+            p.actTime = 1.0e9f;
+            p.air = p.airVel = 0.0f;
+            return true;
+        }
+    }
+    // The second one of a pair turns up beside the first
+    if (p.mate >= 0 && &p > &m_people[(size_t)p.mate] && m_people[(size_t)p.mate].placed) {
+        const Person& q = m_people[(size_t)p.mate];
+        const Vec3 at = q.pos + rightFromYaw(q.yaw) * 0.75f;
+        const float r = (at - pl.pos).len();
+        float y;
+        if (r > minDist && r < maxDist * 1.2f && walkable(w, at.x, at.z, q.pos.y + 0.6f, y, false)) {
+            p.pos = {at.x, y, at.z};
+            p.vel = {0, 0, 0};
+            p.yaw = q.yaw;
+            p.placed = true;
+            p.act = STAND;
+            p.actTime = 0.2f;
+            return true;
+        }
+    }
     for (int tries = 0; tries < 10; tries++) {
         const float a = randf(m_rng) * TAU, r = randRange(m_rng, minDist, maxDist);
         const float x = pl.pos.x + std::cos(a) * r, z = pl.pos.z + std::sin(a) * r;
@@ -208,7 +264,20 @@ void Crowd::step(float dt, const World& w, Person& p, const CrowdPlayer& pl, siz
     const float plSpeed = std::hypot(pl.vel.x, pl.vel.z);
 
     // Is the player about to run me over?
-    if (p.act != DODGE && p.act != STAGGER && !p.skater && plSpeed > 2.6f && dist < 7.0f && std::fabs(pl.pos.y - p.pos.y) < 1.8f) {
+    if (p.act == SIT && plSpeed > 1.8f && dist < 2.6f && std::fabs(pl.pos.y - p.pos.y) < 1.6f) {
+        // Somebody grinds my bench: up and away
+        p.act = DODGE;
+        p.actTime = 0.7f;
+        p.seat = -1;
+        p.vel = fwdFromYaw(p.yaw) * 2.3f;
+    }
+    const Person* friendly = nullptr;
+    if (p.mate >= 0) {
+        const Person& q = m_people[(size_t)p.mate];
+        if (q.placed && (q.pos - p.pos).len2() < 12.0f * 12.0f && (q.act == WALK || q.act == STAND || q.act == PHONE || q.act == CHAT)) friendly = &q;
+    }
+    const bool second = p.mate >= 0 && p.mate < (int)self;
+    if (p.act != SIT && p.act != DODGE && p.act != STAGGER && !p.skater && plSpeed > 2.6f && dist < 7.0f && std::fabs(pl.pos.y - p.pos.y) < 1.8f) {
         const Vec3 dir{pl.vel.x / plSpeed, 0, pl.vel.z / plSpeed};
         const Vec3 rel{-toPl.x, 0, -toPl.z};
         const float ahead = rel.dot(dir), side = rel.x * -dir.z + rel.z * dir.x;
@@ -222,19 +291,40 @@ void Crowd::step(float dt, const World& w, Person& p, const CrowdPlayer& pl, siz
     // Something to see: stop and watch, clap if it was good
     if (dist < 16.0f && dist > 2.0f && !p.skater) {
         if (pl.cheer) p.cheer = randRange(m_rng, 1.2f, 2.6f);
-        if ((pl.doingTrick || pl.down) && p.ignore <= 0.0f && (p.act == WALK || p.act == STAND || p.act == PHONE)) {
+        if ((pl.doingTrick || pl.down) && p.ignore <= 0.0f && (p.act == WALK || p.act == STAND || p.act == PHONE || p.act == CHAT)) {
             p.ignore = 6.0f;
             if (randf(m_rng) < 0.45f) { p.act = WATCH; p.actTime = randRange(m_rng, 2.5f, 6.0f); }
         }
     }
 
     Vec3 wish{0, 0, 0};
+    if (second && friendly && (p.act == WALK || p.act == STAND || p.act == PHONE || p.act == CHAT)) {
+        // Keep beside the other one; when that one stops, turn and talk
+        const Person& q = *friendly;
+        if (q.act == WALK) {
+            const Vec3 side = rightFromYaw(q.yaw), a = q.pos + side * 0.72f, b = q.pos - side * 0.72f;
+            const Vec3 to = (a - p.pos).len2() < (b - p.pos).len2() ? a : b;
+            const Vec3 d{to.x - p.pos.x, 0, to.z - p.pos.z};
+            p.act = WALK;
+            p.actTime = 5.0f;
+            wish = q.vel + d * 1.6f;
+            if (wish.len() > 2.4f) wish = wish.normalized() * 2.4f;
+        } else {
+            const Vec3 d{q.pos.x - p.pos.x, 0, q.pos.z - p.pos.z};
+            const float l = std::max(d.len(), 0.01f);
+            if (l > 1.05f) { p.act = WALK; p.actTime = 5.0f; wish = d * (p.pace / l); }
+            else { p.act = CHAT; p.yaw = dampAngle(p.yaw, yawFromDir(d), 5.0f, dt); }
+        }
+    } else
     switch (p.act) {
     case WALK: {
         Vec3 d{p.target.x - p.pos.x, 0, p.target.z - p.pos.z};
         const float l = d.len();
         if (l < (p.skater ? 2.5f : 0.5f) || p.actTime <= 0.0f) {
-            if (!p.skater && randf(m_rng) < 0.38f) {
+            if (friendly && randf(m_rng) < 0.6f) {
+                p.act = CHAT;
+                p.actTime = randRange(m_rng, 7.0f, 20.0f);
+            } else if (!p.skater && randf(m_rng) < 0.38f) {
                 p.act = randf(m_rng) < 0.45f ? PHONE : STAND;
                 p.actTime = randRange(m_rng, 2.0f, 9.0f);
             } else chooseTarget(w, p);
@@ -245,6 +335,13 @@ void Crowd::step(float dt, const World& w, Person& p, const CrowdPlayer& pl, siz
     }
     case STAND: case PHONE:
         if (p.actTime <= 0.0f) chooseTarget(w, p);
+        break;
+    case CHAT:
+        if (friendly) p.yaw = dampAngle(p.yaw, yawFromDir({friendly->pos.x - p.pos.x, 0, friendly->pos.z - p.pos.z}), 5.0f, dt);
+        if (p.actTime <= 0.0f || !friendly) chooseTarget(w, p);
+        break;
+    case SIT:
+        p.vel = {0, 0, 0};
         break;
     case WATCH:
         p.yaw = dampAngle(p.yaw, yawFromDir(toPl), 5.0f, dt);
@@ -266,7 +363,7 @@ void Crowd::step(float dt, const World& w, Person& p, const CrowdPlayer& pl, siz
         for (size_t k = 0; k < m_people.size(); k++) {
             if (k == self) continue;
             const Vec3 o{p.pos.x - m_people[k].pos.x, 0, p.pos.z - m_people[k].pos.z};
-            const float l = o.len(), need = (p.skater || m_people[k].skater) ? 1.8f : 0.95f;
+            const float l = o.len(), need = (p.skater || m_people[k].skater) ? 1.8f : ((int)k == p.mate ? 0.60f : 0.95f);
             if (l < need && l > 1e-3f) wish += o * ((need - l) / l * 1.8f);
         }
         if (p.skater && dist < 2.6f && dist > 1e-3f) wish -= toPl * ((2.6f - dist) / dist * 3.0f);
@@ -282,6 +379,12 @@ void Crowd::step(float dt, const World& w, Person& p, const CrowdPlayer& pl, siz
         p.lean = dampf(p.lean, clampf(wrapAngle(p.yaw - before) / std::max(dt, 1e-3f) * 0.16f, -0.35f, 0.35f), 5.0f, dt);
     } else p.lean = dampf(p.lean, 0.0f, 5.0f, dt);
 
+    if (p.act == SIT) {
+        p.moving = 0.0f;
+        const float gaze = dist < 11.0f ? clampf(wrapAngle(yawFromDir(toPl) - p.yaw), -1.0f, 1.0f) : 0.35f * std::sin((m_time + p.idleSeed) * 0.31f);
+        p.headYaw = dampf(p.headYaw, gaze, 3.0f, dt);
+        return;
+    }
     Vec3 next = p.pos + Vec3(p.vel.x, 0, p.vel.z) * dt;
     Vec3 v = p.vel;
     const WallHit hit = w.collideSphere(next, v, 0.26f);
@@ -317,8 +420,7 @@ void Crowd::step(float dt, const World& w, Person& p, const CrowdPlayer& pl, siz
         }
     } else {
         // Stride length grows with speed, so the planted foot really stands still
-        const float stride = 0.62f + 0.62f * std::max(speed, 0.3f);
-        p.phase += speed / stride * dt;
+        p.phase += speed / strideOf(p, speed) * dt;
         p.phase -= std::floor(p.phase);
     }
 
@@ -461,7 +563,9 @@ void Crowd::pose(Person& p, Mat4 bones[]) const {
     Vec3 bodyF = F, bodyR = R;       // direction the chest points
     float hip = 0.948f * H;
     const float thigh = THIGH_LEN * H, shin = SHIN_LEN * H, uarm = UARM_LEN * H, farm = FARM_LEN * H, ankle = ANKLE_HEIGHT * H;
-    float pitch = 0.04f;
+    float pitch = 0.04f, hipTurn = 0.0f, hipDrop = 0.0f, chestTurn = 0.0f;
+    bool armFree[2] = {false, false};          // arm given by angles instead of a place for the hand
+    float armTurn[2] = {0, 0}, armFlex[2] = {0.3f, 0.3f}, armOut[2] = {0.1f, 0.1f};
 
     if (p.skater) {
         const float deck = 0.0813f + p.air;
@@ -497,34 +601,79 @@ void Crowd::pose(Person& p, Mat4 bones[]) const {
             elbowPole[k] = up * 0.5f + bodyR * s - bodyF * 0.5f;
         }
     } else {
-        const float stride = 0.62f + 0.62f * std::max(std::hypot(p.vel.x, p.vel.z), 0.3f);
-        const float S = stride * 0.60f * mv;
-        const float bob = 0.022f * std::cos(p.phase * TAU * 2.0f) * mv;
-        const float sway = 0.018f * std::sin(p.phase * TAU) * mv + 0.012f * std::sin(t * 0.7f) * (1.0f - mv);
-        pelvis = p.pos + up * (hip - 0.015f * mv + bob) + R * sway;
+        // Walking: heel first, roll over the ball, push off, swing through with a bent knee
+        const float S = strideOf(p, std::hypot(p.vel.x, p.vel.z)) * 0.60f * mv, cyc = p.phase * TAU;
+        const float breath = std::sin(t * 1.6f);
+        pelvis = p.pos + up * (hip - 0.026f * mv + (0.017f * p.spring) * -std::cos(cyc * 2.0f - 0.6f) * mv) + F * (0.010f * std::sin(cyc * 2.0f) * mv)
+               + R * ((-0.020f * p.hips * std::sin(cyc + 0.5f)) * mv + (0.030f * std::sin(t * 0.37f) + 0.018f * p.hips) * (1.0f - mv));
+        hipTurn = -0.115f * p.hips * std::cos(cyc) * mv;
+        hipDrop = -0.055f * p.hips * std::sin(cyc + 0.4f) * mv + 0.045f * std::sin(t * 0.37f) * (1.0f - mv);
+        chestTurn = 0.135f * p.twist * std::cos(cyc) * mv + 0.05f * std::sin(t * 0.23f) * (1.0f - mv);
         for (int k = 0; k < 2; k++) {
             const float s = k == 0 ? -1.0f : 1.0f;
             float u = p.phase + (k ? 0.5f : 0.0f);
             u -= std::floor(u);
-            float x, lift = 0.0f, pt = 0.0f;
-            if (u < 0.6f) {
-                x = S * (0.5f - u / 0.6f);
-                pt = -0.35f * smoothstep(0.42f, 0.6f, u);
+            float x, lift = 0.0f, roll;         // roll: toe up is positive
+            if (u < 0.62f) {
+                x = S * (0.45f - u / 0.6f);
+                roll = u < 0.10f ? lerpf(0.32f, 0.0f, u / 0.10f) : (u < 0.38f ? 0.0f : -0.88f * smoothstep(0.38f, 0.64f, u));
             } else {
-                const float q = (u - 0.6f) / 0.4f;
-                x = S * (-0.5f + smoothstep(0, 1, q));
-                lift = 0.10f * std::sin(q * PI);
-                pt = lerpf(-0.35f, 0.28f, q);
+                const float q = (u - 0.62f) / 0.38f;
+                x = S * lerpf(-0.583f, 0.45f, smoothstep(0.0f, 1.0f, q * 0.96f + 0.04f));
+                lift = 0.050f * std::sin(std::pow(q, 0.8f) * PI);
+                roll = q < 0.35f ? lerpf(-0.88f, -0.25f, q / 0.35f) : lerpf(-0.25f, 0.32f, smoothstep(0.35f, 0.95f, q));
             }
-            const float stand = (1.0f - mv) * (k ? 0.04f : -0.03f);
-            foot[k] = p.pos + F * (x + stand) + R * (s * 0.088f) + up * (ankle + lift * mv);
-            toe[k] = (F + up * (pt * mv)).normalized();
-            const float sw = -std::sin(p.phase * TAU + (k ? PI : 0.0f) + 1.0f) * 0.26f * mv;
-            hand[k] = pelvis + R * (s * 0.275f) - up * (0.10f - std::fabs(sw) * 0.12f) + F * (sw + 0.045f);
-            elbowPole[k] = -F + R * (s * 0.35f);
+            roll *= mv;
+            // The foot turns about the ball when the heel rises and about the heel when the toes do
+            const float up1 = roll < 0.0f ? std::sin(-roll) * 0.135f : std::sin(roll) * 0.045f;
+            const float fw1 = roll < 0.0f ? (1.0f - std::cos(roll)) * 0.135f : 0.0f;
+            const float stand = (1.0f - mv) * (k ? 0.05f : -0.04f);
+            foot[k] = p.pos + F * (x + fw1 + stand) + R * (s * (0.082f + 0.020f * (1.0f - mv))) + up * (ankle + lift * mv + up1);
+            const Vec3 out = (F + R * (s * p.splay)).normalized();
+            toe[k] = (out * std::cos(roll) + up * std::sin(roll)).normalized();
+            // Arms hang from the shoulder and swing against the legs, the elbow gives on the way forward
+            const float sw = std::cos(cyc + (k ? 0.0f : PI)) * 0.40f * p.swing * mv;
+            armTurn[k] = sw - 0.03f + 0.03f * breath * (1.0f - mv);
+            armFlex[k] = 0.13f + 0.08f * p.swing + (0.10f + std::max(0.0f, sw) * 0.60f) * mv;
+            armOut[k] = 0.13f + 0.03f * (1.0f - mv);
+            armFree[k] = true;
         }
-        pitch = 0.03f + 0.05f * mv;
+        pitch = 0.02f + p.stoop + 0.045f * mv;
+        if (p.act == SIT) {
+            // Thighs level, feet on the floor, back against the rest or elbows on the knees
+            const float knees = 0.10f + 0.08f * p.splay, fwd = p.style == 0 ? 0.42f : -0.13f;
+            pelvis = p.pos + up * (0.45f + 0.095f * H) - F * 0.13f;
+            pitch = fwd + 0.015f * breath;
+            hipTurn = hipDrop = chestTurn = 0.0f;
+            for (int k = 0; k < 2; k++) {
+                const float s = k == 0 ? -1.0f : 1.0f;
+                const bool tucked = p.style == 2 && k == 1;
+                foot[k] = p.pos + F * (tucked ? 0.10f : 0.32f + 0.05f * k) + R * (s * knees) + up * ankle;
+                toe[k] = (F + R * (s * p.splay) - up * (tucked ? 0.5f : 0.0f)).normalized();
+                armFree[k] = false;
+                hand[k] = pelvis + F * (p.style == 0 ? 0.44f : 0.30f) + R * (s * (p.style == 0 ? 0.05f : 0.15f)) + up * (p.style == 0 ? 0.14f : 0.10f);
+                elbowPole[k] = R * (s * 0.8f) - F * 0.5f - up * 0.3f;
+            }
+            kneePole = F + up * 0.8f;
+            if (p.style == 1) { hand[1] = pelvis + up * (0.34f * H) + F * 0.29f + R * 0.05f; elbowPole[1] = -up + R * 0.5f; armFree[1] = false; faceF = (faceF - up * 0.55f).normalized(); }
+        }
+        if (p.act == CHAT) {
+            // Taking turns: one talks with the hands, the other nods
+            const bool talks = std::sin(m_time * 0.45f + (p.mate > 0 ? std::min(p.mate, (int)(&p - &m_people[0])) : 0) * 1.7f) * (p.mate > (int)(&p - &m_people[0]) ? 1.0f : -1.0f) > 0.0f;
+            if (talks) {
+                const float a = std::sin(t * 2.7f) + 0.5f * std::sin(t * 4.3f + 1.0f), b = std::sin(t * 2.1f + 2.0f);
+                for (int k = 0; k < 2; k++) {
+                    const float s = k == 0 ? -1.0f : 1.0f, m = (k ? a : b);
+                    if (!k && p.style < 2) continue;    // some only ever use one hand
+                    armFree[k] = false;
+                    hand[k] = pelvis + up * ((0.21f + 0.07f * m) * H) + F * (0.30f + 0.03f * b) + R * (s * (0.17f + 0.06f * a));
+                    elbowPole[k] = -up + R * (s * 0.6f) - F * 0.3f;
+                }
+                faceF = (faceF + up * (0.05f * std::sin(t * 1.9f)) + R * (0.08f * std::sin(t * 1.1f))).normalized();
+            } else faceF = (faceF - up * (0.07f * std::max(0.0f, std::sin(t * 4.0f)) * std::max(0.0f, std::sin(t * 0.8f)))).normalized();
+        }
         if (p.act == PHONE) {
+            armFree[1] = false;
             hand[1] = pelvis + up * (0.36f * H) + F * 0.30f + R * 0.06f;
             elbowPole[1] = -up + R * 0.5f;
             faceF = (F - up * 0.75f).normalized();
@@ -534,6 +683,7 @@ void Crowd::pose(Person& p, Mat4 bones[]) const {
             const float c = 0.5f + 0.5f * std::sin(t * 17.0f);
             for (int k = 0; k < 2; k++) {
                 const float s = k == 0 ? -1.0f : 1.0f;
+                armFree[k] = false;
                 hand[k] = pelvis + up * (0.50f * H) + F * 0.33f + R * (s * (0.03f + 0.14f * c));
                 elbowPole[k] = -up * 0.8f + R * s;
             }
@@ -543,7 +693,8 @@ void Crowd::pose(Person& p, Mat4 bones[]) const {
             pitch = -0.22f * k0;
             for (int k = 0; k < 2; k++) {
                 const float s = k == 0 ? -1.0f : 1.0f;
-                hand[k] = hand[k].lerp(pelvis + up * (0.52f * H) + F * 0.28f + R * (s * 0.34f), k0);
+                armFree[k] = k0 < 0.05f;
+                hand[k] = pelvis + up * (lerpf(0.10f, 0.52f, k0) * H) + F * 0.28f + R * (s * 0.34f);
                 elbowPole[k] = -up + R * s;
             }
         }
@@ -558,9 +709,16 @@ void Crowd::pose(Person& p, Mat4 bones[]) const {
     k.chestPos = pelvis + spine * (SPINE_LEN * H);
     k.neckPos = pelvis + spine * (0.54f * H);
     k.headPos = k.neckPos + (spine * 0.6f + up * 0.4f).normalized() * (0.105f * H);
-    k.pelvisFwd = k.torsoFwd = bF;
-    k.pelvisUp = k.torsoUp = spine;
-    k.torsoRgt = bR;
+    // Hips and shoulders turn against each other, the hip sinks on the side of the swinging leg
+    const Vec3 pR = (bR * std::cos(hipTurn) + bF * std::sin(hipTurn) + spine * hipDrop).normalized();
+    const Vec3 pF = up.cross(pR).normalized(), pU = pR.cross(pF).normalized();
+    const Vec3 cR = (bR * std::cos(chestTurn) + bF * std::sin(chestTurn) - spine * (hipDrop * 0.45f)).normalized();
+    const Vec3 cF = spine.cross(cR).normalized();
+    k.pelvisFwd = pF;
+    k.pelvisUp = (pU + spine).normalized();
+    k.torsoFwd = cF;
+    k.torsoUp = spine;
+    k.torsoRgt = cR;
     const Vec3 fF = (faceF - spine * faceF.dot(spine) * 0.3f).normalized();
     k.headFwd = fF;
     k.headUp = (up - fF * up.dot(fF)).normalized();
@@ -568,12 +726,19 @@ void Crowd::pose(Person& p, Mat4 bones[]) const {
     const float shoulder = (p.woman ? 0.168f : 0.190f) * H, hipW = 0.098f * H;
     for (int side = 0; side < 2; side++) {
         const float s = side == 0 ? -1.0f : 1.0f;
-        const Vec3 hipJ = pelvis + bR * (s * hipW) - spine * (0.025f * H);
+        const Vec3 hipJ = pelvis + pR * (s * hipW) - spine * (0.025f * H);
         Vec3 ank, wr;
         const Vec3 knee = bend(hipJ, foot[side], thigh, shin, kneePole + bR * (s * 0.12f), ank);
         const Vec3 tf = toe[side], tr = tf.cross(up).normalized(), tu = tr.cross(tf).normalized();
         const Mat4 shoe = Mat4::fromBasis(tf, tu, tr, ank - tu * ankle + tf * (0.032f * H));
-        const Vec3 sh = pelvis + spine * (0.415f * H) + bR * (s * shoulder);
+        const Vec3 sh = pelvis + spine * (0.415f * H) + cR * (s * shoulder);
+        if (armFree[side]) {
+            const float a = armTurn[side], b = a + armFlex[side];
+            const Vec3 upper = (cF * std::sin(a) - spine * std::cos(a) + cR * (s * armOut[side])).normalized();
+            const Vec3 fore = (cF * std::sin(b) - spine * std::cos(b) - cR * (s * 0.05f)).normalized();
+            hand[side] = sh + upper * uarm + fore * farm;
+            elbowPole[side] = upper * uarm - (hand[side] - sh) * 0.5f;
+        }
         const Vec3 el = bend(sh, hand[side], uarm, farm, elbowPole[side], wr);
         const Mat4 palm = frameFromFwdUp(bR * s + bF * 0.25f, (wr - el).normalized(), wr);
         if (side == 0) { k.hipL = hipJ; k.kneeL = knee; k.ankL = ank; k.shoeMatL = shoe; k.shoL = sh; k.elbL = el; k.wristL = wr; k.handMatL = palm; k.elbPoleL = elbowPole[0]; }

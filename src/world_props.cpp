@@ -354,6 +354,7 @@ void addSkateBench(ParkBatcher& b, World& w, int cell,
     const float seatH = 0.44f, seatD = 0.52f, halfL = length * 0.5f;
     const int n = std::max(1, (int)std::lround(length / 2.0f));     // long benches are several in a row
     for (int i = 0; i < n; i++) props::add(b, c, "own_bench", f.pt(length * ((i + 0.5f) / n - 0.5f), 0.0f, 0.0f), yaw, {length / (2.0f * n), 1.0f, 1.0f});
+    for (int i = 0; i < 2 * n; i++) w.addSeat(f.pt(length * ((i + 0.5f) / (2 * n) - 0.5f), 0.0f, -0.02f), yaw + PI * 0.5f);
     addRotatedSolid(w, pos + Vec3(0, seatH * 0.5f, 0), yaw, halfL, seatH * 0.5f, seatD * 0.5f, SURF_WOOD);
     if (addGrind) {
         const Vec3 ga = f.pt(-halfL, seatH + 0.03f, seatD * 0.44f), gb = f.pt(halfL, seatH + 0.03f, seatD * 0.44f);
@@ -1171,6 +1172,7 @@ void addCafeUmbrella(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     auto& awn   = b.get(c, MAT_AWNING, true, LOD_DETAIL);
 
     props::add(b, c, "prop_cafe_set", pos, yaw, {1.06f, 1.0f, 1.06f});
+    for (float s : {-1.0f, 1.0f}) w.addSeat(f.pt(s * 0.64f, 0.0f, 0.0f), s > 0.0f ? yaw + PI : yaw);
     steel.setColor({0.24f, 0.25f, 0.27f}, 1.0f);
     steel.cylinder(pos, pos + Vec3(0.0f, 0.055f, 0.0f), 0.27f, 18, true);
 

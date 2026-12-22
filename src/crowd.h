@@ -32,10 +32,13 @@ public:
 
     int count() const { return (int)m_people.size(); }
     Vec3 position(int i) const { return m_people[(size_t)i].pos; }
+    float facing(int i) const { return m_people[(size_t)i].yaw; }
+    int act(int i) const { return (int)m_people[(size_t)i].act; }
+    float speed(int i) const { return std::hypot(m_people[(size_t)i].vel.x, m_people[(size_t)i].vel.z); }
     bool isSkater(int i) const { return m_people[(size_t)i].skater; }
 
 private:
-    enum Act { WALK, STAND, PHONE, WATCH, DODGE, STAGGER };
+    enum Act { WALK, STAND, PHONE, WATCH, DODGE, STAGGER, SIT, CHAT };
 
     struct Look {
         Vec3 skin, hair, top, bottom, shoe, extra;
@@ -55,6 +58,11 @@ private:
         float air = 0.0f, airVel = 0.0f, nextTrick = 3.0f, crouch = 0.0f, flip = 0.0f; // skaters
         float idleSeed = 0.0f;
         int kind = 0, style = 0, lod = 2;
+        int mate = -1;              // walks and talks with this one
+        bool sitter = false;        // looks for a bench
+        int seat = -1;
+        // How this one moves: length of step, spring, arms, hips, shoulders, stoop, feet turned out
+        float step = 1.0f, spring = 1.0f, swing = 1.0f, hips = 1.0f, twist = 1.0f, stoop = 0.0f, splay = 0.1f;
         bool woman = false, drawn = false;
         Mat4 board;
     };
@@ -63,6 +71,7 @@ private:
     bool clearLine(const World& w, const Vec3& a, const Vec3& b, bool skater) const;
     bool place(const World& w, Person& p, const CrowdPlayer& pl, float minDist, float maxDist);
     void chooseTarget(const World& w, Person& p);
+    static float strideOf(const Person& p, float speed) { return (0.62f + 0.62f * std::max(speed, 0.3f)) * p.step; }
     void step(float dt, const World& w, Person& p, const CrowdPlayer& pl, size_t self);
     void pose(Person& p, Mat4 bones[]) const;
     void rebuild(const CrowdPlayer& view);

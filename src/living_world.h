@@ -35,6 +35,7 @@ public:
     void update(float dt, const World& world, const CrowdPlayer& player,
                 bool trafficEnabled, bool peopleEnabled);
     Crowd& crowd() { return mCrowd; }
+    const Crowd& crowd() const { return mCrowd; }
     // Something light was knocked over since the last call: how hard, 0 if nothing
     float takeKnock(int& kind) { const float k = mKnock; kind = mKnockKind; mKnock = 0.0f; return k; }
 
