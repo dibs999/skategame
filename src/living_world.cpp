@@ -222,24 +222,33 @@ void LivingWorld::sampleLane(const LaneData& lane, float dist, Vec3& outPos, Vec
 
 void LivingWorld::buildVehicleMeshes() {
     for (int k = 0; k < CAR_STYLE_COUNT; k++) {
-        VehicleMesh m;
-        buildVehicleMesh(k, m);
-        auto& a = mCarStyles[k];
+        const VehicleModel& m = vehicleModel(k);
+        VehicleArchetype& a = mCarStyles[k];
+        if (!m.body || !m.wheel || !m.head || !m.tail) continue;
+        models::toMesh(*m.body, a.bodyMesh, false, true);
+        models::toMesh(*m.head, a.headlightMesh);
+        models::toMesh(*m.tail, a.taillightMesh);
+        // Both wheels of an axle in one piece, the left one mirrored
+        ModelPart axle;
+        for (float side : {1.0f, -1.0f}) {
+            const unsigned base = (unsigned)axle.verts.size();
+            for (ModelVertex v : m.wheel->verts) {
+                v.pos.z = (v.pos.z + m.track) * side;
+                v.norm.z *= side;
+                v.tangent.w *= side;
+                axle.verts.push_back(v);
+            }
+            for (size_t i = 0; i + 2 < m.wheel->idx.size(); i += 3)
+                for (int e : {0, side > 0.0f ? 1 : 2, side > 0.0f ? 2 : 1}) axle.idx.push_back(base + m.wheel->idx[i + e]);
+        }
+        models::toMesh(axle, a.wheelAxleMesh, false, true);
         a.halfLen = m.halfLen;
         a.halfWidth = m.halfWidth;
         a.height = m.height;
-        a.rearBumperOffset = m.halfLen + 0.42f; // where hands reach the bumper
+        a.rearBumperOffset = m.halfLen + 0.42f;      // where hands reach the bumper
         a.frontAxleX = m.frontAxle;
         a.rearAxleX = m.rearAxle;
         a.wheelRadius = m.wheelR;
-        a.bodyMesh = m.body.build();
-        a.glassMesh = m.glass.build();
-        a.trimMesh = m.trim.build();
-        a.chromeMesh = m.chrome.build();
-        if (!m.extra.empty()) a.extraMesh = m.extra.build();
-        a.headlightMesh = m.head.build();
-        a.taillightMesh = m.tail.build();
-        a.wheelAxleMesh = m.axle.build();
     }
 }
 
@@ -869,7 +878,7 @@ void LivingWorld::init(const World& world, const MaterialLibrary& mats) {
             c.baseSpeed = clampf(lane.speed * (0.90f + 0.05f * (float)(i % 5)), 8.0f, 15.5f);
             c.speed = c.baseSpeed;
             c.style = kStyles[i];
-            c.paintColor = kPaintColors[i];
+            c.paintColor = vehiclePaint(kPaintColors[i], (unsigned)i * 7919u + 13u);
             c.accentColor = kAccentColors[i];
             c.wheelSpin = (float)i * 1.1f;
             c.brakeGlow = 0.0f;
@@ -1298,44 +1307,6 @@ void LivingWorld::collectDrawItems(const MaterialLibrary& mats,
     // 1. Coastal Moving Traffic (10 Vehicles)
     // ------------------------------------------------------------------------
     if (mTrafficEnabled && mCarCount > 0) {
-        const Material paintBase = mats.get(MAT_CAR_PAINT);
-        const Material chromeMat = mats.get(MAT_METAL_CHROME);
-
-        // Dark reflective tinted coastal cabin glass
-        Material glassMat;
-        glassMat.albedoTex = mats.whiteTex;
-        glassMat.normalTex = mats.flatNormTex;
-        glassMat.ormTex = 0;
-        glassMat.color = {0.11f, 0.16f, 0.22f};
-        glassMat.roughness = 0.08f;
-        glassMat.metallic = 0.22f;
-
-        // Matte dark bumper / grille / undertray polymer
-        Material trimMat;
-        trimMat.albedoTex = mats.whiteTex;
-        trimMat.normalTex = mats.flatNormTex;
-        trimMat.ormTex = 0;
-        trimMat.color = {0.17f, 0.18f, 0.20f};
-        trimMat.roughness = 0.74f;
-        trimMat.metallic = 0.08f;
-
-        // Wheel tire + silver alloy spokes (vertex-colored!)
-        Material wheelMat;
-        wheelMat.albedoTex = mats.whiteTex;
-        wheelMat.normalTex = mats.flatNormTex;
-        wheelMat.ormTex = 0;
-        wheelMat.color = {1.0f, 1.0f, 1.0f};
-        wheelMat.roughness = 0.44f;
-        wheelMat.metallic = 0.26f;
-
-        // Surfboard / beach gear satin glossy plastic
-        Material extraMat;
-        extraMat.albedoTex = mats.whiteTex;
-        extraMat.normalTex = mats.flatNormTex;
-        extraMat.ormTex = 0;
-        extraMat.roughness = 0.22f;
-        extraMat.metallic = 0.04f;
-
         // Time-of-day dynamic headlight & taillight glow (blazes brightly at Sunset!)
         float headEmissive = (tod == TOD_SUNSET) ? 3.4f : ((tod == TOD_GOLDEN) ? 1.35f : 0.40f);
         float tailBaseEmissive = (tod == TOD_SUNSET) ? 2.4f : ((tod == TOD_GOLDEN) ? 1.05f : 0.45f);
@@ -1364,18 +1335,10 @@ void LivingWorld::collectDrawItems(const MaterialLibrary& mats,
                           * Mat4::yawMatrix(c.yaw)
                           * Mat4::rotateZ(c.pitch);
 
-            Material bodyMat = paintBase;
+            Material bodyMat = mats.get(vehicleModel(c.style).mat);
+            const Material wheelMat = bodyMat;
             bodyMat.color = c.paintColor;
-
             pushItem(outItems, arch.bodyMesh, carModel, bodyMat, true, true, 1);
-            pushItem(outItems, arch.glassMesh, carModel, glassMat, true, false, 1);
-            pushItem(outItems, arch.trimMesh, carModel, trimMat, true, false, 1);
-            pushItem(outItems, arch.chromeMesh, carModel, chromeMat, false, false, 2);
-
-            if (arch.extraMesh.valid()) {
-                extraMat.color = c.accentColor;
-                pushItem(outItems, arch.extraMesh, carModel, extraMat, true, false, 1);
-            }
 
             // Headlights & dynamic braking taillights
             pushItem(outItems, arch.headlightMesh, carModel, headMat, false, false, 2);

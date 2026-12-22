@@ -89,7 +89,7 @@ uniform float uRoughness;
 uniform float uMetallic;
 uniform float uEmissive;
 uniform float uNormalStrength;
-uniform int uGrain;            // -1 moving things, 0 static, 1 road, 3 skin, 4 clear glass, 5 foliage, 6 horizon, 7 lawn
+uniform int uGrain;            // -1 moving things, 0 static, 1 road, 3 skin, 4 clear glass, 5 foliage, 6 horizon, 7 lawn, 8 car
 uniform float uWorldScale;     // > 0: laid out in world space, tiles per metre
 uniform sampler2D uRoadC;
 uniform sampler2D uRoadN;
@@ -393,6 +393,9 @@ void main() {
     // Albedo textures are uploaded as GL_SRGB8_ALPHA8 (hardware linear decode = 0 ALU!).
     // Vertex tint * uColor uses fast sRGB->linear square (zero pow() ALU & zero NaN).
     vec3 tintSrgb = max(vColor.rgb * uColor, vec3(0.0));
+    // On cars only the paint takes the colour, the blue channel of the relief says where it is
+    float lacquer = uGrain == 8 ? smoothstep(0.35, 0.65, texture(uNormalTex, vUV).b) : 0.0;
+    if (uGrain == 8) tintSrgb = mix(vec3(1.0), tintSrgb, lacquer);
     vec3 albedo = max(texSample.rgb, vec3(0.0)) * (tintSrgb * tintSrgb);
 
     vec3 toCam = uCamPos - vWorld;
@@ -425,7 +428,9 @@ void main() {
         vec3 r = texture(uRoadN, roadUV).xyz * 2.0 - 1.0;
         N = safeNorm(geoN + vec3(r.x, 0.0, -r.y) * mix(0.9, 0.55, paint), geoN);
     } else if (uUseNormalMaps != 0 && uHasNormal != 0 && uNormalStrength > 0.001) {
-        N = perturbNormal(geoN, textureGrad(uNormalTex, uv, gx, gy).xyz, uNormalStrength, uv, worldT, worldB);
+        vec3 bump = textureGrad(uNormalTex, uv, gx, gy).xyz;
+        if (uGrain == 8) { vec2 q = bump.xy * 2.0 - 1.0; bump.z = sqrt(max(1.0 - dot(q, q), 0.0)) * 0.5 + 0.5; }
+        N = perturbNormal(geoN, bump, uNormalStrength, uv, worldT, worldB);
     }
 
     float ao = clamp(vColor.a, 0.0, 1.0);
@@ -461,7 +466,7 @@ void main() {
         rough = clamp(rough - stain * 0.16 + (big - 0.5) * 0.10, 0.05, 1.0);
     }
 
-    vec3 F0 = mix(vec3(0.04), albedo, metal);
+    vec3 F0 = mix(vec3(0.04 + 0.035 * lacquer), albedo, metal);
 
     // 1. Directional Sun Light + Quality-Tiered HW CSM Shadows
     float geoNdotL = max(dot(geoN, Lsun), 0.0);

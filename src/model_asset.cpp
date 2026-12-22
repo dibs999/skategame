@@ -128,13 +128,14 @@ const ModelPart* models::find(const std::vector<ModelPart>& parts, const char* n
     return nullptr;
 }
 
-void models::toMesh(const ModelPart& part, Mesh& mesh, bool dynamic) {
+void models::toMesh(const ModelPart& part, Mesh& mesh, bool dynamic, bool shaded) {
     std::vector<Vertex> v(part.verts.size());
     for (size_t i = 0; i < v.size(); i++) {
         v[i].pos = part.verts[i].pos;
         v[i].norm = part.verts[i].norm;
         v[i].uv = part.verts[i].uv;
         v[i].tangent = part.verts[i].tangent;
+        if (shaded) v[i].col = {1.0f, 1.0f, 1.0f, part.verts[i].region / 255.0f};
     }
     mesh.upload(v, part.idx, dynamic);
 }

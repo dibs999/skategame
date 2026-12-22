@@ -1830,6 +1830,11 @@ void MaterialLibrary::init(const char* assetDir) {
     surface(MAT_PALM_TRUNK, "gen_palm", 0.0f, {1, 1, 1}, {1, 1, 1}, 1.0f);
 
     for (int k = 0; k < 3; k++) {
+        const std::string n = std::string("cars_") + (char)('a' + k);
+        mats[MAT_CAR_A + k] = models::material(n, n);
+        mats[MAT_CAR_A + k].grain = 8;
+    }
+    for (int k = 0; k < 3; k++) {
         const std::string n = std::string("hills_") + (char)('a' + k);
         mats[MAT_HILL_A + k] = models::material(n, n);
         mats[MAT_HILL_A + k].grain = 6;
@@ -1859,7 +1864,7 @@ void MaterialLibrary::destroy() {
     whiteTex = flatNormTex = defaultOrmTex = 0;
 
     for (int i = 0; i < MAT_PROP_0; i++) {
-        if (i == MAT_FOLIAGE_LEAF || i == MAT_PALM_FROND || (i >= MAT_HILL_A && i <= MAT_FAR_TREE)) continue;     // belong to the model cache
+        if (i == MAT_FOLIAGE_LEAF || i == MAT_PALM_FROND || (i >= MAT_CAR_A && i <= MAT_FAR_TREE)) continue;     // belong to the model cache
         pushId(mats[i].albedoTex);
         pushId(mats[i].normalTex);
         pushId(mats[i].ormTex);

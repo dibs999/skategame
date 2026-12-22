@@ -1339,38 +1339,37 @@ void addParkedCar(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     World& w = ctx.world;
     const int c = resolveCell(cell, pos.x, pos.z);
 
-    static VehicleMesh models[3];
-    static bool ready = false;
-    if (!ready) {
-        for (int k = 0; k < 3; k++) buildVehicleMesh(k, models[k]);
-        ready = true;
-    }
     // Same place, same car: mostly hatchbacks, a few vans and pickups
     const unsigned h = (unsigned)(std::fabs(pos.x) * 13.0f + std::fabs(pos.z) * 7.0f);
-    const VehicleMesh& m = models[h % 5u == 0u ? VEHICLE_VAN : (h % 5u == 1u ? VEHICLE_PICKUP : VEHICLE_HATCH)];
+    const int style = h % 5u == 0u ? VEHICLE_VAN : (h % 5u == 1u ? VEHICLE_PICKUP : VEHICLE_HATCH);
+    const VehicleModel& m = vehicleModel(style);
+    const Vec3 paint = vehiclePaint(paintCol, h * 7u + 3u);
     const Mat4 at = Mat4::translation(pos) * Mat4::yawMatrix(yaw);
-
-    auto put = [&](MatId mat, const MeshBuilder& src, const Mat4& x, const Vec3& tint, bool shadow, BatchLod lod) {
-        auto& dst = b.get(c, mat, shadow, lod);
-        const size_t first = dst.v.size();
-        dst.merge(src, &x);
-        for (size_t i = first; i < dst.v.size(); i++) {
-            dst.v[i].col.x *= tint.x;
-            dst.v[i].col.y *= tint.y;
-            dst.v[i].col.z *= tint.z;
-        }
-    };
-    if (h % 6u == 3u && &m == &models[VEHICLE_HATCH]) {     // somebody looks after theirs
+    if (h % 6u == 3u && style == VEHICLE_HATCH) {     // somebody looks after theirs
         props::add(b, c, "prop_covered_car", pos, yaw, {m.halfLen / 2.19f, (m.height + 0.03f) / 1.41f, m.halfWidth / 0.895f}, LOD_OBSTACLE, {1.5f, 1.5f, 1.55f});
     } else {
-    put(MAT_CAR_PAINT, m.body, at, paintCol, true, LOD_OBSTACLE);
-    put(MAT_CAR_PAINT, m.glass, at, {0.10f, 0.12f, 0.14f}, true, LOD_OBSTACLE);
-    put(MAT_RUBBER, m.trim, at, {0.13f, 0.13f, 0.14f}, true, LOD_OBSTACLE);
-    put(MAT_METAL_CHROME, m.chrome, at, {1, 1, 1}, false, LOD_DETAIL);
-    if (!m.extra.empty()) put(MAT_CAR_PAINT, m.extra, at, {0.42f, 0.40f, 0.34f}, true, LOD_OBSTACLE);
-    put(MAT_CAR_PAINT, m.head, at, {0.92f, 0.90f, 0.84f}, false, LOD_DETAIL);
-    put(MAT_CAR_PAINT, m.tail, at, {0.72f, 0.10f, 0.08f}, false, LOD_DETAIL);
-    for (float ax : {m.frontAxle, m.rearAxle}) put(MAT_CAR_PAINT, m.axle, at * Mat4::translation({ax, m.wheelR, 0.0f}), {0.85f, 0.85f, 0.85f}, true, LOD_OBSTACLE);
+        auto put = [&](const ModelPart* part, const Mat4& x, BatchLod lod, bool mirror) {
+            if (!part) return;
+            MeshBuilder& dst = b.get(c, m.mat, true, lod);
+            const unsigned base = (unsigned)dst.v.size();
+            const float side = mirror ? -1.0f : 1.0f;
+            for (const ModelVertex& v : part->verts) {
+                Vertex o;
+                o.pos = x.transformPoint({v.pos.x, v.pos.y, v.pos.z * side});
+                o.norm = x.transformDir({v.norm.x, v.norm.y, v.norm.z * side}).normalized();
+                const Vec3 t = x.transformDir({v.tangent.x, v.tangent.y, v.tangent.z * side});
+                o.tangent = {t.x, t.y, t.z, v.tangent.w * side};
+                o.uv = v.uv;
+                o.col = {paint.x, paint.y, paint.z, v.region / 255.0f};
+                dst.v.push_back(o);
+            }
+            for (size_t i = 0; i + 2 < part->idx.size(); i += 3)
+                for (int e : {0, mirror ? 2 : 1, mirror ? 1 : 2}) dst.idx.push_back(base + part->idx[i + e]);
+        };
+        put(m.body, at, LOD_NEAR, false);
+        put(m.far, at, LOD_FAR, false);
+        for (float ax : {m.frontAxle, m.rearAxle})
+            for (float side : {-1.0f, 1.0f}) put(m.wheel, at * Mat4::translation({ax, m.wheelR, side * m.track}), LOD_NEAR, side < 0.0f);
     }
 
     // Collision in two steps, roof edges can be ground

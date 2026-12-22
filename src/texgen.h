@@ -57,6 +57,9 @@ enum MatId {
     MAT_CAR_PAINT,              // glossy metallic car paint clearcoat ORM (vertex-tinted per vehicle)
 
     // Models from assets/models/props.kmd, one material each, in the order of the file
+    MAT_CAR_A,              // hatchback, van, pickup: whole car in one picture
+    MAT_CAR_B,
+    MAT_CAR_C,
     MAT_HILL_A,             // horizon, see tools/blender/hills.py
     MAT_HILL_B,
     MAT_HILL_C,

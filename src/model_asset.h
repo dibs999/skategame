@@ -23,7 +23,8 @@ namespace models {
 void setDirectory(const std::string& dir);              // default assets/models
 bool load(const std::string& name, std::vector<ModelPart>& out);
 const ModelPart* find(const std::vector<ModelPart>& parts, const char* name);
-void toMesh(const ModelPart& part, Mesh& mesh, bool dynamic = false);
+// `shaded`: the region byte is ambient light, 255 = open sky
+void toMesh(const ModelPart& part, Mesh& mesh, bool dynamic = false, bool shaded = false);
 
 // <colour>_c, <relief>_n, <relief>_o (occlusion, roughness, metal). Textures are shared and cached.
 Material material(const std::string& colour, const std::string& relief, bool cutout = false);

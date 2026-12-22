@@ -1,14 +1,19 @@
-// Generic cars of Varnhaven (no real makes): bodies lofted from cross-sections, shared by the
-// moving traffic and the parked cars. Local space: +X forward, +Y up, +Z right, wheels on y = 0.
+// Cars of Varnhaven (no real makes) from assets/models/cars.kmd, shared by the moving traffic and the
+// parked cars. Local space: +X forward, +Y up, +Z right, wheels on y = 0.
 #pragma once
-#include "geom.h"
-
-struct VehicleMesh {
-    MeshBuilder body, glass, trim, chrome, extra, head, tail, axle; // axle: both wheels, centred
-    float halfLen = 2.1f, halfWidth = 0.88f, height = 1.45f;
-    float frontAxle = 1.28f, rearAxle = -1.30f, wheelR = 0.32f;
-    float roofX0 = -1.0f, roofX1 = 0.6f, hoodY = 0.95f; // for collision
-};
+#include "model_asset.h"
+#include "texgen.h"
 
 enum VehicleStyle { VEHICLE_HATCH = 0, VEHICLE_VAN = 1, VEHICLE_PICKUP = 2 };
-void buildVehicleMesh(int style, VehicleMesh& out);
+
+struct VehicleModel {
+    // body and wheels share one picture; `wheel` is the right-hand one, centred on its hub
+    const ModelPart *body = nullptr, *far = nullptr, *wheel = nullptr, *head = nullptr, *tail = nullptr;
+    MatId mat = MAT_CAR_A;
+    float halfLen, halfWidth, height;
+    float frontAxle, rearAxle, wheelR, track;       // track: middle of the car to the middle of the tyre
+    float roofX0, roofX1, hoodY;                    // for collision
+};
+const VehicleModel& vehicleModel(int style);
+// What people really drive: every other car white, silver, grey or black, the rest calmer than `wish`
+Vec3 vehiclePaint(const Vec3& wish, unsigned seed);
