@@ -4498,7 +4498,7 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
     }
 
     // 3a. 4-Phase Authentic Push Stride
-    float pushArmCycle = 0.0f;
+    float pushArmCycle = 0.0f, pushReach = 0.0f;
     if (pushBlend > 0.005f && s.pushing && !skitching) {
         float p = pushP;
         float sweepX = 0.0f, swingLift = 0.0f, footPitch = 0.0f;
@@ -4509,23 +4509,24 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
             footPitch = std::sin(t1 * PI) * 0.16f;
         } else if (p < 0.58f) {
             float t2 = clampf((p - 0.22f) / 0.36f, 0.0f, 1.0f);
-            sweepX = lerpf(0.28f, -0.49f, t2 * (0.82f + 0.18f * t2));
+            sweepX = lerpf(0.28f, -0.56f, t2 * (0.82f + 0.18f * t2));
             float toeOff = smoothstep(0.72f, 1.0f, t2);
-            swingLift = 0.055f * toeOff;
-            footPitch = -0.42f * toeOff;
+            swingLift = 0.060f * toeOff;
+            footPitch = -0.70f * toeOff; // rolls off over the toes
         } else if (p < 0.82f) {
             float t3 = clampf((p - 0.58f) / 0.24f, 0.0f, 1.0f);
             float extArc = std::sin(t3 * PI);
-            sweepX = lerpf(-0.49f, -0.30f, t3) - 0.08f * extArc;
-            swingLift = lerpf(0.055f, 0.115f, t3) + 0.065f * extArc;
-            footPitch = lerpf(-0.42f, -0.16f, t3);
+            sweepX = lerpf(-0.56f, -0.32f, t3) - 0.06f * extArc;
+            swingLift = lerpf(0.060f, 0.125f, t3) + 0.120f * extArc;
+            footPitch = lerpf(-0.70f, -0.16f, t3) - 0.25f * extArc;
         } else {
             float t4 = clampf((p - 0.82f) / 0.18f, 0.0f, 1.0f);
-            sweepX = lerpf(-0.30f, s.mongoPush ? frontFootX : backFootX, t4);
-            swingLift = lerpf(0.115f, 0.025f, t4);
+            sweepX = lerpf(-0.32f, s.mongoPush ? frontFootX : backFootX, t4);
+            swingLift = lerpf(0.125f, 0.025f, t4);
             footPitch = lerpf(-0.16f, 0.0f, t4);
         }
-        pushArmCycle = clampf(-sweepX / 0.42f, -1.0f, 1.0f);
+        pushArmCycle = clampf(-sweepX / 0.50f, -1.0f, 1.0f);
+        pushReach = clampf(-sweepX / 0.56f, 0.0f, 1.0f) * pushBlend;
 
         Vec3 groundAnchor(s.pos.x, s.groundHeight, s.pos.z);
         Vec3 pushWorldPos = groundAnchor + skFwd * sweepX + skRight * (chestSign * 0.245f) + skUp * (swingLift + 0.003f);
@@ -4667,7 +4668,7 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
     float hipH = 0.845f
                - ollieCrouch * 0.37f - landSq * 0.40f - slideSquat * 0.28f - extraCrouch * 0.22f
                - airTuck * 0.44f - grabHipDrop - std::fabs(carve) * 0.075f * (1.0f - tuck * 0.5f)
-               - pushBlend * 0.055f - pushImp * 0.020f + std::sin(footShuf * PI) * 0.022f;
+               - pushBlend * 0.055f - pushReach * 0.050f - pushImp * 0.020f + std::sin(footShuf * PI) * 0.022f;
     // Airborne the hips follow their own arc while the board is pulled up to them
     if (airBody && gb < 0.99f) {
         const float legs = lerpf(0.875f, 0.545f, s.body.legTuck);
@@ -4798,9 +4799,9 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
                   - wmAbs * 0.14f - landSq * 0.06f;
     float balWave = (grinding || manualing || lipStall) ? s.balance * 0.26f : (carve * 0.14f);
 
-    float pushSwingLead  = (pushBlend > 0.01f) ? ( pushArmCycle * 0.34f * pushBlend) : 0.0f;
-    float pushSwingTrail = (pushBlend > 0.01f) ? (-pushArmCycle * 0.24f * pushBlend) : 0.0f;
-    float pushLiftLead   = (pushBlend > 0.01f) ? (std::max(0.0f,  pushArmCycle) * 0.14f * pushBlend) : 0.0f;
+    float pushSwingLead  = (pushBlend > 0.01f) ? ( pushArmCycle * 0.17f * pushBlend) : 0.0f;
+    float pushSwingTrail = (pushBlend > 0.01f) ? (-pushArmCycle * 0.22f * pushBlend) : 0.0f;
+    float pushLiftLead   = (pushBlend > 0.01f) ? (std::max(0.0f,  pushArmCycle) * 0.05f * pushBlend) : 0.0f;
     float pushLiftTrail  = (pushBlend > 0.01f) ? (std::max(0.0f, -pushArmCycle) * 0.10f * pushBlend) : 0.0f;
     if (s.mongoPush) { std::swap(pushSwingLead, pushSwingTrail); std::swap(pushLiftLead, pushLiftTrail); }
 
