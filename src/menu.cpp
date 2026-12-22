@@ -55,8 +55,8 @@ const Key kKeys[] = {
     {"SPACE", "Simple ollie"},              {"R", "Revert, body varial"},
     {"F", "On and off the board"},          {"M  /  T", "Set marker  /  go back to it"},
     {"J", "Build a spot"},                  {"C", "Slow motion"},
-    {"V", "Change camera"},                 {"BACKSPACE", "Throw yourself off"},
-    {"B", "Darkcatch"},                     {"ARROWS", "Flip tricks without the mouse"},
+    {"ENTER", "Replay of the last seconds"},  {"V", "Change camera"},                 {"BACKSPACE", "Throw yourself off"},
+    {"B", "Darkcatch"},                     {"ARROWS", "Flip tricks, no mouse"},
 };
 
 } // namespace

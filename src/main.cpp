@@ -53,6 +53,7 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #include "hud.h"
 #include "menu.h"
 #include "audio.h"
+#include "replay.h"
 
 namespace {
 
@@ -71,6 +72,7 @@ struct App {
     Game game;
     Hud hud;
     PauseMenu menu;
+    Replay replay;
     AudioEngine audio;
     SpriteBatch particles;
     std::vector<DrawItem> dynItems;
@@ -327,6 +329,10 @@ void runScriptFrame(App& app) {
             // camrel <dx> <dy> <dz>: look at the skater from a fixed offset (close-ups)
             app.relCam = !c.args.empty();
             app.relCamOff = Vec3{num(c, 0, 0.0f), num(c, 1, 0.0f), num(c, 2, 0.0f)};
+        } else if (c.op == "replay") {
+            // replay <seconds before now> <camera 0..3> [speed]      replay off
+            if (a0 == "off") app.replay.stop();
+            else if (app.replay.active() || app.replay.start()) app.replay.seek(num(c, 0, 3.0f), (int)num(c, 1, 0.0f), num(c, 2, 1.0f));
         } else if (c.op == "hud") {
             app.settings.gameplay.hudMode = (int)num(c, 0, 1.0f);
             app.game.applySettings(app.settings);
@@ -501,7 +507,13 @@ void tickFrame(void* arg) {
                 break;
             }
         } else {
-            app.game.handleEvent(ev, app.winW, app.winH);
+            const bool dropper = app.game.hudTelemetry().dropperActive;
+            const bool wantsReplay = !dropper &&
+                ((ev.type == SDL_KEYDOWN && !ev.key.repeat && ev.key.keysym.scancode == SDL_SCANCODE_RETURN) ||
+                 (ev.type == SDL_CONTROLLERBUTTONDOWN && ev.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT));
+            if (app.replay.active()) app.replay.handleEvent(ev);
+            else if (wantsReplay && app.replay.start()) { if (app.audioReady) app.audio.playUiSound(AudioEngine::UI_SOUND_CONFIRM); }
+            else app.game.handleEvent(ev, app.winW, app.winH);
         }
     }
 
@@ -512,7 +524,7 @@ void tickFrame(void* arg) {
         toggleMenuTab(app, PauseMenu::PAGE_TRICKS);
     }
 
-    app.game.setPaused(app.menu.isOpen());
+    app.game.setPaused(app.menu.isOpen() || app.replay.active());
 
 #ifndef __EMSCRIPTEN__
     if (app.game.wantsQuit()) {
@@ -525,7 +537,8 @@ void tickFrame(void* arg) {
 
     // Update living Varnhaven traffic, AI skaters & seagulls before gameplay skitch/collision
     if (!app.menu.isOpen()) {
-        const float livingDt = app.game.renderState().slowMo ? (frameDt * 0.35f) : frameDt;
+        const float livingDt = app.replay.active() ? frameDt * app.replay.speed()
+                             : (app.game.renderState().slowMo ? (frameDt * 0.35f) : frameDt);
         const SkaterRenderState& rs = app.game.renderState();
         CrowdPlayer who;
         who.pos = rs.pos;
@@ -538,6 +551,11 @@ void tickFrame(void* arg) {
                           app.settings.gameplay.aiSkatersEnabled);
     }
     app.game.update(frameDt, app.world, &app.living, &app.mats);
+
+    if (app.replay.active()) app.replay.update(frameDt, app.world);
+    else if (!app.menu.isOpen()) app.replay.record(frameDt, app.game.renderState(), app.game.cameraState(), app.game.audioState());
+    const bool replaying = app.replay.active();
+    const SkaterRenderState& shown = replaying ? app.replay.skater() : app.game.renderState();
 
     // Re-sync mask immediately after update so newly discovered Golden Skate Decks vanish on the same frame
     app.living.setDiscoveredSecrets(app.game.discoveredSecretsMask());
@@ -562,23 +580,23 @@ void tickFrame(void* arg) {
 
     // Collect dynamic skater/skateboard/marker + living-city traffic/AI/gulls/gates/dropper/secrets geometry
     app.dynItems.clear();
-    app.skaterModel.collectDrawItems(app.game.renderState(), app.mats, app.dynItems);
+    app.skaterModel.collectDrawItems(shown, app.mats, app.dynItems);
     app.living.collectDrawItems(app.mats, app.skaterModel, app.game.timeOfDay(), app.totalTime, app.dynItems);
 
     // Collect particle sprites for this frame
     app.particles.clear();
-    app.game.drainParticles(app.particles);
+    if (!replaying) app.game.drainParticles(app.particles);
 
     // Sync procedural DSP audio (live Master/SFX/Roll/Ambient/Music/Reverb mixing)
     if (app.audioReady) {
         app.audio.setMuted(app.game.hudTelemetry().muted || app.settings.audio.muted);
-        app.audio.update(app.game.audioState());
+        app.audio.update(replaying ? app.replay.audio() : app.game.audioState());
     }
 
     app.hudDt += frameDt; // scripted runs skip frames, the overlay still has to keep time
     if (renderThisFrame) {
         // 3D PBR scene + CSM shadows + Half-Res SSAO + decals/puddles + LUT sky + ocean + bloom + Post-FX
-        CameraRenderState camState = app.game.cameraState();
+        CameraRenderState camState = replaying ? app.replay.camera() : app.game.cameraState();
         if (app.cliCam) {
             camState.pos = app.cliCamPos;
             camState.target = app.cliCamTarget;
@@ -611,12 +629,12 @@ void tickFrame(void* arg) {
         app.renderer.renderFrame(
             app.world,
             app.dynItems,
-            app.game.renderState(),
+            shown,
             camState,
             app.game.timeOfDay(),
             app.totalTime,
             app.particles,
-            app.game.flashAlpha(),
+            replaying ? 0.0f : app.game.flashAlpha(),
             app.settings.graphics,
             &app.game.decals()
         );
@@ -626,7 +644,8 @@ void tickFrame(void* arg) {
 
         // Native-resolution 2D HUD + Pause/Settings Menu overlay
         FBO::bindDefault(app.winW, app.winH);
-        app.hud.draw(app.game.hudTelemetry(), app.settings, &app.menu, app.winW, app.winH, app.hudDt);
+        if (replaying) app.hud.drawReplay(app.replay, app.winW, app.winH, app.hudDt);
+        else app.hud.draw(app.game.hudTelemetry(), app.settings, &app.menu, app.winW, app.winH, app.hudDt);
         app.hudDt = 0.0f;
 
         SDL_GL_SwapWindow(app.win);

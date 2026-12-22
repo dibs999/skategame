@@ -8,6 +8,7 @@
 #include "ui_kit.h"
 
 class PauseMenu;
+class Replay;
 struct World;
 
 class Hud {
@@ -21,6 +22,7 @@ public:
     GLuint mapTexture() const { return mapTex_.id; }
 
     void draw(const HudTelemetry& t, const GameSettings& settings, PauseMenu* menu, int w, int h, float dt);
+    void drawReplay(const Replay& r, int w, int h, float dt);
 
 private:
     void drawLine(const HudTelemetry& t, const GameSettings& s);

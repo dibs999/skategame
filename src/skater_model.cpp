@@ -3936,6 +3936,10 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
     } else if (s.state == S_GRIND) {
         Vec3 sn = safeNorm(s.supportNormal, Vec3(0, 1, 0));
         skUp = Vec3(0.0f, 1.0f, 0.0f).lerp(sn, 0.35f).normalized();
+    } else if (s.state == S_AIR && !s.wallriding) {
+        // The rider stays over the board: laid back out of a quarterpipe, upright over flat ground
+        Vec3 sn = safeNorm(s.supportNormal, Vec3(0, 1, 0));
+        skUp = safeNorm(Vec3(0.0f, 1.0f, 0.0f).lerp(sn, 0.80f), Vec3(0, 1, 0));
     }
 
     Vec3 travelFwd = fwdFromYaw(s.bodyYaw);

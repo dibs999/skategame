@@ -1,6 +1,7 @@
 // In-game overlay implementation.
 #include "hud.h"
 #include "menu.h"
+#include "replay.h"
 #include "world.h"
 
 #include <algorithm>
@@ -165,6 +166,37 @@ void Hud::draw(const HudTelemetry& t, const GameSettings& settings, PauseMenu* m
         drawPrompts(t);
         if (settings.gameplay.showWhisperHints && t.activeMode == 0) drawLessons(t, settings);
     }
+    qb_.flush();
+}
+
+// ---- Replay: letterbox, timeline made of kerb paint, keys ----
+
+void Hud::drawReplay(const Replay& r, int w, int h, float dt) {
+    if (!ready_ || w <= 0 || h <= 0) return;
+    time_ += dt;
+    w_ = (float)w; h_ = (float)h; u_ = scaleFor(w, h); m_ = 30.0f * u_;
+    qb_.begin(w, h);
+    const float bar = 58.0f * u_;
+    qb_.rect(0, 0, w_, bar * 0.72f, col(INK));
+    qb_.rect(0, h_ - bar, w_, bar, col(INK));
+
+    const float x = m_, y = h_ - bar + 14.0f * u_, bw = w_ - m_ * 2.0f, bh = 8.0f * u_;
+    qb_.rect(x, y, bw, bh, col(INK_2));
+    if (r.position() > 0.002f) curbStripes(qb_, x, y, bw * r.position(), bh, 18.0f * u_, col(CURB), col(BONE_2 * 0.25f));
+    qb_.rect(x + bw * r.position() - 2.0f * u_, y - 5.0f * u_, 4.0f * u_, bh + 10.0f * u_, col(BONE));
+
+    char b[64];
+    const float ty = y + bh + 9.0f * u_, sz = 15.0f * u_;
+    std::snprintf(b, sizeof(b), "%.1f / %.1f s", r.seconds(), r.length());
+    fonts_.text.draw(qb_, x, ty, sz, col(BONE, 0.85f), b, false);
+    fonts_.text.drawAligned(qb_, w_ * 0.5f, ty, sz, col(BONE, 0.62f),
+        "A D  WIND     W S  SPEED     C  CAMERA     SPACE  PAUSE     ENTER  BACK", 1, false);
+    if (r.speed() <= 0.0f) std::snprintf(b, sizeof(b), "PAUSED");
+    else std::snprintf(b, sizeof(b), "%.0f %%", r.speed() * 100.0f);
+    fonts_.text.drawAligned(qb_, x + bw, ty, sz, col(CURB), b, 2, false);
+
+    fonts_.display.draw(qb_, x, 9.0f * u_, 26.0f * u_, col(BONE), "REPLAY", false);
+    fonts_.display.drawAligned(qb_, x + bw, 9.0f * u_, 26.0f * u_, col(CURB), r.cameraName(), 2, false);
     qb_.flush();
 }
 
