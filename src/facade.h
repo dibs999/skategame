@@ -16,6 +16,7 @@ struct Style {
     Vec3 frame{1.0f, 1.0f, 1.0f};       // tint of the window picture
     float storey = 3.3f, pitch = 3.0f;  // floor height, distance between window axes
     float winW = 1.35f, winH = 1.80f;
+    MatId trim = MAT_ARCH_CONCRETE;     // what sills and surrounds are made of
     bool office = false;                // blinds and dark panes instead of curtains
     bool lived = true;                  // air conditioners and pipes
 };

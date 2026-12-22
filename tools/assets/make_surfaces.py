@@ -99,6 +99,41 @@ def wax():
     a = np.clip(near * (.35 + .75 * big) + ss(.60, .80, s1) * near * .7 + ss(.68, .82, s2) * np.exp(-y / .45) * .75 + ss(.62, .80, spot) * np.exp(-y / .5) * .45, 0, 1); a *= ss(1., .75, y) * (.25 + .75 * ss(.30, .62, big)); c = flat(H, W, '1d1c1b') * (.8 + .5 * s1)[..., None]; c = mix(c, rgb('8d8a84'), ss(.80, .90, s2) * near * .5)
     Image.fromarray((np.clip(np.concatenate([c, a[..., None] * .82], -1), 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, '..', 'models', 'wax_c.png'), optimize=True)
 
-ALL = {'wax': wax, 'palm': palm, 'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
+def stucco():
+    """Fine trowelled plaster, 2 m, almost white: the game tints it"""
+    N = 1024; m = N / 2; a = noise(N, N, 80, 700, 101); b = noise(N, N, 10, 60, 102); g = noise(N, N, 1.6, 7, 103); sw = noise(N, N, 5, 60, 104, .35); streak = noise(N, N, 5, 120, 105, 9).T
+    c = flat(N, N, 'e6e2da') * (.93 + .10 * a + .05 * (b - .5) + .07 * (g - .5))[..., None]; c = mix(c, rgb('b9aa94'), ss(.62, .95, streak) * .16)
+    ht = (g - .5) * .0016 + (b - .5) * .0016 + (sw - .5) * .0014; save('stucco', c, normal(ht, m), .90 + .10 * ss(.25, .55, g), .88 + .06 * a, np.zeros((N, N)), 86)
+
+def siding():
+    """Painted lap boards, 1.2 m square with eight boards of 15 cm, almost white"""
+    N = 1024; m = N / 1.2; r = np.random.default_rng(111); yy, xx = np.mgrid[0:N, 0:N]; X = (xx + .5) / m; Y = (N - yy - .5) / m; k = np.floor(Y / .15).astype(int) % 8; t = Y / .15 - np.floor(Y / .15); tone = r.uniform(.955, 1.02, 8)[k]
+    j = r.uniform(0, 1.2, 8)[k]; dj = np.abs((X - j + .6) % 1.2 - .6); joint = 1 - ss(.0010, .0028, dj); gr = noise(N, N, 1.3, 14, 112, .05); a = noise(N, N, 60, 400, 113); f = noise(N, N, 2, 18, 114)
+    c = flat(N, N, 'ebe9e3') * (tone * (.95 + .06 * a + .05 * (gr - .5)))[..., None]; under = 1 - ss(.0, .075, t); c = c * (1 - .10 * ss(.55, 1., t) - .50 * under)[..., None]; c = mix(c, rgb('6e675c'), joint * .5); c = mix(c, rgb('a79c8a'), ss(.74, .84, f) * .16 * ss(.35, .05, t))
+    ht = np.where(t < .05, 0., .013 * (1 - t) + .002) + (gr - .5) * .0005 - joint * .002; save('siding', c, normal(soft(ht), m), 1 - .45 * under, .50 + .10 * a + .06 * gr, np.zeros((N, N)), 90)
+
+def trim():
+    """Gloss paint on planed wood, .6 m: brush marks, a little dirt"""
+    N = 512; g = noise(N, N, 1.2, 9, 121, .06); a = noise(N, N, 40, 300, 122); d = noise(N, N, 3, 30, 123); c = flat(N, N, 'eeebe4') * (.95 + .07 * a + .03 * (g - .5))[..., None]; c = mix(c, rgb('9d9382'), ss(.70, .95, d) * .22)
+    save('trim', c, normal((g - .5) * .0002, N / .6), np.ones((N, N)), .38 + .14 * a, np.zeros((N, N)), 90)
+
+def shingle():
+    """Laminated roof shingles, 2 m square: ten courses, uneven tabs, mineral grit. Neutral, top of the picture = ridge"""
+    N = 1024; m = N / 2; r = np.random.default_rng(131); yy, xx = np.mgrid[0:N, 0:N]; X = (xx + .5) / m; Y = (N - yy - .5) / m; k = np.floor(Y / .2).astype(int) % 10; t = Y / .2 - np.floor(Y / .2); hgt = np.zeros((N, N), np.float32); tone = np.ones((N, N), np.float32); gap = np.zeros((N, N), np.float32)
+    for i in range(10):
+        e = np.cumsum(np.concatenate([[0], r.uniform(.10, .24, 40)])); e = e[e < 1.94]; e = np.append(e, 2.0); q = (X + r.uniform(0, 2)) % 2.0; n_ = np.searchsorted(e, q, side='right') - 1; n_ = np.clip(n_, 0, len(e) - 2); m_ = k == i; tn = r.uniform(.76, 1.10, len(e)); up = r.integers(0, 2, len(e)); tone[m_] = tn[n_][m_]; hgt[m_] = up[n_][m_] * .004
+        d = np.minimum(q - e[n_], e[n_ + 1] - q); gap[m_] = (1 - ss(.001, .004, d))[m_]
+    g = noise(N, N, 1.1, 3, 132); a = noise(N, N, 60, 500, 133); shade = 1 - ss(.0, .16, t - .0) ; c = flat(N, N, 'cfcbc4') * (tone * (.90 + .16 * a + .30 * (g - .5)))[..., None]; c = c * (1 - .16 * ss(.55, 1., t) - .42 * gap * .8)[..., None]; edge = 1 - ss(.0, .05, t); c = c * (1 - .55 * edge)[..., None]
+    ht = hgt + .006 * (1 - t) + (g - .5) * .0008 - gap * .003; save('shingle', c, normal(soft(ht), m), 1 - .35 * edge - .2 * gap, .90 - .06 * a, np.zeros((N, N)), 88)
+
+def tile():
+    """Barrel tiles of burnt clay, 2 m square: eight rows across, five courses. Neutral, top of the picture = ridge"""
+    N = 1024; m = N / 2; r = np.random.default_rng(141); yy, xx = np.mgrid[0:N, 0:N]; X = (xx + .5) / m; Y = (N - yy - .5) / m; col = np.floor(X / .25).astype(int) % 8; u = X / .25 - np.floor(X / .25); cover = (u > .20) & (u < .80); v = Y + np.where(cover, 0., .2); k = np.floor(v / .4).astype(int) % 5; t = v / .4 - np.floor(v / .4)
+    tn = r.uniform(.78, 1.12, (5, 8, 2)); warm = r.uniform(-.018, .030, (5, 8, 2)); tone = np.where(cover, tn[k, col, 0], tn[k, col, 1]); w_ = np.where(cover, warm[k, col, 0], warm[k, col, 1]); wide = .30 - .025 * t; hc = np.sqrt(np.clip(1 - ((u - .5) / wide) ** 2, 0, 1)) * .062; pu = np.where(u < .5, u, u - 1); hp = -.030 * np.sqrt(np.clip(1 - (pu / .27) ** 2, 0, 1))
+    top = np.abs(u - .5) < wide; ht = np.where(top, hc + .016 * (1 - t), hp + .012 * (1 - t)); edge = 1 - ss(.0, .035, t); seam = 1 - ss(.0, .03, np.abs(np.abs(u - .5) - wide)); g = noise(N, N, 1.4, 6, 142); a = noise(N, N, 20, 200, 143); li = noise(N, N, 4, 30, 144)
+    c = flat(N, N, 'd2ccc4') * (tone * (.90 + .16 * a + .12 * (g - .5)))[..., None]; c = c * (1 + w_[..., None] * np.array([1.2, .2, -.8])); c = c * (1 - .50 * seam - .48 * edge - .30 * (~top) * ss(.30, .0, np.abs(pu)))[..., None]; c = mix(c, rgb('77746a'), ss(.70, .82, li) * .30)
+    save('tile', c, normal(soft(soft(ht)), m * .8), np.clip(1 - .45 * seam - .35 * edge - .30 * ~top, 0, 1), .80 + .08 * a, np.zeros((N, N)), 88)
+
+ALL = {'wax': wax, 'stucco': stucco, 'siding': siding, 'trim': trim, 'shingle': shingle, 'tile': tile, 'palm': palm, 'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
 if __name__ == '__main__':
     for k in sys.argv[1:] or ALL: ALL[k](); print(k)

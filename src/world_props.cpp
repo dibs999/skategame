@@ -1424,12 +1424,23 @@ void addSuburbanHouse(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     int c = resolveCell(cell, pos.x, pos.z);
     LocalFrame f(pos, yaw);
 
-    auto& stucco = b.get(c, MAT_ARCH_CONCRETE, true, LOD_MACRO);
-    auto& roof   = b.get(c, MAT_BRICK, true, LOD_MACRO);
+    // Three kinds: plaster under clay tiles, painted lap boards, or plaster below and boards in the gables
+    const unsigned pick = (unsigned)(std::fabs(pos.x) * 3.0f + std::fabs(pos.z));
+    const bool mission = roofCol.x > 0.66f && roofCol.z < 0.26f, boards = !mission && (pick & 1u);
+    const Vec3 trimCol = mission ? Vec3(0.36f, 0.30f, 0.245f) : Vec3(1.0f, 0.99f, 0.96f);
+    static const Vec3 kPaint[6] = {{0.26f, 0.42f, 0.42f}, {0.50f, 0.27f, 0.21f}, {0.30f, 0.40f, 0.30f}, {0.27f, 0.35f, 0.48f}, {0.62f, 0.47f, 0.24f}, {0.35f, 0.32f, 0.31f}};
+    const Vec3 paint = kPaint[(pick / 2u) % 6u];          // shutters and front door
+    auto& wall   = b.get(c, boards ? MAT_SIDING : MAT_STUCCO, true, LOD_MACRO);
+    auto& gable  = b.get(c, mission ? MAT_STUCCO : MAT_SIDING, true, LOD_MACRO);
+    auto& roof   = b.get(c, mission ? MAT_ROOF_TILE : MAT_ROOF_SHINGLE, true, LOD_MACRO);
+    auto& brick  = b.get(c, MAT_BRICK, true, LOD_MACRO);
+    auto& trim   = b.get(c, MAT_TRIM, true, LOD_OBSTACLE);
+    auto& fine   = b.get(c, MAT_TRIM, false, LOD_DETAIL);
     auto& wood   = b.get(c, MAT_WOOD_SLAT, true, LOD_OBSTACLE);
     auto& conc   = b.get(c, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
     auto& steel  = b.get(c, MAT_METAL_STEEL, true, LOD_OBSTACLE);
     auto& chrom  = b.get(c, MAT_METAL_CHROME, true, LOD_OBSTACLE);
+    auto& glass  = b.get(c, MAT_GLASS, false, LOD_OBSTACLE);
 
     const float halfL  = 5.5f;   // 11.0m along fwd
     const float halfD  = 4.2f;   //  8.4m along right
@@ -1437,91 +1448,218 @@ void addSuburbanHouse(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     const float wallH  = 4.02f;  // eaves at y = 4.30m
     const float eaveY  = baseH + wallH;
     const float ridgeY = 6.20f;
+    auto box = [&](MeshBuilder& m, const Vec3& at, const Vec3& half, bool under = true, float ao = 0.85f) { m.orientedBox(at, f.fwd, f.up, f.right, half, under, ao); };
 
-    // 1) Concrete foundation plinth & warm California stucco main walls
+    // Foundation and walls
     conc.setColor({0.88f, 0.87f, 0.83f}, 1.0f);
-    conc.setUVScale(0.42f);
-    conc.orientedBox(f.pt(0.0f, baseH * 0.5f, 0.0f), f.fwd, f.up, f.right,
-                     {halfL + 0.12f, baseH * 0.5f, halfD + 0.12f}, false, 0.72f);
+    box(conc, f.pt(0.0f, baseH * 0.5f, 0.0f), {halfL + 0.10f, baseH * 0.5f, halfD + 0.10f}, false, 0.72f);
+    wall.setColor(wallCol, 1.0f);
+    box(wall, f.pt(0.0f, baseH + wallH * 0.5f, 0.0f), {halfL, wallH * 0.5f, halfD}, false, 0.80f);
 
-    stucco.setColor(wallCol, 1.0f);
-    stucco.setUVScale(0.28f);
-    stucco.orientedBox(f.pt(0.0f, baseH + wallH * 0.5f, 0.0f), f.fwd, f.up, f.right,
-                       {halfL, wallH * 0.5f, halfD}, false, 0.76f);
-
-    // 2) Pitched California terracotta / shingle gabled roof + white wooden fascia eaves & chimney
-    const float rHL = halfL + 0.55f;
-    const float rHD = halfD + 0.60f;
-    const float rRise = ridgeY - eaveY;
-    roof.setColor(roofCol, 1.0f);
-    roof.setUVScale(0.45f);
-    Vec3 rFrontL = f.pt(-rHL, eaveY - 0.08f,  rHD);
-    Vec3 rFrontR = f.pt( rHL, eaveY - 0.08f,  rHD);
-    Vec3 rBackL  = f.pt(-rHL, eaveY - 0.08f, -rHD);
-    Vec3 rBackR  = f.pt( rHL, eaveY - 0.08f, -rHD);
-    Vec3 rTopL   = f.pt(-rHL, ridgeY, 0.0f);
-    Vec3 rTopR   = f.pt( rHL, ridgeY, 0.0f);
-    Vec3 nFront  = (f.up * rHD + f.right * rRise).normalized();
-    Vec3 nBack   = (f.up * rHD - f.right * rRise).normalized();
-    float slopeL = std::hypot(rHD, rRise);
-    roof.quad(rFrontL, rFrontR, rTopR, rTopL, nFront, rHL * 2.0f, slopeL, 0.86f, 0.86f, 1.0f, 1.0f);
-    roof.quad(rBackR,  rBackL,  rTopL, rTopR, nBack,  rHL * 2.0f, slopeL, 0.86f, 0.86f, 1.0f, 1.0f);
-    // Shaded roof undersides so overhangs look solid from ground
-    roof.quad(rFrontR, rFrontL, rTopL, rTopR, -nFront, rHL * 2.0f, slopeL, 0.65f, 0.65f, 0.72f, 0.72f);
-    roof.quad(rBackL,  rBackR,  rTopR, rTopL, -nBack,  rHL * 2.0f, slopeL, 0.65f, 0.65f, 0.72f, 0.72f);
-
-    // Stucco gable end triangles closing +/-fwd roof faces
-    stucco.setColor(wallCol * 0.97f, 1.0f);
-    for (float sx : {-1.0f, 1.0f}) {
-        Vec3 gn = f.fwd * sx;
-        Vec3 g0 = f.pt(sx * halfL, eaveY - 0.02f, -halfD);
-        Vec3 g1 = f.pt(sx * halfL, eaveY - 0.02f,  halfD);
-        Vec3 g2 = f.pt(sx * halfL, ridgeY - 0.05f, 0.0f);
-        unsigned i0 = stucco.vert(g0, gn, 0.0f, 0.0f, 0.85f);
-        unsigned i1 = stucco.vert(g1, gn, halfD * 0.56f, 0.0f, 0.85f);
-        unsigned i2 = stucco.vert(g2, gn, halfD * 0.28f, rRise * 0.28f, 0.96f);
-        stucco.triFacing(i0, i1, i2, gn);
-    }
-
-    // Crisp white painted wooden fascia eaves + brick chimney on rear-left roof slope
-    wood.setColor({0.95f, 0.94f, 0.90f}, 1.0f);
-    wood.setUVScale(0.75f);
-    wood.orientedBox(f.pt(0.0f, eaveY - 0.08f,  rHD), f.fwd, f.up, f.right, {rHL, 0.11f, 0.05f}, true, 0.86f);
-    wood.orientedBox(f.pt(0.0f, eaveY - 0.08f, -rHD), f.fwd, f.up, f.right, {rHL, 0.11f, 0.05f}, true, 0.86f);
-    roof.setColor({0.84f, 0.44f, 0.34f}, 1.0f);
-    roof.orientedBox(f.pt(-3.2f, ridgeY - 0.15f, -1.6f), f.fwd, f.up, f.right, {0.48f, 1.45f, 0.48f}, false, 0.80f);
-
-    // 3) Front Entry Porch (+right side), wooden front door, porch canopy & residential windows
-    const float porchH = 0.34f;
-    conc.setColor({0.92f, 0.90f, 0.86f}, 1.0f);
-    conc.orientedBox(f.pt(-0.2f, porchH * 0.5f, halfD + 0.70f), f.fwd, f.up, f.right,
-                     {2.40f, porchH * 0.5f, 0.70f}, false, 0.76f);
-    // Porch roof overhang & 2 white wooden posts
-    wood.setColor({0.96f, 0.95f, 0.91f}, 1.0f);
-    wood.orientedBox(f.pt(-0.2f, 3.35f, halfD + 0.78f), f.fwd, f.up, f.right, {2.55f, 0.12f, 0.86f}, true, 0.88f);
-    for (float px : {-2.45f, 2.05f}) {
-        wood.orientedBox(f.pt(px, 1.84f, halfD + 1.28f), f.fwd, f.up, f.right, {0.09f, 1.50f, 0.09f}, false, 0.82f);
-    }
-    // Warm cedar front entry door
-    wood.setColor({0.58f, 0.36f, 0.22f}, 1.0f);
-    wood.orientedBox(f.pt(-0.2f, porchH + 1.12f, halfD + 0.03f), f.fwd, f.up, f.right, {0.58f, 1.12f, 0.05f}, false, 0.86f);
-
-    // Suburban windows with white trim sills on front (+right), back (-right), and -fwd gable wall
-    facade::Style home;
-    home.stone = {1.06f, 1.05f, 1.02f};
-    unsigned homePick = (unsigned)(std::fabs(pos.x) * 3.0f + std::fabs(pos.z));
-    auto addWindow = [&](const Vec3& center, const Vec3& wAxis, const Vec3& outN, float hw, float hh) {
-        facade::window(b, c, center - outN * 0.03f, wAxis, outN, hw * 2.0f, hh * 2.0f, homePick += 9u, home);
-        // Shutters
-        wood.setColor(roofCol * 0.55f + Vec3(0.10f, 0.13f, 0.14f), 1.0f);
-        for (float s : {-1.0f, 1.0f}) wood.orientedBox(center + wAxis * (s * (hw + 0.29f)) + outN * 0.01f, wAxis, f.up, outN, {0.20f, hh + 0.04f, 0.025f}, true, 0.88f);
+    // A pitched roof: `m` middle of the ridge line at eave height, ridge along `a`, slopes to both sides `s`
+    const Vec3 tile = mission ? roofCol.lerp({0.86f, 0.55f, 0.41f}, 0.68f) : roofCol.lerp(Vec3(1, 1, 1) * ((roofCol.x + roofCol.y + roofCol.z) / 3.0f), 0.35f) * 1.25f;
+    auto pitched = [&](const Vec3& m, const Vec3& a, const Vec3& sd, float half, float span, float rise) {
+        const float slope = std::hypot(span, rise), th = 0.13f;
+        roof.setColor(tile, 1.0f);
+        roof.setUVScale(0.5f);
+        for (float q : {-1.0f, 1.0f}) {
+            const Vec3 o = sd * q, n = (f.up * span + o * rise).normalized(), down = (o * span - f.up * rise).normalized();
+            const Vec3 e0 = m + o * span - a * half, e1 = m + o * span + a * half, r0 = m + f.up * rise - a * half, r1 = m + f.up * rise + a * half;
+            const float u = 2.0f * half * 0.5f, v = slope * 0.5f;
+            if (q > 0.0f) roof.quadUV(e0, e1, r1, r0, n, {0, 0}, {u, 0}, {u, v}, {0, v}, 0.92f, 0.92f, 1.0f, 1.0f);
+            else roof.quadUV(e1, e0, r0, r1, n, {0, 0}, {u, 0}, {u, v}, {0, v}, 0.92f, 0.92f, 1.0f, 1.0f);
+            trim.setColor(trimCol * (mission ? 1.0f : 0.92f), 1.0f);
+            const Vec3 t = n * th;
+            trim.quad(e0 - t, e1 - t, r1 - t, r0 - t, -n, 2.0f * half, slope, 0.62f, 0.62f, 0.70f, 0.70f);
+            // Fascia along the eave and boards up the gable
+            trim.setColor(trimCol, 1.0f);
+            trim.orientedBox(e0.lerp(e1, 0.5f) - f.up * (th * 0.5f + 0.03f) - o * 0.02f, a, f.up, o, {half, th * 0.5f + 0.045f, 0.022f}, true, 0.86f);
+            for (float g : {-1.0f, 1.0f})
+                trim.orientedBox(m + f.up * (rise * 0.5f) + o * (span * 0.5f) + a * (g * (half - 0.015f)) - n * (th * 0.5f + 0.02f), down, n, a, {slope * 0.5f, th * 0.5f + 0.045f, 0.025f}, true, 0.86f);
+        }
+        // Ridge caps
+        roof.setColor(tile * 0.92f, 1.0f);
+        const int caps = std::max(1, (int)(2.0f * half / 0.42f));
+        for (int k = 0; k < caps; k++) {
+            const Vec3 p0 = m + f.up * (rise + (mission ? 0.005f : -0.045f)) + a * (half * (2.0f * k / caps - 1.0f)), p1 = p0 + a * (2.0f * half / caps + 0.03f);
+            roof.cylinderTaper(p0, p1, mission ? 0.105f : 0.085f, mission ? 0.085f : 0.080f, 8, false);
+        }
     };
-    addWindow(f.pt(-3.6f, 2.15f,  halfD + 0.03f), f.fwd,  f.right, 0.92f, 0.72f);
-    addWindow(f.pt( 3.4f, 2.15f,  halfD + 0.03f), f.fwd,  f.right, 0.92f, 0.72f);
-    addWindow(f.pt(-3.0f, 2.15f, -halfD - 0.03f), f.fwd, -f.right, 1.05f, 0.72f);
-    addWindow(f.pt( 0.4f, 2.15f, -halfD - 0.03f), f.fwd, -f.right, 1.25f, 0.72f);
-    addWindow(f.pt( 3.5f, 2.15f, -halfD - 0.03f), f.fwd, -f.right, 0.85f, 0.72f);
-    addWindow(f.pt(-halfL - 0.03f, 2.15f, 0.0f), f.right, -f.fwd,  0.95f, 0.72f);
+    const float rHL = halfL + 0.55f, rHD = halfD + 0.60f, rRise = ridgeY - eaveY;
+    pitched(f.pt(0.0f, eaveY - 0.08f, 0.0f), f.fwd, f.right, rHL, rHD, rRise);
+    // Porch: a gable of its own in front of the door
+    const float porchH = 0.34f, porchX = -0.2f, porchSpan = 2.70f, porchEave = 3.04f, porchRise = 1.02f;
+    pitched(f.pt(porchX, porchEave, halfD + 0.80f), f.right, f.fwd, 0.80f, porchSpan, porchRise);
+
+    // Gable walls
+    gable.setColor(mission ? wallCol : (boards ? wallCol : wallCol * 0.80f + Vec3(0.14f, 0.14f, 0.14f)), 1.0f);
+    auto gableWall = [&](const Vec3& l, const Vec3& r, const Vec3& top, const Vec3& n) {
+        const unsigned a = gable.vert(l, n, 0.0f, 0.0f, 0.85f), e = gable.vert(r, n, 1.0f, 0.0f, 0.85f), t = gable.vert(top, n, 0.5f, 1.0f, 0.9f);
+        gable.triFacing(a, e, t, n);
+    };
+    const float wallTop = eaveY - 0.08f + rRise * (rHD - halfD) / rHD - 0.13f;
+    for (float sx : {-1.0f, 1.0f}) {
+        const Vec3 n = f.fwd * sx;
+        gableWall(f.pt(sx * (halfL + 0.012f), wallTop, -halfD), f.pt(sx * (halfL + 0.012f), wallTop, halfD), f.pt(sx * (halfL + 0.012f), ridgeY - 0.22f, 0.0f), n);
+        fine.setColor(trimCol, 1.0f);
+        if (!mission) trim.setColor(trimCol, 1.0f), box(trim, f.pt(sx * (halfL + 0.03f), wallTop, 0.0f), {0.035f, 0.10f, halfD + 0.02f});
+        // Louvred vent under the ridge
+        for (float e : {-1.0f, 1.0f}) {
+            box(fine, f.pt(sx * (halfL + 0.03f), 5.18f, e * 0.30f), {0.03f, 0.32f, 0.03f});
+            box(fine, f.pt(sx * (halfL + 0.03f), 5.18f + e * 0.31f, 0.0f), {0.035f, 0.03f, 0.33f});
+        }
+        for (int k = 0; k < 6; k++)
+            fine.orientedBox(f.pt(sx * (halfL + 0.028f), 4.94f + k * 0.096f, 0.0f), f.right, (f.up * 0.75f + f.fwd * (sx * -0.65f)).normalized(), f.fwd, {0.28f, 0.045f, 0.006f}, true, 0.6f);
+    }
+    gableWall(f.pt(porchX - porchSpan + 0.08f, porchEave - 0.10f, halfD + 1.50f), f.pt(porchX + porchSpan - 0.08f, porchEave - 0.10f, halfD + 1.50f), f.pt(porchX, porchEave + porchRise - 0.14f, halfD + 1.50f), f.right);
+
+    trim.setColor(trimCol, 1.0f);
+    fine.setColor(trimCol, 1.0f);
+    if (!mission) {
+        // Corner boards and a frieze under the eaves
+        for (float sx : {-1.0f, 1.0f}) for (float sz : {-1.0f, 1.0f})
+            box(trim, f.pt(sx * (halfL - 0.04f), baseH + wallH * 0.5f, sz * (halfD - 0.04f)), {0.065f, wallH * 0.5f, 0.065f}, false, 0.8f);
+        for (float sz : {-1.0f, 1.0f}) box(trim, f.pt(0.0f, eaveY - 0.14f, sz * (halfD + 0.01f)), {halfL, 0.12f, 0.02f});
+    }
+    if (!boards)       // rafter tails
+        for (float sz : {-1.0f, 1.0f})
+            for (int k = 0; k <= 18; k++)
+                fine.orientedBox(f.pt(-5.4f + k * 0.6f, eaveY - 0.08f + rRise * 0.30f / rHD - 0.21f, sz * (rHD - 0.31f)), f.fwd, (f.up * rHD + f.right * (sz * rRise)).normalized(), f.right, {0.035f, 0.07f, 0.28f}, true, 0.75f);
+    // Gutters with downpipes
+    MeshBuilder& gut = b.get(c, MAT_METAL_STEEL, true, LOD_OBSTACLE);
+    gut.setColor(mission ? Vec3(0.62f, 0.42f, 0.30f) : Vec3(1.45f, 1.44f, 1.40f), 1.0f);
+    for (float sz : {-1.0f, 1.0f}) {
+        const float z = sz * (rHD + 0.055f), y = eaveY - 0.17f;
+        gut.cylinder(f.pt(-rHL, y, z), f.pt(rHL, y, z), 0.062f, 8, true);
+        for (float sx : {-1.0f, 1.0f}) {
+            const Vec3 top = f.pt(sx * (halfL - 0.22f), y, z), bend = f.pt(sx * (halfL - 0.22f), y - 0.42f, sz * (halfD + 0.075f));
+            gut.cylinder(top, bend, 0.038f, 8, false);
+            gut.cylinder(bend, f.pt(sx * (halfL - 0.22f), 0.12f, sz * (halfD + 0.075f)), 0.038f, 8, false);
+        }
+    }
+
+    // Chimney with a stepped head, vents on the rear slope, sometimes solar panels
+    brick.setColor({1.0f, 0.96f, 0.92f}, 1.0f);
+    box(brick, f.pt(-3.2f, ridgeY - 0.35f, -1.6f), {0.46f, 1.40f, 0.40f}, false, 0.85f);
+    box(brick, f.pt(-3.2f, ridgeY + 0.98f, -1.6f), {0.52f, 0.08f, 0.46f});
+    conc.setColor({0.80f, 0.78f, 0.74f}, 1.0f);
+    box(conc, f.pt(-3.2f, ridgeY + 1.10f, -1.6f), {0.55f, 0.045f, 0.49f});
+    roof.setColor({0.72f, 0.38f, 0.26f}, 1.0f);
+    for (float q : {-0.2f, 0.2f}) roof.cylinderTaper(f.pt(-3.2f + q, ridgeY + 1.12f, -1.6f), f.pt(-3.2f + q, ridgeY + 1.46f, -1.6f), 0.125f, 0.10f, 10, true);
+    auto onRear = [&](float x, float up) { return f.pt(x, eaveY - 0.08f + rRise * up, -rHD * (1.0f - up)); };
+    steel.setColor({0.45f, 0.45f, 0.44f}, 1.0f);
+    for (float x : {1.4f, 4.3f}) steel.cylinder(onRear(x, 0.72f), onRear(x, 0.72f) + f.up * 0.46f, 0.055f, 8, true);
+    if (pick % 3u != 0u) {
+        const Vec3 n = (f.up * rHD - f.right * rRise).normalized(), dn = f.fwd.cross(n).normalized();
+        for (int k = 0; k < 5; k++) {
+            const Vec3 m = onRear(-1.6f + k * 1.04f, 0.42f) + n * 0.10f;
+            steel.setColor({1.1f, 1.1f, 1.12f}, 1.0f);
+            steel.orientedBox(m, f.fwd, n, dn, {0.50f, 0.022f, 0.83f}, true, 0.7f);
+            glass.setColor({0.10f, 0.16f, 0.30f}, 1.0f);
+            glass.orientedBox(m + n * 0.006f, f.fwd, n, dn, {0.47f, 0.022f, 0.80f}, false, 1.0f);
+        }
+    }
+
+    // Porch floor, posts and front door
+    conc.setColor({0.92f, 0.90f, 0.86f}, 1.0f);
+    box(conc, f.pt(porchX, porchH * 0.5f, halfD + 0.70f), {2.40f, porchH * 0.5f, 0.70f}, false, 0.76f);
+    for (float px : {-2.45f, 2.05f}) {
+        const bool pier = !mission && !boards;
+        if (pier) { brick.setColor({1.0f, 0.95f, 0.90f}, 1.0f); box(brick, f.pt(px, porchH + 0.42f, halfD + 1.24f), {0.17f, 0.42f, 0.15f}, false); }
+        trim.setColor(trimCol, 1.0f);
+        const float foot = porchH + (pier ? 0.84f : 0.0f), w0 = mission ? 0.085f : 0.075f;
+        box(trim, f.pt(px, foot + 0.06f, halfD + 1.24f), {w0 + 0.055f, 0.06f, w0 + 0.055f}, false);
+        box(trim, f.pt(px, 0.5f * (foot + porchEave - 0.12f), halfD + 1.24f), {w0, 0.5f * (porchEave - 0.12f - foot), w0}, false);
+        box(trim, f.pt(px, porchEave - 0.20f, halfD + 1.24f), {w0 + 0.045f, 0.05f, w0 + 0.045f});
+    }
+    trim.setColor(trimCol, 1.0f);
+    box(trim, f.pt(porchX, porchEave - 0.10f, halfD + 1.24f), {2.40f, 0.08f, 0.07f});
+    for (float sx : {-1.0f, 1.0f}) box(trim, f.pt(porchX + sx * 2.33f, porchEave - 0.10f, halfD + 0.62f), {0.07f, 0.08f, 0.62f});
+
+    auto door = [&](const Vec3& foot, const Vec3& along, const Vec3& out, const Vec3& col, bool lite) {
+        trim.setColor(trimCol, 1.0f);
+        for (float q : {-1.0f, 1.0f}) trim.orientedBox(foot + along * (q * 0.56f) + f.up * 1.10f + out * 0.03f, along, f.up, out, {0.065f, 1.10f, 0.045f}, false, 0.85f);
+        trim.orientedBox(foot + f.up * 2.27f + out * 0.03f, along, f.up, out, {0.68f, 0.08f, 0.055f}, true, 0.85f);
+        trim.setColor(col, 1.0f);
+        trim.orientedBox(foot + f.up * 1.09f + out * 0.008f, along, f.up, out, {0.50f, 1.09f, 0.022f}, false, 0.85f);
+        // Raised panels, a pane at eye level
+        fine.setColor(col * 1.08f, 1.0f);
+        for (float q : {-0.23f, 0.23f}) for (float y : {0.42f, 1.10f}) fine.orientedBox(foot + along * q + f.up * y + out * 0.032f, along, f.up, out, {0.175f, y < 1.0f ? 0.28f : 0.26f, 0.010f}, true, 0.8f);
+        if (lite) {
+            trim.orientedBox(foot + f.up * 1.78f + out * 0.030f, along, f.up, out, {0.40f, 0.24f, 0.010f}, true, 0.8f);
+            glass.setColor({0.62f, 0.55f, 0.42f}, 1.0f);
+            glass.orientedBox(foot + f.up * 1.78f + out * 0.037f, along, f.up, out, {0.35f, 0.19f, 0.008f}, false, 1.0f);
+            for (float q : {-0.117f, 0.117f}) fine.orientedBox(foot + along * q + f.up * 1.78f + out * 0.046f, along, f.up, out, {0.012f, 0.19f, 0.006f}, false, 1.0f);
+        } else for (float q : {-0.23f, 0.23f}) fine.orientedBox(foot + along * q + f.up * 1.78f + out * 0.032f, along, f.up, out, {0.175f, 0.28f, 0.010f}, true, 0.8f);
+        chrom.setColor({0.95f, 0.78f, 0.45f}, 1.0f);
+        chrom.sphere(foot + along * 0.42f + f.up * 1.02f + out * 0.075f, 0.032f, 8, 6);
+        chrom.cylinder(foot + along * 0.42f + f.up * 1.02f + out * 0.02f, foot + along * 0.42f + f.up * 1.02f + out * 0.07f, 0.014f, 6, false);
+        // Lantern
+        const Vec3 l = foot + along * -0.92f + f.up * 1.92f + out * 0.12f;
+        steel.setColor({0.16f, 0.16f, 0.16f}, 1.0f);
+        steel.orientedBox(l + f.up * 0.15f, along, f.up, out, {0.085f, 0.018f, 0.085f}, true, 0.9f);
+        steel.orientedBox(l - f.up * 0.13f, along, f.up, out, {0.065f, 0.015f, 0.065f}, true, 0.9f);
+        steel.orientedBox(l + f.up * 0.05f - out * 0.09f, along, f.up, out, {0.03f, 0.09f, 0.03f}, true, 0.9f);
+        fine.setColor({1.25f, 1.10f, 0.78f}, 1.0f);
+        fine.orientedBox(l, along, f.up, out, {0.052f, 0.115f, 0.052f}, false, 1.0f);
+    };
+    door(f.pt(porchX, porchH, halfD), f.fwd, f.right, paint, true);
+    wood.setColor({0.42f, 0.36f, 0.30f}, 1.0f);
+    box(wood, f.pt(porchX, porchH + 0.012f, halfD + 0.42f), {0.42f, 0.012f, 0.26f}, false, 1.0f);
+    // Side door towards the carport, sliding door to the garden
+    door(f.pt(halfL, 0.10f, 1.5f), -f.right, f.fwd, trimCol * (mission ? 1.0f : 0.90f), false);
+    {
+        const Vec3 m = f.pt(0.4f, 1.28f, -halfD - 0.01f);
+        glass.setColor({0.72f, 0.80f, 0.84f}, 1.0f);
+        box(glass, m, {1.35f, 1.02f, 0.015f}, false, 0.9f);
+        trim.setColor(trimCol, 1.0f);
+        for (float x : {-1.38f, 0.0f, 1.38f}) box(trim, m + f.fwd * x - f.right * 0.02f, {x == 0.0f ? 0.045f : 0.065f, 1.06f, 0.035f}, false);
+        for (float y : {-1.03f, 1.06f}) box(trim, m + f.up * y - f.right * 0.02f, {1.44f, 0.05f, 0.045f});
+        conc.setColor({0.86f, 0.84f, 0.80f}, 1.0f);
+        box(conc, f.pt(0.4f, 0.09f, -halfD - 0.42f), {1.55f, 0.09f, 0.40f}, false, 0.8f);
+    }
+
+    // Windows, shutters with louvres, planted boxes at the front
+    facade::Style home;
+    home.trim = MAT_TRIM;
+    home.stone = mission ? Vec3(0.94f, 0.90f, 0.82f) : trimCol;
+    unsigned homePick = pick;
+    auto addWindow = [&](const Vec3& center, const Vec3& wAxis, const Vec3& outN, float hw, float hh, bool planted) {
+        facade::window(b, c, center - outN * 0.03f, wAxis, outN, hw * 2.0f, hh * 2.0f, homePick += 9u, home);
+        for (float s : {-1.0f, 1.0f}) {
+            const Vec3 m = center + wAxis * (s * (hw + 0.32f)) + outN * 0.005f;
+            trim.setColor(paint, 1.0f);
+            trim.orientedBox(m, wAxis, f.up, outN, {0.20f, hh + 0.04f, 0.018f}, true, 0.85f);
+            fine.setColor(paint * 1.10f, 1.0f);
+            for (float e : {-1.0f, 1.0f}) fine.orientedBox(m + wAxis * (e * 0.175f) + outN * 0.024f, wAxis, f.up, outN, {0.028f, hh + 0.04f, 0.012f}, true, 0.85f);
+            for (float e : {-1.0f, 0.0f, 1.0f}) fine.orientedBox(m + f.up * (e * hh) + outN * 0.024f, wAxis, f.up, outN, {0.15f, 0.04f, 0.012f}, true, 0.85f);
+            const int n = (int)(2.0f * hh / 0.085f);
+            for (int k = 1; k < n; k++)
+                fine.orientedBox(m + f.up * (hh * (2.0f * k / n - 1.0f)) + outN * 0.022f, wAxis, (f.up * 0.8f + outN * -0.6f).normalized(), outN, {0.148f, 0.030f, 0.004f}, false, 0.7f);
+        }
+        if (planted) {
+            const Vec3 m = center - f.up * (hh + 0.24f) + outN * 0.17f;
+            trim.setColor(mission ? Vec3(0.72f, 0.40f, 0.27f) : trimCol, 1.0f);
+            trim.orientedBox(m, wAxis, f.up, outN, {hw + 0.02f, 0.12f, 0.12f}, true, 0.8f);
+            for (float q : {-0.7f, 0.0f, 0.7f}) trees::add(b, c, trees::SHRUB, m + wAxis * (q * hw) + f.up * 0.05f, q * 5.0f + pos.x, {0.34f, 0.30f, 0.22f}, {1.0f, 1.15f, 0.80f});
+        }
+    };
+    addWindow(f.pt(-3.75f, 2.15f,  halfD + 0.03f), f.fwd,  f.right, 0.84f, 0.72f, true);
+    addWindow(f.pt( 3.55f, 2.15f,  halfD + 0.03f), f.fwd,  f.right, 0.92f, 0.72f, true);
+    addWindow(f.pt(-3.1f, 2.15f, -halfD - 0.03f), f.fwd, -f.right, 1.00f, 0.72f, false);
+    addWindow(f.pt( 3.7f, 2.15f, -halfD - 0.03f), f.fwd, -f.right, 0.85f, 0.72f, false);
+    addWindow(f.pt(-halfL - 0.03f, 2.15f, -1.4f), f.right, -f.fwd,  0.95f, 0.72f, false);
+    props::add(b, c, "prop_aircon", f.pt(-halfL - 0.30f, 0.05f, 2.2f), std::atan2(f.fwd.z, -f.fwd.x));
+
+    // Beds along the front, stepping stones to the pavement
+    for (int k = 0; k < 9; k++) {
+        const float x = k < 5 ? -5.15f + k * 0.56f : 2.75f + (k - 5) * 0.62f, q = 0.5f + 0.5f * std::sin(pos.x + k * 2.4f);
+        trees::add(b, c, trees::SHRUB, f.pt(x, 0.0f, halfD + 0.42f + 0.10f * q), k * 1.9f + pos.x, {0.46f + 0.14f * q, 0.42f + 0.26f * q, 0.42f + 0.10f * q}, k % 3 == 1 ? Vec3(1.25f, 1.05f, 0.75f) : Vec3(0.92f, 1.05f, 0.85f));
+    }
+    if (pos.y < 0.5f) {
+        conc.setColor({0.86f, 0.84f, 0.80f}, 1.0f);
+        for (int k = 0; k < 3; k++) box(conc, f.pt(porchX, 0.012f, halfD + 1.78f + k * 0.62f), {0.52f, 0.014f, 0.24f}, false, 1.0f);
+    }
 
     // Main house & front porch solids + grindable front porch lip
     addRotatedSolid(w, pos + Vec3(0.0f, eaveY * 0.5f, 0.0f), yaw, halfL, eaveY * 0.5f, halfD, SURF_CONCRETE);
@@ -1562,8 +1700,16 @@ void addSuburbanHouse(WorldBuildContext& ctx, const Vec3& pos, float yaw,
         skW.orientedBox(roofMid, f.fwd, roofUp, slopeVec, {cpHW, 0.09f, roofLen * 0.5f}, true, 0.84f);
 
         // Colored fascia trim & chrome rain-gutter grind lips on front (+z) and outer (+x) roof edges
-        wood.setColor(roofCol * 0.92f + Vec3(0.08f, 0.08f, 0.08f), 1.0f);
-        wood.orientedBox(f.pt(cpCX, yFront - 0.11f, cpZ1 + 0.04f), f.fwd, f.up, f.right, {cpHW + 0.05f, 0.11f, 0.05f}, true, 0.88f);
+        trim.setColor(trimCol, 1.0f);
+        trim.orientedBox(f.pt(cpCX, yFront - 0.12f, cpZ1 + 0.03f), f.fwd, f.up, f.right, {cpHW + 0.05f, 0.11f, 0.03f}, true, 0.88f);
+        for (float x : {cpX0 + 0.02f, cpX1 + 0.02f})
+            trim.orientedBox(f.pt(x, 0.5f * (yBack + yFront) - 0.12f, 0.0f), f.fwd, roofUp, slopeVec, {0.03f, 0.11f, roofLen * 0.5f}, true, 0.88f);
+        // Joists you see from below
+        for (int k = 1; k < 7; k++) {
+            const float t = k / 7.0f;
+            fine.setColor(trimCol * 0.92f, 1.0f);
+            fine.orientedBox(f.pt(cpCX, lerpf(yBack, yFront, t) - 0.25f, lerpf(cpZ0, cpZ1, t)), f.fwd, f.up, f.right, {cpHW, 0.07f, 0.035f}, true, 0.7f);
+        }
         chrom.setColor({0.94f, 0.96f, 0.99f}, 1.0f);
         Vec3 gFL = f.pt(cpX0, yFront + 0.015f, cpZ1);
         Vec3 gFR = f.pt(cpX1, yFront + 0.015f, cpZ1);

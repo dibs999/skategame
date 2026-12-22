@@ -1777,6 +1777,11 @@ void MaterialLibrary::init(const char* assetDir) {
     mats[MAT_GLASS_CLEAR].grain = 4;
     surface(MAT_GLASS_TOWER, "gen_tower", 12.0f, {1.55f, 1.18f, 1.02f}, {1, 1, 1}, 0.6f);
     surface(MAT_WINDOW, "gen_window", 0.0f, {1, 1, 1}, {1, 1, 1}, 0.8f);
+    surface(MAT_STUCCO, "gen_stucco", 2.0f, {1, 1, 1}, {1, 1, 1}, 0.8f);
+    surface(MAT_SIDING, "gen_siding", 1.2f, {1, 1, 1}, {1, 1, 1}, 1.0f);
+    surface(MAT_TRIM, "gen_trim", 0.6f, {1, 1, 1}, {1, 1, 1}, 0.8f);
+    surface(MAT_ROOF_SHINGLE, "gen_shingle", 0.0f, {1, 1, 1}, {1, 1, 1}, 1.0f);
+    surface(MAT_ROOF_TILE, "gen_tile", 0.0f, {1, 1, 1}, {1, 1, 1}, 1.0f);
     mats[MAT_ROAD_MARKED].grain = 1;
     surface(MAT_SKATELITE, "gen_ramp", 0.0f, {1, 1, 1}, {1, 1, 1}, 0.8f);
 

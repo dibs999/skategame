@@ -70,6 +70,11 @@ enum MatId {
     MAT_WINDOW,             // atlas of punched windows, see facade.cpp
     MAT_GLASS,              // plain pane, opaque
     MAT_GLASS_CLEAR,        // pane you can look through
+    MAT_STUCCO,             // homes: fine plaster, lap boards, gloss paint, two kinds of roof
+    MAT_SIDING,
+    MAT_TRIM,
+    MAT_ROOF_SHINGLE,       // both roofs take their own UVs in metres, v runs up to the ridge
+    MAT_ROOF_TILE,
     MAT_PROP_0,
     MAT_PROP_LAST = MAT_PROP_0 + 63,
 
