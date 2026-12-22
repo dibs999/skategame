@@ -973,6 +973,7 @@ int main(int argc, char** argv) {
     }
 
     app.renderer.setRoadSurface(app.mats.get(MAT_ASPHALT));
+    app.renderer.setWear(app.mats.wearTex);
     if (!app.scriptActive && app.screenshotPath.empty()) {
         app.menu.openTitle();
         app.game.setPaused(true);

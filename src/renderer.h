@@ -22,6 +22,7 @@ public:
     bool init(int w, int h, const GraphicsSettings& cfg = GraphicsSettings{});
     void resize(int w, int h);
     void setRoadSurface(const Material& m) { m_road[0] = m.albedoTex; m_road[1] = m.normalTex; m_road[2] = m.ormTex; }
+    void setWear(GLuint tex) { m_road[3] = tex; }
     void applySettings(const GraphicsSettings& cfg);
     void destroy();
 
@@ -75,7 +76,7 @@ private:
         GLint mvp = -1, model = -1, normalMat = -1, shadowVP0 = -1, shadowVP1 = -1, uvScale = -1;
         GLint albedoTex = -1, normalTex = -1, ormTex = -1, shadowMap0 = -1, shadowMap1 = -1;
         GLint color = -1, roughness = -1, metallic = -1, emissive = -1, normalStrength = -1, alpha = -1;
-        GLint grain = -1, worldScale = -1, wind = -1, roadC = -1, roadN = -1, roadO = -1;
+        GLint grain = -1, worldScale = -1, wind = -1, roadC = -1, roadN = -1, roadO = -1, wear = -1;
         GLint hasAlbedo = -1, hasNormal = -1, hasOrm = -1, alphaCutout = -1, unlit = -1;
         GLint shadowQuality = -1, useNormalMaps = -1, shadowTexel0 = -1, shadowTexel1 = -1;
         GLint sunDir = -1, sunColor = -1, camPos = -1;
@@ -127,7 +128,7 @@ private:
     struct StateCache {
         GLuint prog = 0;
         GLuint vao = 0;
-        GLuint tex[8] = {};
+        GLuint tex[9] = {};
         int activeUnit = -1;
         int cullBack = -1;   // -1 unknown, 0 disabled, 1 enabled(BACK)
         int blendMode = -1;  // -1 unknown, 0 off, 1 alpha, 2 additive, 3 one_one
@@ -280,7 +281,7 @@ private:
     size_t m_decalVboCap = 0;
     GLuint m_whiteTex = 0;
     float m_windTime = 0.0f;
-    GLuint m_road[3] = {0, 0, 0};   // asphalt under every road marking (owned by the material library)
+    GLuint m_road[4] = {0, 0, 0, 0};   // asphalt under every road marking (owned by the material library)
     GLuint m_flatNormTex = 0;
     GLuint m_defaultOrmTex = 0;
     GLuint m_blackTex = 0;

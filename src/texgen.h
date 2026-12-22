@@ -75,6 +75,7 @@ enum MatId {
     MAT_TRIM,
     MAT_ROOF_SHINGLE,       // both roofs take their own UVs in metres, v runs up to the ridge
     MAT_ROOF_TILE,
+    MAT_ROAD_PAINT,         // zebra crossings and court lines, worn down to the asphalt
     MAT_PROP_0,
     MAT_PROP_LAST = MAT_PROP_0 + 63,
 
@@ -83,6 +84,7 @@ enum MatId {
 
 struct MaterialLibrary {
     Material mats[MAT_COUNT];
+    GLuint wearTex = 0;     // traces of use laid over every street, see uWear
     GLuint whiteTex = 0;        // 1x1 (255, 255, 255, 255)
     GLuint flatNormTex = 0;     // 1x1 (128, 128, 255, 255) tangent +Z
     GLuint defaultOrmTex = 0;   // 1x1 (255, 178,   0, 255) AO=1, Rough=0.7, Metal=0

@@ -1965,7 +1965,7 @@ void buildDistrict9SunsetSuburbs(WorldBuildContext& ctx) {
         auto& conc  = B.get(cSch, MAT_ARCH_CONCRETE, true, LOD_MACRO);
         auto& plaza = B.get(cSch, MAT_CONCRETE_PLAZA, true, LOD_OBSTACLE);
         auto& asph  = B.get(cSch, MAT_ASPHALT, false, LOD_MACRO);
-        auto& paint = B.get(cSch, MAT_MARBLE_PLAZA, false, LOD_DETAIL);
+        auto& paint = B.get(cSch, MAT_ROAD_PAINT, false, LOD_OBSTACLE);
         auto& chrom = B.get(cSch, MAT_METAL_CHROME, true, LOD_OBSTACLE);
 
         // 1) Varnhaven Neighborhood School Brick Building (X[239, 290], Z[-198, -188], H = 8.4m)

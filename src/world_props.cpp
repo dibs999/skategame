@@ -1391,7 +1391,7 @@ void addCrosswalk(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     int c = resolveCell(cell, pos.x, pos.z);
     LocalFrame f(pos, yaw);
 
-    auto& paint = b.get(c, MAT_MARBLE_PLAZA, false, LOD_DETAIL);
+    auto& paint = b.get(c, MAT_ROAD_PAINT, false, LOD_OBSTACLE);
     paint.setColor({0.96f, 0.96f, 0.94f}, 0.95f);
     paint.setUVScale(0.5f);
 

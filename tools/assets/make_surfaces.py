@@ -134,6 +134,64 @@ def tile():
     c = flat(N, N, 'd2ccc4') * (tone * (.90 + .16 * a + .12 * (g - .5)))[..., None]; c = c * (1 + w_[..., None] * np.array([1.2, .2, -.8])); c = c * (1 - .50 * seam - .48 * edge - .30 * (~top) * ss(.30, .0, np.abs(pu)))[..., None]; c = mix(c, rgb('77746a'), ss(.70, .82, li) * .30)
     save('tile', c, normal(soft(soft(ht)), m * .8), np.clip(1 - .45 * seam - .35 * edge - .30 * ~top, 0, 1), .80 + .08 * a, np.zeros((N, N)), 88)
 
-ALL = {'wax': wax, 'stucco': stucco, 'siding': siding, 'trim': trim, 'shingle': shingle, 'tile': tile, 'palm': palm, 'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
+def wear():
+    """What happens to a street, 16 m square, laid over asphalt and paving in the shader.
+    R tar: crack sealant (white) and dug-up, refilled patches (a third); G cracks; B stains, gum and tyre marks (dark on mid grey)"""
+    from PIL import ImageDraw, ImageFilter
+    N = 2048; m = N / 16; r = np.random.default_rng(151)
+    def canvas(): im = Image.new('L', (N, N)); return im, ImageDraw.Draw(im)
+    def poly(d, P, w, v):
+        for ox in (-N, 0, N):
+            for oy in (-N, 0, N): d.line([(x + ox, y + oy) for x, y in P], fill=v, width=max(1, int(round(w))), joint='curve')
+    def walk(x, y, a, n, step, wob, home=.0):
+        P = [(x, y)]; a0 = a
+        for _ in range(n): a += r.normal(0, wob) - home * (a - a0); x += math.cos(a) * step; y += math.sin(a) * step; P.append((x, y))
+        return P
+    def arr(im, blur=0): return np.asarray(im.filter(ImageFilter.GaussianBlur(blur)) if blur else im, np.float32) / 255
+    import math
+    # Sealant: long wandering bands with side arms, edges uneven
+    im, d = canvas()
+    for x, y, a, n in ((100, 300, .05, 64), (1500, 0, 1.52, 58), (300, 1500, -.35, 44), (900, 900, 1.2, 26), (1750, 1250, 2.7, 30)):
+        P = walk(x, y, a, n, 34, .20, .10); poly(d, P, 6.5, 255)
+        for k in range(5, len(P) - 4, 11):
+            if r.random() < .6: poly(d, walk(*P[k], a + r.choice([-1, 1]) * r.uniform(.8, 1.5), r.integers(5, 13), 26, .25), 5, 255)
+    q = arr(im, 3.0); band = ss(.34, .46, q + .22 * (noise(N, N, 5, 40, 152) - .5))
+    # Trenches and patches along the axes, a sealed joint around each
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32); patch = np.zeros((N, N), np.float32); rim = np.zeros((N, N), np.float32); wob = (noise(N, N, 20, 200, 153) - .5) * 5
+    for cx, cy, hx, hy in ((620, 1160, 150, 95), (1620, 420, 88, 190), (1180, 1720, 235, 70), (250, 700, 70, 110), (1000, 330, N, 42)):
+        dx = np.abs((xx - cx + N / 2) % N - N / 2) - hx if hx < N else np.full((N, N), -99., np.float32); dy = np.abs((yy - cy + N / 2) % N - N / 2) - hy; dd = np.maximum(dx, dy) + wob; patch = np.maximum(patch, 1 - ss(-1, 1.5, dd)); rim = np.maximum(rim, 1 - ss(2.0, 4.0, np.abs(dd)))
+    R = np.maximum(.34 * patch, np.maximum(band, rim * .9))
+    # Cracks: hairlines that fork, crazed areas
+    im, d = canvas()
+    for _ in range(26): P = walk(r.uniform(0, N), r.uniform(0, N), r.uniform(0, 6.3), r.integers(14, 46), 15, .42, .05); poly(d, P, r.choice([1, 2, 2, 3]), 255); [poly(d, walk(*P[k], r.uniform(0, 6.3), r.integers(4, 12), 12, .5), 1, 220) for k in range(6, len(P), 9)]
+    craze = (1 - ss(.004, .016, np.abs(noise(N, N, 16, 60, 154) - .5))) * ss(.60, .68, noise(N, N, 160, 900, 155)); G = np.clip(arr(im, .7) * 1.3 + craze * .8, 0, 1)
+    # Stains
+    B = np.full((N, N), .5, np.float32); im, d = canvas()
+    for _ in range(150):
+        x, y, q_ = r.uniform(0, N), r.uniform(0, N), r.uniform(1.3, 3.4)
+        for ox in (-N, 0, N):
+            for oy in (-N, 0, N): d.ellipse([x + ox - q_, y + oy - q_ * r.uniform(.8, 1), x + ox + q_, y + oy + q_], fill=int(r.uniform(120, 255)))
+    B -= .30 * arr(im, .6); im, d = canvas()
+    for _ in range(16):
+        x, y = r.uniform(0, N, 2)
+        for _ in range(26):
+            a, l = r.uniform(0, 6.3), abs(r.normal(0, 26)); q_ = r.uniform(2, 13) * (1 if l < 26 else .35)
+            for ox in (-N, 0, N):
+                for oy in (-N, 0, N): d.ellipse([x + ox + math.cos(a) * l - q_, y + oy + math.sin(a) * l - q_, x + ox + math.cos(a) * l + q_, y + oy + math.sin(a) * l + q_], fill=200)
+    B -= .26 * arr(im, 5) * (.4 + 1.2 * noise(N, N, 4, 30, 156)); im, d = canvas()
+    for x, y, a, n in ((200, 1900, -.25, 40), (1300, 700, .12, 30), (700, 200, 1.48, 36), (1900, 1000, 2.9, 26)):
+        P = walk(x, y, a, n, 30, .025); nx, ny = -math.sin(a), math.cos(a)
+        for o in (0, 1.45 * m): poly(d, [(px + nx * o, py + ny * o) for px, py in P], 21, 255)
+    B -= .17 * arr(im, 3) * (.35 + 1.1 * noise(N, N, 2, 60, 157)) ; B += .05 * (noise(N, N, 60, 500, 158) - .5)
+    Image.fromarray((np.clip(np.stack([R, G, B], -1), 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, 'gen_wear_c.jpg'), quality=88, subsampling=0, optimize=True)
+
+def paint():
+    """White thermoplastic on the asphalt of ph_clean_asphalt, 2.1 m: worn off the stones, tyre dirt, cracks"""
+    base, nr, o = (load(f'ph_clean_asphalt_{s}.jpg') for s in 'cno'); h, w = base.shape[:2]; lum = base.mean(-1); lum = (lum - lum.mean()) / lum.std()
+    big = noise(h, w, 60, 500, 161); mid = noise(h, w, 8, 60, 162); fine = noise(h, w, 1.4, 6, 163); k = big * .30 + mid * .38 + fine * .32 + .035 * lum; on = 1 - ss(.575, .60, k); cr = 1 - ss(.004, .012, np.abs(noise(h, w, 30, 160, 164) - .5)); on *= 1 - cr * .8
+    c = flat(h, w, 'dedbd2') * (.90 + .14 * big + .04 * lum)[..., None]; c = mix(c, rgb('6e6a63'), ss(.50, .85, mid) * .35 + ss(.50, .575, k) * .25); c = mix(base * 1.32, c, on); a = normal(on * .0012, w / 2.1); n = np.concatenate([(nr[..., :2] - .5) * (1 - .5 * on)[..., None] + (a[..., :2] - .5), np.zeros((h, w, 1))], -1) * 2; n[..., 2] = np.sqrt(np.clip(1 - n[..., 0] ** 2 - n[..., 1] ** 2, .05, 1)); n = n * .5 + .5
+    save('paint', c, n, o[..., 0], np.where(on > .5, .55 + .15 * mid, o[..., 1]), np.zeros((h, w)))
+
+ALL = {'wax': wax, 'paint': paint, 'wear': wear, 'stucco': stucco, 'siding': siding, 'trim': trim, 'shingle': shingle, 'tile': tile, 'palm': palm, 'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
 if __name__ == '__main__':
     for k in sys.argv[1:] or ALL: ALL[k](); print(k)

@@ -1752,7 +1752,7 @@ void MaterialLibrary::init(const char* assetDir) {
         m.color = {mean.x / was.x, mean.y / was.y, mean.z / was.z};
         m.worldScale = metres > 0.0f ? 1.0f / metres : 0.0f;
     };
-    surface(MAT_ASPHALT, "ph_clean_asphalt", 2.1f, {76, 76, 78}, {69, 70, 70}, 1.0f);
+    surface(MAT_ASPHALT, "ph_clean_asphalt", 2.1f, {92, 93, 95}, {69, 70, 70}, 1.0f);
     surface(MAT_CONCRETE_PLAZA, "ph_concrete_pavement", 3.6f, {156, 151, 143}, {127, 116, 102}, 0.9f);
     surface(MAT_CONCRETE_BOWL, "ph_concrete_floor_worn_001", 3.0f, {150, 149, 145}, {86, 86, 84}, 0.8f);
     surface(MAT_ARCH_CONCRETE, "ph_concrete_wall_007", 2.16f, {158, 154, 146}, {139, 130, 110}, 0.9f);
@@ -1781,8 +1781,17 @@ void MaterialLibrary::init(const char* assetDir) {
     surface(MAT_SIDING, "gen_siding", 1.2f, {1, 1, 1}, {1, 1, 1}, 1.0f);
     surface(MAT_TRIM, "gen_trim", 0.6f, {1, 1, 1}, {1, 1, 1}, 0.8f);
     surface(MAT_ROOF_SHINGLE, "gen_shingle", 0.0f, {1, 1, 1}, {1, 1, 1}, 1.0f);
+    surface(MAT_ROAD_PAINT, "gen_paint", 2.1f, {1, 1, 1}, {1, 1, 1}, 1.0f);
     surface(MAT_ROOF_TILE, "gen_tile", 0.0f, {1, 1, 1}, {1, 1, 1}, 1.0f);
     mats[MAT_ROAD_MARKED].grain = 1;
+    mats[MAT_ASPHALT].grain = 2;
+    {
+        int w = 0, h = 0;
+        if (unsigned char* px = loadPngPixels(assetDir, "gen_wear_c.jpg", w, h)) {
+            wearTex = uploadRGBAFastMips(px, w, h, true, false, false);
+            stbi_image_free(px);
+        }
+    }
     surface(MAT_SKATELITE, "gen_ramp", 0.0f, {1, 1, 1}, {1, 1, 1}, 0.8f);
 
     // Foliage: light shines through, wind moves it
@@ -1824,7 +1833,7 @@ void MaterialLibrary::init(const char* assetDir) {
 void MaterialLibrary::destroy() {
     // Collect and deduplicate all GL texture IDs (shared normal/ORM maps must not be double-deleted).
     std::vector<GLuint> ids;
-    ids.reserve(MAT_COUNT * 3 + 3);
+    ids.reserve(MAT_COUNT * 3 + 4);
     auto pushId = [&](GLuint id) {
         if (id != 0) ids.push_back(id);
     };
@@ -1832,7 +1841,8 @@ void MaterialLibrary::destroy() {
     pushId(whiteTex);
     pushId(flatNormTex);
     pushId(defaultOrmTex);
-    whiteTex = flatNormTex = defaultOrmTex = 0;
+    pushId(wearTex);
+    whiteTex = flatNormTex = defaultOrmTex = wearTex = 0;
 
     for (int i = 0; i < MAT_PROP_0; i++) {
         if (i == MAT_FOLIAGE_LEAF || i == MAT_PALM_FROND || (i >= MAT_CAR_A && i <= MAT_WAX)) continue;     // belong to the model cache

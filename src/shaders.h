@@ -89,11 +89,12 @@ uniform float uRoughness;
 uniform float uMetallic;
 uniform float uEmissive;
 uniform float uNormalStrength;
-uniform int uGrain;            // -1 moving things, 0 static, 1 road, 3 skin, 4 clear glass, 5 foliage, 6 horizon, 7 lawn, 8 car
+uniform int uGrain;            // -1 moving things, 0 static, 1 road, 2 plain asphalt, 3 skin, 4 clear glass, 5 foliage, 6 horizon, 7 lawn, 8 car
 uniform float uWorldScale;     // > 0: laid out in world space, tiles per metre
 uniform sampler2D uRoadC;
 uniform sampler2D uRoadN;
 uniform sampler2D uRoadO;
+uniform sampler2D uWear;       // sealant and patches, cracks, stains: 16 m of street, see make_surfaces.py
 uniform float uAlpha;
 uniform int uHasAlbedo;
 uniform int uHasNormal;
@@ -387,7 +388,7 @@ void main() {
         // wide bright area, a pale stone is bright only for itself, and paint wears off the stones.
         vec3 soft = texture(uAlbedoTex, vUV, 3.2).rgb, road = texture(uRoadC, roadUV).rgb;
         paint = smoothstep(0.36, 0.52, texSample.r) * smoothstep(0.15, 0.26, soft.r) * smoothstep(0.02, 0.075, road.r + 0.02);
-        texSample.rgb = mix(road * 1.05, texSample.rgb * (0.72 + 3.2 * road.r), paint);
+        texSample.rgb = mix(road * 1.85, texSample.rgb * (0.72 + 3.2 * road.r), paint);
     }
 
     // Albedo textures are uploaded as GL_SRGB8_ALPHA8 (hardware linear decode = 0 ALU!).
@@ -464,6 +465,19 @@ void main() {
         float stain = smoothstep(0.66, 0.84, vnoise(wp * 0.62 + 31.0)) * smoothstep(0.35, 0.75, mid);
         albedo *= clamp(1.0 + w * amt - stain * 0.20 * amt, 0.55, 1.30);
         rough = clamp(rough - stain * 0.16 + (big - 0.5) * 0.10, 0.05, 1.0);
+        if (up > 0.80 && (uWorldScale > 0.0 || uGrain == 1)) {
+            // Traces of use. Where they show at all changes over tens of metres, so the picture never repeats visibly
+            vec2 p = vWorld.xz * 0.0625;
+            vec3 tr = textureGrad(uWear, p, dx.xz * 0.0625, dy.xz * 0.0625).rgb;
+            float street = uGrain > 0 ? 1.0 : 0.0;
+            float here = smoothstep(0.36, 0.52, vnoise(vWorld.xz * 0.043 + 2.3)), there = smoothstep(0.34, 0.56, vnoise(vWorld.xz * 0.057 + 17.0));
+            float tar = smoothstep(0.50, 0.80, tr.r) * street * here, patched = smoothstep(0.12, 0.30, tr.r) * street * here;
+            float crack = tr.g * mix(0.42, 1.0, street) * there, spot = tr.b > 0.01 ? (tr.b - 0.5) * 2.0 : 0.0;
+            albedo *= (1.0 - 0.26 * patched) * (1.0 - 0.62 * crack) * clamp(1.0 + spot * mix(0.75, 1.05, street) * mix(0.55, 1.0, there), 0.3, 1.2);
+            albedo = mix(albedo, vec3(0.0125), tar * 0.86);
+            rough = mix(rough, 0.40, tar);
+            N = normalize(mix(N, geoN, tar * 0.75));
+        }
     }
 
     vec3 F0 = mix(vec3(0.04 + 0.035 * lacquer), albedo, metal);

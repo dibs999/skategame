@@ -313,6 +313,7 @@ void Renderer::cacheUniforms() {
     m_litLoc.roadC           = m_lit.loc("uRoadC");
     m_litLoc.roadN           = m_lit.loc("uRoadN");
     m_litLoc.roadO           = m_lit.loc("uRoadO");
+    m_litLoc.wear            = m_lit.loc("uWear");
     m_litLoc.alpha           = m_lit.loc("uAlpha");
     m_litLoc.hasAlbedo       = m_lit.loc("uHasAlbedo");
     m_litLoc.hasNormal       = m_lit.loc("uHasNormal");
@@ -351,6 +352,7 @@ void Renderer::cacheUniforms() {
     m_lit.setI(m_litLoc.ormTex,     2);
     m_lit.setI(m_litLoc.shadowMap0, 3);
     m_lit.setI(m_litLoc.shadowMap1, 4);
+    m_lit.setI(m_litLoc.wear, 8);
     m_lit.setI(m_litLoc.roadC, 5);
     m_lit.setI(m_litLoc.roadN, 6);
     m_lit.setI(m_litLoc.roadO, 7);
@@ -1183,6 +1185,7 @@ void Renderer::renderFrame(const World& world,
         st.bindTex(4, (shQual >= (int)SHADOW_HIGH && m_shadow1.tex) ? m_shadow1.tex : m_dummyShadowTex);
 
         for (int k = 0; k < 3; k++) st.bindTex(5 + k, m_road[k] ? m_road[k] : m_whiteTex);
+        st.bindTex(8, m_road[3] ? m_road[3] : m_blackTex);
         m_lit.setI(m_litLoc.shadowQuality, shQual);
         m_lit.setI(m_litLoc.useNormalMaps, m_cfg.normalMaps ? 1 : 0);
         m_lit.setMat4(m_litLoc.shadowVP0, shadowVP0);
@@ -1244,10 +1247,13 @@ void Renderer::renderFrame(const World& world,
         //    Surfaces that lie in the same plane keep a fixed order: paint and paving over slabs, slabs over sand
         auto layerOf = [](int mat) {
             switch (mat) {
-            case MAT_SAND_BEACH: case MAT_GLASS: case MAT_GLASS_TOWER: return 4;
-            case MAT_ARCH_CONCRETE: case MAT_CONCRETE_PLAZA: return 3;
-            case MAT_MARBLE_PLAZA: case MAT_CONCRETE_BOWL: case MAT_ASPHALT: case MAT_METAL_STEEL: case MAT_BRICK: return 2;
-            case MAT_PAVERS: case MAT_ROAD_MARKED: case MAT_SKATELITE: case MAT_CURB_YELLOW: case MAT_CURB_RED: case MAT_POOL_TILE: return 1;
+            case MAT_GLASS: case MAT_GLASS_TOWER: case MAT_SAND_BEACH: return 7;
+            case MAT_ARCH_CONCRETE: return 6;
+            case MAT_CONCRETE_PLAZA: return 5;
+            case MAT_MARBLE_PLAZA: return 4;
+            case MAT_GRASS: return 3;
+            case MAT_ASPHALT: case MAT_CONCRETE_BOWL: case MAT_METAL_STEEL: case MAT_BRICK: return 2;
+            case MAT_ROAD_MARKED: case MAT_SKATELITE: case MAT_CURB_YELLOW: case MAT_CURB_RED: case MAT_POOL_TILE: case MAT_PAVERS: return 1;
             default: return 0;
             }
         };
@@ -1257,7 +1263,7 @@ void Renderer::renderFrame(const World& world,
             if (want != layer) {
                 if (layer == 0) glEnable(GL_POLYGON_OFFSET_FILL);
                 if (want == 0) glDisable(GL_POLYGON_OFFSET_FILL);
-                else glPolygonOffset(0.35f * want, 2.0f * want);
+                else glPolygonOffset(0.01f * want, 2.0f * want);
                 layer = want;
             }
             submitPbr(sb.batch->mesh, sb.batch->model, sb.batch->mat);
