@@ -691,49 +691,6 @@ static Material buildPoolTile(Scratch& s) {
                    0.22f, 0.0f, 1.15f);
 }
 
-static Material buildWoodSlat(Scratch& s) {
-    const int W = 256;
-    s.resize(W, W);
-    fillFbmGrid(s.n0, W, W, 4, 16, 4, 1847u);   // growth ring warp
-    fillFbmGrid(s.n1, W, W, 16, 128, 2, 1871u); // fine wood fibers
-
-    const float invW = 1.0f / W;
-    const int PLANKS = 6;
-    for (int y = 0; y < W; y++) {
-        float v = y * invW;
-        float py = v * PLANKS;
-        int row = (int)py;
-        float fy = py - (float)row;
-        float edge = std::min(fy, 1.0f - fy);
-        float seam = 1.0f - smoothstep(0.025f, 0.065f, edge);
-        float bevel = smoothstep(0.04f, 0.14f, edge);
-        float rowTint = 0.84f + hash1f(row, 1801u) * 0.30f;
-        float rowShift = hash1f(row, 1823u) * 3.7f;
-        for (int x = 0; x < W; x++) {
-            int idx = y * W + x;
-            float warp = s.n0[idx];
-            float fine = s.n1[idx];
-            float rings = std::sin(((fy * 2.2f + warp * 2.6f) + rowShift) * TAU) * 0.5f + 0.5f;
-            rings *= rings;
-
-            Vec3 c = rgb(178, 134, 88).lerp(rgb(116, 78, 46), rings * 0.65f + (1.0f - fine) * 0.18f) * rowTint;
-            c = c.lerp(rgb(154, 142, 128), (1.0f - bevel) * 0.25f);
-            c = c.lerp(rgb(34, 24, 16), seam * 0.88f);
-
-            float hVal = 0.52f + bevel * 0.12f - rings * 0.08f + (fine - 0.5f) * 0.07f - seam * 0.45f;
-            float ao = clampf(0.96f * (0.42f + 0.58f * bevel) - seam * 0.35f, 0.30f, 1.0f);
-            float rough = clampf(0.64f + rings * 0.18f + (1.0f - fine) * 0.08f, 0.52f, 0.90f);
-
-            s.setAlbedo(idx, c);
-            s.height[idx] = hVal;
-            s.setOrm(idx, ao, rough, 0.0f);
-        }
-    }
-    buildNormalMap(s, W, W, 2.3f, true);
-    return makeMat(uploadAlbedo(s.albedo, W, W), uploadTex(s.normal, W, W), uploadTex(s.orm, W, W),
-                   0.72f, 0.0f, 1.0f);
-}
-
 // ============================================================================
 // Group 2: Metals & Chain-Link Fencing
 // ============================================================================
@@ -1728,7 +1685,6 @@ void MaterialLibrary::init(const char* assetDir) {
                              0.24f, 0.0f, 1.15f, true, false, mats[MAT_POOL_TILE], false)) {
         mats[MAT_POOL_TILE] = buildPoolTile(scratch);
     }
-    mats[MAT_WOOD_SLAT]    = buildWoodSlat(scratch);
     mats[MAT_CHAINLINK]    = buildChainlink(scratch);
     mats[MAT_OCEAN_WATER]  = buildOceanWater(scratch);
     mats[MAT_SAND_BEACH]   = buildSandBeach(scratch);
@@ -1806,6 +1762,8 @@ void MaterialLibrary::init(const char* assetDir) {
     surface(MAT_CLIFF_ROCK, "ph_rock_face_03", 4.5f, {138, 118, 98}, {130, 107, 85}, 1.0f);
     surface(MAT_CORRUGATED_METAL, "ph_corrugated_iron_02", 2.7f, {168, 168, 164}, {89, 88, 81}, 1.0f);
     surface(MAT_PIER_WOOD, "ph_wood_planks_grey", 1.5f, {136, 118, 96}, {70, 68, 63}, 1.0f);
+    surface(MAT_WOOD_SLAT, "ph_rough_wood", 0.0f, {150, 122, 94}, {118, 112, 106}, 1.0f);
+    mats[MAT_WOOD_SLAT].uvScale = 1.8f;
     surface(MAT_BARK, "ph_bark_brown_02", 1.0f, {96, 84, 70}, {95, 86, 64}, 1.0f);
     surface(MAT_PAVERS, "ph_square_pavers", 1.6f, {128, 122, 112}, {91, 60, 52}, 1.0f);
     // Painted by tools/assets/make_surfaces.py
@@ -1839,6 +1797,10 @@ void MaterialLibrary::init(const char* assetDir) {
         mats[MAT_HILL_A + k] = models::material(n, n);
         mats[MAT_HILL_A + k].grain = 6;
     }
+    mats[MAT_WAX] = models::material("wax", "", false);
+    mats[MAT_WAX].alpha = 0.98f;
+    mats[MAT_WAX].grain = 0;
+    mats[MAT_WAX].roughness = 0.34f;
     mats[MAT_FAR_TREE] = models::material("fartree", "", true);
     mats[MAT_FAR_TREE].grain = 6;
     mats[MAT_FAR_TREE].roughness = 0.9f;
@@ -1864,7 +1826,7 @@ void MaterialLibrary::destroy() {
     whiteTex = flatNormTex = defaultOrmTex = 0;
 
     for (int i = 0; i < MAT_PROP_0; i++) {
-        if (i == MAT_FOLIAGE_LEAF || i == MAT_PALM_FROND || (i >= MAT_CAR_A && i <= MAT_FAR_TREE)) continue;     // belong to the model cache
+        if (i == MAT_FOLIAGE_LEAF || i == MAT_PALM_FROND || (i >= MAT_CAR_A && i <= MAT_WAX)) continue;     // belong to the model cache
         pushId(mats[i].albedoTex);
         pushId(mats[i].normalTex);
         pushId(mats[i].ormTex);

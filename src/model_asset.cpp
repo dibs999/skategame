@@ -48,7 +48,7 @@ void leafMips(GLuint id, const unsigned char* px, int w, int h, bool srgb) {
     }
 }
 
-GLuint texture(const std::string& name, bool srgb) {
+GLuint texture(const std::string& name, bool srgb, bool cutout = false) {
     const std::string key = name + (srgb ? "#s" : "");
     auto it = gTextures.find(key);
     if (it != gTextures.end()) return it->second;
@@ -63,7 +63,7 @@ GLuint texture(const std::string& name, bool srgb) {
     if (px) {
         id = Texture::createRGBA(w, h, px, true, false, srgb).id;
         bool holes = false;
-        if (comp == 4) for (size_t i = 3; i < (size_t)w * h * 4 && !holes; i += 4) holes = px[i] < 128;
+        if (comp == 4 && cutout) for (size_t i = 3; i < (size_t)w * h * 4 && !holes; i += 4) holes = px[i] < 128;
         if (holes) leafMips(id, px, w, h, srgb);
         stbi_image_free(px);
     } else {
@@ -142,7 +142,7 @@ void models::toMesh(const ModelPart& part, Mesh& mesh, bool dynamic, bool shaded
 
 Material models::material(const std::string& colour, const std::string& relief, bool cutout) {
     Material m;
-    m.albedoTex = texture(colour + "_c", true);
+    m.albedoTex = texture(colour + "_c", true, cutout);
     if (!relief.empty()) {
         m.normalTex = texture(relief + "_n", false);
         m.ormTex = texture(relief + "_o", false);

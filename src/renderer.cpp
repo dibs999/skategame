@@ -1407,11 +1407,14 @@ void Renderer::renderFrame(const World& world,
             }
             const Mat4 one;
             const float nm[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+            const bool flat = ss.batch->matId == MAT_WAX;      // lies on another surface
+            if (flat) { glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(-1.0f, -3.0f); }
             bindPbrMaterial(ss.batch->mat, st);
             m_lit.setMat4(m_litLoc.mvp, vp);
             m_lit.setMat4(m_litLoc.model, one);
             m_lit.setMat3(m_litLoc.normalMat, nm);
             st.drawMesh(ss.batch->mesh, dc, tris);
+            if (flat) glDisable(GL_POLYGON_OFFSET_FILL);
         }
         if (anyTranslucent) {
             st.setDepthMask(true);

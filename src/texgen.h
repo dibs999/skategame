@@ -64,6 +64,7 @@ enum MatId {
     MAT_HILL_B,
     MAT_HILL_C,
     MAT_FAR_TREE,           // woods on the hills, pictures of whole trees
+    MAT_WAX,                // rubbed into every ledge, see World::build
     MAT_PALM_TRUNK,         // rings of old leaf bases
     MAT_PAVERS,             // small red-brown paving stones
     MAT_WINDOW,             // atlas of punched windows, see facade.cpp

@@ -1304,6 +1304,37 @@ void World::build(const MaterialLibrary& lib) {
     m_spatial->staticRibbonCount = m_spatial->ribbons.size();
     m_spatial->buildIndices(m_solids, m_edges);
 
+    // Every ledge people grind is black with wax: a strip on top and one down the front
+    {
+        unsigned n = 0;
+        for (const GrindEdge& e : m_edges) {
+            n++;
+            if (e.type != EDGE_LEDGE && e.type != EDGE_HUBBA) continue;
+            const Vec3 d = e.b - e.a;
+            const float len = d.len();
+            if (len < 0.7f) continue;
+            const Vec3 dir = d * (1.0f / len), side = Vec3(-dir.z, 0.0f, dir.x).normalized(), mid = (e.a + e.b) * 0.5f;
+            // The ledge is on the side where the ground is as high as the edge
+            float in = 0.0f, top = 0.0f;
+            for (float s : {-1.0f, 1.0f}) {
+                const Vec3 q = mid + side * (0.10f * s);
+                const float h = supportHeight(q.x, q.z, mid.y + 0.25f);
+                if (std::fabs(h - mid.y) < 0.07f) { top = h - mid.y; in += s; }
+            }
+            if (in == 0.0f) continue;       // neither or both: a rail, or the middle of a surface
+            const int pieces = std::max(1, (int)std::ceil(len / 6.0f));
+            for (int i = 0; i < pieces; i++) {
+                const Vec3 a = e.a + d * (i / (float)pieces) + Vec3(0, top + 0.004f, 0), b = e.a + d * ((i + 1) / (float)pieces) + Vec3(0, top + 0.004f, 0);
+                const Vec3 back = side * (in * 0.13f), front = side * (-in * 0.004f), down(0.0f, -0.085f, 0.0f);
+                const float u0 = (n * 37u % 100u) * 0.01f + i * 3.0f, u1 = u0 + len / pieces * 0.5f;
+                MeshBuilder& m = batcher.getAt(a.x, a.z, MAT_WAX, false, LOD_DETAIL);
+                m.setColor({1, 1, 1}, 1.0f);
+                m.quadUV(a, b, b + back, a + back, {0, 1, 0}, {u0, 1}, {u1, 1}, {u1, 0}, {u0, 0});
+                m.quadUV(a + front, b + front, b + front + down, a + front + down, side * -in, {u0, 1}, {u1, 1}, {u1, 0.25f}, {u0, 0.25f});
+            }
+        }
+    }
+
     // 5) Register 4 Clean Living-City Traffic RoadLanes (California right-hand drive loops!)
     //    Lane 1: Oceanview Blvd E-W Coastal Corridor (Eastbound Z=88.5, Westbound Z=81.5)
     addTrafficLane({

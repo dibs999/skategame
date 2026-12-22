@@ -13,6 +13,9 @@ Die Skripte erzeugen alles neu; ins Spiel kommen nur die fertigen Dateien in `as
 | Board | `board.py <arbeitsordner> deck\|truck\|wheel 2048` |
 | Passanten | `people.py <bundle.blend> <arbeitsordner> bodies 0`, dann `m1 m2 m3 f1 f2` mit 1024 |
 | Straßenmöbel in den Maßen der Kollision | `street.py <arbeitsordner> bench\|bin\|dumpster\|pallet\|cone\|bollard\|bollard_y 1024` |
+| Bäume, Palmen, Büsche, Gras, ferne Bäume als Bild | `trees.py <arbeitsordner>` |
+| Berge am Horizont mit Flusserosion | `hills.py <arbeitsordner> a\|b\|c` |
+| Autos (Kombi, Bus, Pickup) | `cars.py <arbeitsordner> a\|b\|c` |
 | Requisiten von Poly Haven holen und ausdünnen | `props.py <arbeitsordner> [name ...]` |
 | Packen | `pack.py <arbeitsordner>/out rider <teile> <textur>=<größe> ...` |
 

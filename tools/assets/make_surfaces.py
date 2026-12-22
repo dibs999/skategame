@@ -93,6 +93,12 @@ def palm():
     N = 512; yy, xx = np.mgrid[0:N, 0:N]; Y = 1 - (yy + .5) / N; X = (xx + .5) / N; wob = (noise(N, N, 14, 120, 81) - .5) * .075 + .012 * np.sin(X * 2 * np.pi * 3); r = ((Y + wob) * 14) % 1; ring = ss(.0, .10, r) * ss(1.0, .80, r); a = noise(N, N, 20, 200, 82); f = noise(N, N, 1.3, 26, 83, .10).T; crack = ss(.70, .80, noise(N, N, 1.6, 40, 84, .16).T)
     c = flat(N, N, '7c6f60') * (.82 + .18 * ring + .22 * (a - .5) + .20 * (f - .5))[..., None]; c = mix(c, rgb('5a4c3d'), (1 - ring) * .38 + crack * .45); c = mix(c, rgb('a99b87'), ss(.6, .9, a) * .3); ht = ring * .006 + (1 - r) * .004 * ring + f * .0012 - crack * .003; save('palm', c, normal(ht, N / .9), .55 + .45 * ring - .25 * crack, .82 + .1 * a, np.zeros((N, N)), 88)
 
-ALL = {'palm': palm, 'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
+def wax():
+    """Wax, urethane and aluminium rubbed into a ledge, 2 m long and 12 cm deep, thickest at the very edge (top row)"""
+    H, W = 128, 1024; y = (np.arange(H) + .5)[:, None] / H * np.ones((1, W)); s1 = noise(H, W, 1.0, 9, 91, .02); s2 = noise(H, W, 1.2, 30, 92, .035); big = noise(H, W, 30, 300, 93, .5); spot = noise(H, W, 6, 60, 94, .12); near = np.exp(-(y / .30) ** 1.4)
+    a = np.clip(near * (.35 + .75 * big) + ss(.60, .80, s1) * near * .7 + ss(.68, .82, s2) * np.exp(-y / .45) * .75 + ss(.62, .80, spot) * np.exp(-y / .5) * .45, 0, 1); a *= ss(1., .75, y) * (.25 + .75 * ss(.30, .62, big)); c = flat(H, W, '1d1c1b') * (.8 + .5 * s1)[..., None]; c = mix(c, rgb('8d8a84'), ss(.80, .90, s2) * near * .5)
+    Image.fromarray((np.clip(np.concatenate([c, a[..., None] * .82], -1), 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, '..', 'models', 'wax_c.png'), optimize=True)
+
+ALL = {'wax': wax, 'palm': palm, 'ramp': ramp, 'curb_red': lambda: curb('curb_red', '9d3a31', 1), 'curb_yellow': lambda: curb('curb_yellow', 'd2a02c', 2), 'steel': steel, 'pipe': pipe, 'glass': glass, 'tower': tower, 'window': window}
 if __name__ == '__main__':
     for k in sys.argv[1:] or ALL: ALL[k](); print(k)
