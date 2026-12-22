@@ -3,7 +3,7 @@
 // acoustics (concrete, asphalt, wood Skatelite, metal, grass), rail/ledge/coping grind scrape,
 // powerslide urethane screech, high-speed wind rush, moving-car Doppler engine hum, real-time
 // stereo Schroeder concrete tunnel reverb, 3 original procedural radio stations with
-// slow-mo/bail lowpass ducking, Slam Clinic sub-bass drop + heartbeat, and 21 one-shot SFX voices.
+// slow-mo/bail lowpass ducking, a bass drop when slow motion starts, and 21 one-shot SFX voices.
 #include "audio.h"
 
 #include <SDL.h>
@@ -777,11 +777,65 @@ struct OneShotVoice {
     SVF f2;
     SVF f3;
 
+    // A struck object: a handful of ringing modes and a noise burst, hit once or several times.
+    // Every hit varies a little in place and strength, so no two pops sound the same.
+    struct Mode { float step, phase, amp, gain, keep; };
+    struct Hit { float t, amp; };
+    static constexpr int MAX_MODES = 9, MAX_HITS = 7;
+    Mode modes[MAX_MODES];
+    Hit hits[MAX_HITS];
+    int modeCount = 0, hitCount = 0, nextHit = 0;
+    float burst = 0.0f, burstKeep = 0.0f, burstLow = 0.0f, burstHigh = 0.0f;
+
     inline float white() {
         rng ^= rng << 13;
         rng ^= rng >> 17;
         rng ^= rng << 5;
         return static_cast<float>(static_cast<int32_t>(rng)) * (1.0f / 2147483648.0f);
+    }
+
+    void addMode(float hz, float gain, float decay, float sr) {
+        if (modeCount >= MAX_MODES) return;
+        const float f = hz * (1.0f + 0.035f * white());
+        modes[modeCount++] = {f / sr, 0.0f, 0.0f, gain * (1.0f + 0.25f * white()), std::exp(-decay / sr)};
+    }
+    void addHit(float t, float amp) {
+        if (hitCount < MAX_HITS) hits[hitCount++] = {t, amp};
+    }
+    void setBurst(float decay, float low, float high, float sr) {
+        burstKeep = std::exp(-decay / sr);
+        burstLow = low;
+        burstHigh = high;
+    }
+    // Seven plies of maple with trucks on: bending modes, stiffer and brighter towards the tips
+    void addDeck(float level, float bright, float sr) {
+        addMode(196.0f, 0.55f * level, 34.0f, sr);
+        addMode(418.0f, 0.62f * level, 42.0f, sr);
+        addMode(790.0f, 0.44f * level * bright, 55.0f, sr);
+        addMode(1330.0f, 0.34f * level * bright, 74.0f, sr);
+        addMode(2150.0f, 0.22f * level * bright, 105.0f, sr);
+    }
+    void addTrucks(float level, float sr) { // axle nuts, kingpin, bearings
+        addMode(2870.0f, 0.13f * level, 46.0f, sr);
+        addMode(4420.0f, 0.09f * level, 58.0f, sr);
+    }
+    float strike(float t, float noise) {
+        while (nextHit < hitCount && t >= hits[nextHit].t) {
+            const float a = hits[nextHit++].amp;
+            for (int i = 0; i < modeCount; i++) modes[i].amp += modes[i].gain * a * (1.0f + 0.3f * white());
+            burst += a;
+        }
+        float y = 0.0f;
+        for (int i = 0; i < modeCount; i++) {
+            Mode& m = modes[i];
+            m.phase += m.step;
+            if (m.phase >= 1.0f) m.phase -= 1.0f;
+            y += std::sin(m.phase * TAU) * m.amp;
+            m.amp *= m.keep;
+        }
+        y += (f1.tickBP(noise) * burstLow + f2.tickBP(noise) * burstHigh) * burst;
+        burst *= burstKeep;
+        return y;
     }
 
     void start(const AudioEvent& ev, uint32_t seedVal, float sr) {
@@ -797,33 +851,70 @@ struct OneShotVoice {
         f1.reset();
         f2.reset();
         f3.reset();
+        modeCount = hitCount = nextHit = 0;
+        burst = 0.0f;
+        const float ground = surf == SURF_GRASS ? 0.25f : (surf == SURF_WOOD ? 0.70f : 1.0f);
 
         switch (type) {
             case AUD_POP:
-                duration = 0.095f;
-                f1.setCoeffs(2500.0f, 2.2f, sr);
-                f2.setCoeffs(1150.0f, 3.0f, sr);
+                // Tail tip against the ground, then the wheels leaving it
+                duration = 0.20f;
+                f1.setCoeffs(surf == SURF_METAL ? 2300.0f : 1500.0f, 0.9f, sr);
+                f2.setCoeffs(4300.0f, 0.8f, sr);
+                setBurst(230.0f, 1.10f * ground, 0.95f * ground, sr);
+                addDeck(0.62f, 1.25f, sr);
+                addTrucks(0.7f, sr);
+                addHit(0.0f, 1.0f);
+                addHit(0.016f + 0.010f * std::fabs(white()), 0.16f);
                 break;
             case AUD_FLIP_WHOOSH:
                 duration = 0.18f;
                 f1.setCoeffs(650.0f, 3.5f, sr);
                 break;
-            case AUD_CATCH:
-                duration = 0.075f;
-                f1.setCoeffs(950.0f, 1.8f, sr);
+            case AUD_CATCH: // two soles on grip tape
+                duration = 0.13f;
+                f1.setCoeffs(900.0f, 0.9f, sr);
+                f2.setCoeffs(2600.0f, 0.9f, sr);
+                setBurst(120.0f, 0.55f, 0.30f, sr);
+                addMode(150.0f, 0.50f, 60.0f, sr);
+                addDeck(0.22f, 0.7f, sr);
+                addHit(0.0f, 0.75f);
+                addHit(0.012f + 0.020f * std::fabs(white()), 0.60f);
                 break;
-            case AUD_LAND:
-                duration = 0.19f;
-                f1.setCoeffs(surf == SURF_WOOD ? 210.0f : (surf == SURF_GRASS ? 260.0f : 650.0f),
-                             surf == SURF_WOOD ? 4.2f : 1.4f, sr);
-                f2.setCoeffs(1400.0f, 1.5f, sr);
+            case AUD_LAND: {
+                // Front and back wheels never touch down together
+                duration = 0.36f;
+                const float hard = clampf(intensity, 0.3f, 1.5f);
+                f1.setCoeffs(surf == SURF_WOOD ? 420.0f : 900.0f, 0.8f, sr);
+                f2.setCoeffs(2700.0f, 0.8f, sr);
+                setBurst(surf == SURF_WOOD ? 70.0f : 95.0f, 0.95f, 0.34f * ground, sr);
+                addMode(surf == SURF_WOOD ? 74.0f : 62.0f, 0.85f * hard, surf == SURF_WOOD ? 17.0f : 26.0f, sr);
+                addMode(surf == SURF_WOOD ? 138.0f : 116.0f, 0.60f, surf == SURF_WOOD ? 21.0f : 34.0f, sr);
+                addDeck(0.50f, 0.85f * ground, sr);
+                addTrucks(1.0f * ground, sr);
+                const float gap = 0.010f + 0.022f * std::fabs(white());
+                addHit(0.0f, 0.85f);
+                addHit(gap, 0.75f);
+                if (hard > 0.7f) addHit(gap + 0.055f + 0.02f * std::fabs(white()), 0.16f * hard); // trucks settle
                 break;
+            }
             case AUD_GRIND_LOCK:
-                duration = (edge == EDGE_RAIL) ? 0.16f : 0.11f;
-                f1.setCoeffs(edge == EDGE_RAIL ? 2100.0f : 820.0f,
-                             edge == EDGE_RAIL ? 8.5f : 2.8f, sr);
-                f2.setCoeffs(edge == EDGE_RAIL ? 3550.0f : 1650.0f,
-                             edge == EDGE_RAIL ? 9.0f : 2.5f, sr);
+                duration = (edge == EDGE_RAIL) ? 0.55f : 0.28f;
+                f1.setCoeffs(edge == EDGE_RAIL ? 2100.0f : 1100.0f, 0.9f, sr);
+                f2.setCoeffs(3900.0f, 0.9f, sr);
+                setBurst(80.0f, 0.75f, 0.70f, sr);
+                if (edge == EDGE_RAIL) { // a hollow steel tube rings, and not in harmonics
+                    addMode(612.0f, 0.24f, 9.0f, sr);
+                    addMode(1387.0f, 0.22f, 11.0f, sr);
+                    addMode(2391.0f, 0.17f, 14.0f, sr);
+                    addMode(3718.0f, 0.10f, 19.0f, sr);
+                } else {
+                    addMode(118.0f, 0.42f, 34.0f, sr);
+                    addMode(355.0f, 0.36f, 48.0f, sr);
+                }
+                addDeck(0.34f, 0.9f, sr);
+                addHit(0.0f, 0.85f);
+                addHit(0.014f + 0.018f * std::fabs(white()), 0.55f);
                 break;
             case AUD_PUSH_FOOT:
                 duration = 0.13f;
@@ -839,21 +930,44 @@ struct OneShotVoice {
                 f1.setCoeffs(1450.0f, 9.5f, sr);
                 f2.setCoeffs(2400.0f, 7.0f, sr);
                 break;
-            case AUD_BAIL_IMPACT:
-                duration = 0.38f;
-                f1.setCoeffs(360.0f, 1.1f, sr);
-                f2.setCoeffs(1100.0f, 1.3f, sr);
+            case AUD_BAIL_IMPACT: {
+                // Hip, shoulder, hands: soft heavy knocks and cloth dragging over the ground
+                duration = 0.62f;
+                f1.setCoeffs(420.0f, 0.7f, sr);
+                f2.setCoeffs(1700.0f, 0.7f, sr);
+                f3.setCoeffs(1250.0f, 0.6f, sr);
+                setBurst(42.0f, 1.60f, 0.85f, sr);
+                addMode(66.0f, 0.42f, 17.0f, sr);
+                addMode(121.0f, 0.50f, 24.0f, sr);
+                addMode(214.0f, 0.46f, 36.0f, sr);
+                addMode(365.0f, 0.24f, 50.0f, sr);
+                addHit(0.0f, 0.95f);
+                addHit(0.075f + 0.04f * std::fabs(white()), 0.55f);
+                addHit(0.190f + 0.07f * std::fabs(white()), 0.34f);
                 break;
+            }
             case AUD_BONE_CRACK:
                 duration = 0.12f;
                 f1.setCoeffs(1900.0f, 3.8f, sr);
                 f2.setCoeffs(3650.0f, 4.5f, sr);
                 break;
-            case AUD_BOARD_BOUNCE:
-                duration = 0.42f;
-                f1.setCoeffs(640.0f, 4.5f, sr);
-                f2.setCoeffs(2900.0f, 7.5f, sr);
+            case AUD_BOARD_BOUNCE: {
+                // The board clatters away: shorter and shorter hops
+                duration = 1.05f;
+                f1.setCoeffs(1300.0f, 0.9f, sr);
+                f2.setCoeffs(3600.0f, 0.9f, sr);
+                setBurst(150.0f, 0.55f, 0.45f, sr);
+                addDeck(0.55f, 1.1f, sr);
+                addTrucks(1.6f, sr);
+                float bt = 0.0f, gap = 0.17f + 0.05f * white(), amp = 0.95f;
+                for (int i = 0; i < 6; i++) {
+                    addHit(bt, amp);
+                    bt += gap;
+                    gap *= 0.70f + 0.10f * white();
+                    amp *= 0.66f + 0.10f * white();
+                }
                 break;
+            }
             case AUD_TRICK_CHIME:
                 duration = (intensity > 1.15f) ? 0.56f : 0.34f;
                 pan = 0.0f;
@@ -925,16 +1039,7 @@ struct OneShotVoice {
 
         switch (type) {
             case AUD_POP: {
-                float crackEnv = std::exp(-t * 145.0f);
-                float bodyEnv  = std::exp(-t * 48.0f);
-                float fWood = 590.0f - 260.0f * clampf(t / 0.045f, 0.0f, 1.0f);
-                phase1 += fWood * invSr;
-                phase2 += 1260.0f * invSr;
-                float crack = f1.tickBP(w) * crackEnv * 1.45f;
-                float knock = std::sin(phase1 * TAU) * bodyEnv * 0.52f
-                            + std::sin(phase2 * TAU) * crackEnv * 0.30f;
-                float snap  = f2.tickBP(w) * bodyEnv * 0.45f;
-                mono = (crack + knock + snap) * 0.52f * intensity;
+                mono = strike(t, w) * 0.62f * std::min(1.4f, intensity);
                 break;
             }
             case AUD_FLIP_WHOOSH: {
@@ -948,46 +1053,15 @@ struct OneShotVoice {
                 break;
             }
             case AUD_CATCH: {
-                float thumpEnv = std::exp(-t * 72.0f);
-                float gritEnv  = std::exp(-t * 58.0f);
-                phase1 += (210.0f - 90.0f * clampf(t / 0.04f, 0.0f, 1.0f)) * invSr;
-                mono = (std::sin(phase1 * TAU) * thumpEnv * 0.58f
-                      + f1.tickBP(w) * gritEnv * 0.45f) * 0.48f * intensity;
+                mono = strike(t, w) * 0.42f * intensity;
                 break;
             }
             case AUD_LAND: {
-                float subEnv  = std::exp(-t * 28.0f);
-                float deckEnv = std::exp(-t * 62.0f);
-                float fSub = 108.0f - 66.0f * clampf(t / 0.085f, 0.0f, 1.0f);
-                phase1 += fSub * invSr;
-                phase2 += (surf == SURF_WOOD ? 175.0f : 360.0f) * invSr;
-
-                float settle = 0.0f;
-                if (t > 0.018f) {
-                    float st = t - 0.018f;
-                    settle = std::exp(-st * 85.0f) * f2.tickBP(w) * 0.32f;
-                }
-                float woodMul = (surf == SURF_WOOD) ? 1.35f : (surf == SURF_GRASS ? 0.55f : 1.0f);
-                float body = std::sin(phase1 * TAU) * subEnv * 0.65f
-                           + std::sin(phase2 * TAU) * deckEnv * 0.38f * woodMul
-                           + f1.tickLP(w) * deckEnv * 0.55f
-                           + settle;
-                mono = body * 0.54f * std::min(1.5f, intensity);
+                mono = strike(t, w) * 0.62f * (0.45f + 0.75f * std::min(1.4f, intensity));
                 break;
             }
             case AUD_GRIND_LOCK: {
-                float env = std::exp(-t * (edge == EDGE_RAIL ? 22.0f : 38.0f));
-                float impact = std::exp(-t * 140.0f);
-                float sig = f1.tickBP(w) * 0.70f + f2.tickBP(w) * 0.55f;
-                if (edge == EDGE_RAIL) {
-                    phase1 += 1920.0f * invSr;
-                    phase2 += 3240.0f * invSr;
-                    sig += (std::sin(phase1 * TAU) * 0.30f + std::sin(phase2 * TAU) * 0.22f) * env;
-                } else {
-                    phase1 += 420.0f * invSr;
-                    sig += std::sin(phase1 * TAU) * impact * 0.45f;
-                }
-                mono = (sig * env + w * impact * 0.30f) * 0.46f * intensity;
+                mono = strike(t, w) * 0.46f * intensity;
                 break;
             }
             case AUD_PUSH_FOOT: {
@@ -1020,13 +1094,8 @@ struct OneShotVoice {
                 break;
             }
             case AUD_BAIL_IMPACT: {
-                float thudEnv = std::exp(-t * 14.0f);
-                float skidEnv = std::exp(-t * 7.5f) * smoothstep(0.0f, 0.015f, t);
-                phase1 += (115.0f - 85.0f * clampf(t / 0.14f, 0.0f, 1.0f)) * invSr;
-                float slam = std::sin(phase1 * TAU) * thudEnv * 0.85f
-                           + f1.tickLP(w) * thudEnv * 0.70f
-                           + f2.tickBP(w) * skidEnv * 0.36f;
-                mono = slam * 0.58f * std::min(1.5f, intensity);
+                mono = strike(t, w) * 0.58f * std::min(1.5f, intensity);
+                mono += f3.tickBP(w) * smoothstep(0.02f, 0.10f, t) * std::exp(-t * 6.0f) * 0.26f * intensity;
                 break;
             }
             case AUD_BONE_CRACK: {
@@ -1040,23 +1109,7 @@ struct OneShotVoice {
                 break;
             }
             case AUD_BOARD_BOUNCE: {
-                static constexpr float bTimes[4] = {0.0f, 0.095f, 0.175f, 0.245f};
-                static constexpr float bAmps[4]  = {1.0f, 0.68f,  0.44f,  0.26f};
-                float env = 0.0f;
-                float ring = 0.0f;
-                for (int i = 0; i < 4; ++i) {
-                    if (t >= bTimes[i]) {
-                        float bt = t - bTimes[i];
-                        env += bAmps[i] * std::exp(-bt * 78.0f);
-                        ring += bAmps[i] * std::exp(-bt * 42.0f);
-                    }
-                }
-                phase1 += 490.0f * invSr;
-                phase2 += 845.0f * invSr;
-                float clack = (std::sin(phase1 * TAU) * 0.48f + std::sin(phase2 * TAU) * 0.32f
-                             + f1.tickBP(w) * 0.55f) * env
-                            + f2.tickBP(w) * ring * 0.28f;
-                mono = clack * 0.44f * intensity;
+                mono = strike(t, w) * 0.46f * intensity;
                 break;
             }
             case AUD_TRICK_CHIME: {
@@ -1338,6 +1391,7 @@ struct AudioEngine::Impl {
     float sampleRate = 44100.0f;
     int channels = 2;
     bool initialized = false;
+    bool offline = false;       // rendered by hand into a file, no device
     bool userMuted = false;
 
     // Shared state synced from main thread under SDL_LockAudioDevice
@@ -1364,15 +1418,11 @@ struct AudioEngine::Impl {
     SVF   carEngLp;
     SVF   carTireBp;
 
-    // Slam Clinic / Slow-Mo Sub-Bass Drop + Heartbeat state
+    // Bass drop when slow motion starts
     float slowMoDropEnv = 0.0f;
     float slowMoDropTime = 0.0f;
     float slowMoDropPhase = 0.0f;
     float slowMoDropCooldown = 0.0f;
-    float heartbeatGain = 0.0f;
-    float heartbeatTimer = 0.0f;
-    float hbPhase1 = 0.0f;
-    float hbPhase2 = 0.0f;
     float crowdCheerCooldown = 0.0f;
 
     // Live smoothed mixer bus volumes (zero zipper noise when dragging sliders!)
@@ -1387,7 +1437,16 @@ struct AudioEngine::Impl {
     float pendingRearClackDist = -1.0f;
     float walkDist = 0.0f;
     float lfoPhase = 0.0f;
-    float grindModPhase = 0.0f;
+    // Slow random movement of the contact (never a regular tremolo) and single stones under a wheel
+    float chatter = 0.0f, chatterSlow = 0.0f;
+    float stoneEnv = 0.0f;
+    uint32_t stoneRng = 0x2C9277B5u;
+    inline float stoneRand() {
+        stoneRng ^= stoneRng << 13;
+        stoneRng ^= stoneRng >> 17;
+        stoneRng ^= stoneRng << 5;
+        return (float)(stoneRng >> 8) * (1.0f / 16777216.0f);
+    }
     float ambTime = 0.0f;
 
     // Stereo noise generators
@@ -1524,13 +1583,13 @@ struct AudioEngine::Impl {
 
         // 2. Grind filters tuned per EdgeType
         float gPitch = 1.0f + 0.14f * clampf(sSpeed / 14.0f, 0.0f, 1.2f)
-                     + 0.03f * std::sin(lfoPhase * TAU * 1.7f);
+                     + 0.25f * clampf(chatterSlow, -0.2f, 0.2f);
         if (target.grindEdge == EDGE_RAIL) {
-            grindF1L.setCoeffs(1520.0f * gPitch, 10.5f, sr);
-            grindF1R.setCoeffs(1590.0f * gPitch, 10.5f, sr);
-            grindF2L.setCoeffs(2740.0f * gPitch, 12.0f, sr);
-            grindF2R.setCoeffs(2860.0f * gPitch, 12.0f, sr);
-            grindF3.setCoeffs(4150.0f * gPitch, 7.5f, sr);
+            grindF1L.setCoeffs(1390.0f * gPitch, 5.0f, sr);
+            grindF1R.setCoeffs(1450.0f * gPitch, 5.0f, sr);
+            grindF2L.setCoeffs(2390.0f * gPitch, 6.0f, sr);
+            grindF2R.setCoeffs(2510.0f * gPitch, 6.0f, sr);
+            grindF3.setCoeffs(4300.0f * gPitch, 1.4f, sr);
         } else if (target.grindEdge == EDGE_COPING) {
             grindF1L.setCoeffs(820.0f * gPitch, 3.2f, sr);
             grindF1R.setCoeffs(890.0f * gPitch, 3.2f, sr);
@@ -1547,7 +1606,7 @@ struct AudioEngine::Impl {
 
         // 3. Powerslide screech sweeping resonant formants
         float slideSweep = 1320.0f + 560.0f * clampf(sSpeed / 16.0f, 0.0f, 1.1f)
-                         + 135.0f * std::sin(lfoPhase * TAU * 7.5f);
+                         + 900.0f * clampf(chatterSlow, -0.3f, 0.3f);
         slideF1L.setCoeffs(slideSweep, 12.5f, sr);
         slideF1R.setCoeffs(slideSweep * 1.035f, 12.5f, sr);
         slideF2.setCoeffs(slideSweep * 1.78f, 9.5f, sr);
@@ -1610,7 +1669,6 @@ struct AudioEngine::Impl {
         float tgtCarSpd = clampf(target.nearbyCarSpeed, 0.0f, 35.0f);
 
         const bool dramaticState = target.slowMoActive || target.bailed;
-        const float tgtHbGain = dramaticState ? 1.0f : 0.0f;
 
         for (int i = 0; i < frames; ++i) {
             if (--ctrlCountdown <= 0) {
@@ -1628,7 +1686,6 @@ struct AudioEngine::Impl {
             sCarGain    += (tgtCarGain - sCarGain)    * smoothMed;
             sCarSpeed   += (tgtCarSpd  - sCarSpeed)   * smoothMed;
             sCarDistVel += (carDistVel - sCarDistVel) * smoothSlow;
-            heartbeatGain += (tgtHbGain - heartbeatGain) * smoothSlow;
 
             sMasterGain += (tgtMaster  - sMasterGain) * smoothMute;
             sSfxVol     += (tgtSfx     - sSfxVol)     * smoothFast;
@@ -1656,6 +1713,11 @@ struct AudioEngine::Impl {
             float musicBusL = 0.0f, musicBusR = 0.0f;
             float uiBusL    = 0.0f, uiBusR    = 0.0f;
 
+            // Band-limited random contact force, roughly -1..1
+            chatter     += (wL - chatter) * (1.0f - std::exp(-invSr * 260.0f));
+            chatterSlow += (wR - chatterSlow) * (1.0f - std::exp(-invSr * 55.0f));
+            const float rub = clampf(1.0f + chatter * 10.0f + chatterSlow * 14.0f, 0.15f, 2.2f);
+
             // ---- 1. Continuous Urethane Rolling Rumble + Sidewalk Slab Clack-Clack (Roll Bus) ----
             if (sRollGain > 0.001f) {
                 float stepDist = std::max(0.0f, sSpeed) * invSr;
@@ -1667,7 +1729,7 @@ struct AudioEngine::Impl {
                         rollDist -= slabSpacing;
                         float str = clampf(0.28f + sSpeed / 16.0f, 0.25f, 1.15f);
                         if (target.surface == SURF_CONCRETE) {
-                            clackFront.trigger(str * 0.26f, 235.0f, 1020.0f, 18.0f, sr);
+                            clackFront.trigger(str * (0.17f + 0.13f * stoneRand()), 225.0f + 30.0f * stoneRand(), 960.0f + 140.0f * stoneRand(), 18.0f, sr);
                         } else {
                             clackFront.trigger(str * 0.16f, 165.0f, 620.0f, 22.0f, sr);
                         }
@@ -1679,7 +1741,7 @@ struct AudioEngine::Impl {
                             pendingRearClackDist = -1.0f;
                             float str = clampf(0.28f + sSpeed / 16.0f, 0.25f, 1.15f);
                             if (target.surface == SURF_CONCRETE) {
-                                clackRear.trigger(str * 0.24f, 218.0f, 940.0f, 19.0f, sr);
+                                clackRear.trigger(str * (0.15f + 0.13f * stoneRand()), 208.0f + 28.0f * stoneRand(), 890.0f + 130.0f * stoneRand(), 19.0f, sr);
                             } else {
                                 clackRear.trigger(str * 0.15f, 152.0f, 580.0f, 23.0f, sr);
                             }
@@ -1690,32 +1752,50 @@ struct AudioEngine::Impl {
                     pendingRearClackDist = -1.0f;
                 }
 
-                float rL = rollLpL.tickLP(pL) * 0.72f + rollBpL.tickBP(pL) * 0.42f;
-                float rR = rollLpR.tickLP(pR) * 0.72f + rollBpR.tickBP(pR) * 0.42f;
-                float grain = rollGrain.tickBP((wL + wR) * 0.5f) * 0.11f;
+                // Stones and joints: single knocks whose rate follows the distance covered
+                const bool rough = target.surface == SURF_ASPHALT;
+                const float perMetre = rough ? 46.0f : (target.surface == SURF_CONCRETE ? 7.0f : 3.0f);
+                if (stoneRand() < stepDist * perMetre) {
+                    const float r = stoneRand();
+                    stoneEnv = std::min(1.6f, stoneEnv + (rough ? 0.30f + 0.70f * r * r : 0.16f + 0.40f * r * r));
+                }
+                stoneEnv *= std::exp(-invSr * (rough ? 420.0f : 600.0f));
 
-                if (target.surface == SURF_WOOD) {
-                    float h1 = rollWoodL.tickBP(pL) * 0.55f;
-                    float h2 = rollWoodR.tickBP(pR) * 0.28f;
+                float rL = rollLpL.tickLP(pL) * 0.62f + rollBpL.tickBP(pL) * 0.40f;
+                float rR = rollLpR.tickLP(pR) * 0.62f + rollBpR.tickBP(pR) * 0.40f;
+                const float fast = clampf(sSpeed / 9.0f, 0.0f, 1.4f);
+                const float mix = rollGrain.tickBP((wL + wR) * 0.5f);
+                float hiss = 0.0f; // urethane tread on the surface texture
+
+                switch (target.surface) {
+                case SURF_ASPHALT:
+                    rL *= 1.15f; rR *= 1.15f;
+                    hiss = mix * (0.30f + 0.42f * fast + 1.30f * stoneEnv);
+                    break;
+                case SURF_WOOD: {
+                    const float h1 = rollWoodL.tickBP(pL) * 0.62f, h2 = rollWoodR.tickBP(pR) * 0.30f;
                     rL += h1 + h2 * 0.5f;
                     rR += h1 * 0.5f + h2;
-                } else if (target.surface == SURF_ASPHALT) {
-                    float gritMod = 0.78f + 0.35f * std::sin(lfoPhase * TAU * (14.0f + sSpeed * 1.4f));
-                    rL = rL * gritMod * 1.22f + grain * 1.6f;
-                    rR = rR * gritMod * 1.22f + grain * 1.6f;
-                } else if (target.surface == SURF_GRASS) {
-                    rL *= 0.42f;
-                    rR *= 0.42f;
-                    grain *= 0.2f;
-                } else if (target.surface == SURF_METAL) {
-                    rL = rL * 0.90f + grain * 1.4f;
-                    rR = rR * 0.90f + grain * 1.4f;
+                    hiss = mix * (0.06f + 0.07f * fast + 0.35f * stoneEnv);
+                    break;
+                }
+                case SURF_METAL:
+                    hiss = mix * (0.20f + 0.22f * fast + 0.6f * stoneEnv);
+                    break;
+                case SURF_GRASS:
+                    rL *= 0.50f; rR *= 0.50f;
+                    hiss = mix * 0.05f;
+                    break;
+                default:
+                    hiss = mix * (0.12f + 0.20f * fast + 0.85f * stoneEnv);
+                    break;
                 }
 
                 float clack = clackFront.tick(sr, wL) + clackRear.tick(sr, wR);
-                float rollAmp = sRollGain * 0.34f;
-                rollBusL += (rL + grain) * rollAmp + clack * 0.92f;
-                rollBusR += (rR + grain) * rollAmp + clack * 0.96f;
+                const float rollAmp = sRollGain * 0.40f;
+                const float sway = 0.80f + 0.20f * rub;
+                rollBusL += (rL * sway + hiss) * rollAmp + clack * 0.92f;
+                rollBusR += (rR * sway + hiss) * rollAmp + clack * 0.96f;
             } else {
                 float clack = clackFront.tick(sr, wL) + clackRear.tick(sr, wR);
                 rollBusL += clack;
@@ -1724,42 +1804,28 @@ struct AudioEngine::Impl {
 
             // ---- 2. Continuous Grind Scrape (SFX Bus) ----
             if (sGrindGain > 0.001f) {
-                float modRate = (target.grindEdge == EDGE_COPING)
-                                ? (18.0f + sSpeed * 5.2f)
-                                : (target.grindEdge == EDGE_RAIL ? 11.0f : (24.0f + sSpeed * 3.0f));
-                grindModPhase += modRate * invSr;
-                if (grindModPhase >= 1.0f) grindModPhase -= 1.0f;
-
                 float gL = 0.0f, gR = 0.0f;
-                if (target.grindEdge == EDGE_RAIL) {
-                    float excL = wL * 0.78f + pL * 0.35f;
-                    float excR = wR * 0.78f + pR * 0.35f;
-                    float hi = grindF3.tickBP((wL + wR) * 0.5f) * 0.34f;
-                    gL = grindF1L.tickBP(excL) * 0.58f + grindF2L.tickBP(excL) * 0.44f + hi;
-                    gR = grindF1R.tickBP(excR) * 0.58f + grindF2R.tickBP(excR) * 0.44f + hi;
-                } else if (target.grindEdge == EDGE_COPING) {
-                    float tileBump = 0.65f + 0.50f * std::pow(0.5f + 0.5f * std::sin(grindModPhase * TAU), 3.0f);
-                    float excL = (wL * 0.65f + pL * 0.55f) * tileBump;
-                    float excR = (wR * 0.65f + pR * 0.55f) * tileBump;
-                    float hi = grindF3.tickBP((wL + wR) * 0.5f) * 0.25f;
-                    gL = grindF1L.tickBP(excL) * 0.75f + grindF2L.tickBP(excL) * 0.45f + hi;
-                    gR = grindF1R.tickBP(excR) * 0.75f + grindF2R.tickBP(excR) * 0.45f + hi;
-                } else {
-                    float grit = 0.72f + 0.42f * std::sin(grindModPhase * TAU);
-                    float excL = (wL * 0.55f + pL * 0.70f) * grit;
-                    float excR = (wR * 0.55f + pR * 0.70f) * grit;
-                    float hi = grindF3.tickBP((wL + wR) * 0.5f) * 0.24f;
-                    gL = grindF1L.tickBP(excL) * 0.85f + grindF2L.tickBP(excL) * 0.52f + hi;
-                    gR = grindF1R.tickBP(excR) * 0.85f + grindF2R.tickBP(excR) * 0.52f + hi;
+                const float hiN = grindF3.tickBP((wL + wR) * 0.5f);
+                if (target.grindEdge == EDGE_RAIL) { // steel on steel: rings and hisses
+                    const float excL = (wL * 0.75f + pL * 0.35f) * rub, excR = (wR * 0.75f + pR * 0.35f) * rub;
+                    gL = grindF1L.tickBP(excL) * 0.42f + grindF2L.tickBP(excL) * 0.36f + pL * 0.10f;
+                    gR = grindF1R.tickBP(excR) * 0.42f + grindF2R.tickBP(excR) * 0.36f + pR * 0.10f;
+                    gL += hiN * 0.42f * rub;
+                    gR += hiN * 0.42f * rub;
+                } else {                             // aluminium eats into concrete or pool block
+                    const float low = target.grindEdge == EDGE_COPING ? 0.95f : 0.80f;
+                    const float excL = (wL * 0.62f + pL * 0.65f) * rub, excR = (wR * 0.62f + pR * 0.65f) * rub;
+                    gL = grindF1L.tickBP(excL) * low + grindF2L.tickBP(excL) * 0.62f + hiN * 0.55f * rub;
+                    gR = grindF1R.tickBP(excR) * low + grindF2R.tickBP(excR) * 0.62f + hiN * 0.55f * rub;
                 }
-                float ga = sGrindGain * 0.30f;
+                float ga = sGrindGain * 0.26f;
                 sfxBusL += gL * ga;
                 sfxBusR += gR * ga;
             }
 
             // ---- 3. Continuous Powerslide Urethane Screech (Roll Bus) ----
             if (sSlideGain > 0.001f) {
-                float flutter = 0.82f + 0.22f * std::sin(lfoPhase * TAU * 23.0f);
+                float flutter = 0.55f + 0.45f * rub;
                 float scrL = slideF1L.tickBP(wL * 0.75f + pL * 0.45f);
                 float scrR = slideF1R.tickBP(wR * 0.75f + pR * 0.45f);
                 float over = slideF2.tickBP((wL + wR) * 0.5f) * 0.38f;
@@ -1814,7 +1880,7 @@ struct AudioEngine::Impl {
                 carBusR = carSig * (0.85f + pan * 0.5f);
             }
 
-            // ---- 5C. Slam Clinic / Slow-Mo Cinematic Sub-Bass Drop + Heartbeat ----
+            // ---- 5C. Bass drop when slow motion starts ----
             if (slowMoDropEnv > 0.001f) {
                 slowMoDropTime += invSr;
                 float dropHz = 32.0f + 64.0f * std::exp(-slowMoDropTime * 6.5f);
@@ -1825,36 +1891,6 @@ struct AudioEngine::Impl {
                 sfxBusR += dropSig;
                 slowMoDropEnv *= std::exp(-invSr * 4.2f);
             }
-            if (heartbeatGain > 0.002f) {
-                heartbeatTimer += invSr;
-                if (heartbeatTimer >= 1.06f) heartbeatTimer -= 1.06f;
-
-                float hb = 0.0f;
-                // "Lub" pulse (t in 0.00 .. 0.18s)
-                if (heartbeatTimer < 0.18f) {
-                    float lt = heartbeatTimer;
-                    float lEnv = smoothstep(0.0f, 0.016f, lt) * std::exp(-lt * 22.0f);
-                    hbPhase1 += (60.0f - 18.0f * clampf(lt / 0.12f, 0.0f, 1.0f)) * invSr;
-                    if (hbPhase1 >= 1.0f) hbPhase1 -= 1.0f;
-                    hb += std::sin(hbPhase1 * TAU) * lEnv * 0.28f;
-                } else {
-                    hbPhase1 = 0.0f;
-                }
-                // "Dub" pulse (t in 0.24 .. 0.42s)
-                if (heartbeatTimer >= 0.24f && heartbeatTimer < 0.42f) {
-                    float dt2 = heartbeatTimer - 0.24f;
-                    float dEnv = smoothstep(0.0f, 0.015f, dt2) * std::exp(-dt2 * 25.0f);
-                    hbPhase2 += (50.0f - 14.0f * clampf(dt2 / 0.12f, 0.0f, 1.0f)) * invSr;
-                    if (hbPhase2 >= 1.0f) hbPhase2 -= 1.0f;
-                    hb += std::sin(hbPhase2 * TAU) * dEnv * 0.21f;
-                } else {
-                    hbPhase2 = 0.0f;
-                }
-                float hbOut = hb * heartbeatGain;
-                sfxBusL += hbOut;
-                sfxBusR += hbOut;
-            }
-
             // ---- 6. Off-Board Walking Footsteps (SFX Bus) ----
             if (target.walking && !target.bailed && target.speed > 0.35f) {
                 walkDist += target.speed * invSr;
@@ -1904,8 +1940,8 @@ struct AudioEngine::Impl {
             float dcR = flushDenorm(mixR - dcPrevInR + 0.9965f * dcPrevOutR);
             dcPrevInR = mixR; dcPrevOutR = dcR;
 
-            float finalL = std::tanh(dcL * 1.15f) * 0.96f * sMasterGain;
-            float finalR = std::tanh(dcR * 1.15f) * 0.96f * sMasterGain;
+            float finalL = std::tanh(dcL * 1.85f) * 0.96f * sMasterGain;
+            float finalR = std::tanh(dcR * 1.85f) * 0.96f * sMasterGain;
 
             if (channels >= 2) {
                 out[i * channels + 0] = finalL;
@@ -1977,12 +2013,31 @@ bool AudioEngine::init() {
     return true;
 }
 
+bool AudioEngine::initOffline(int rate) {
+    destroy();
+    Impl* im = new Impl();
+    im->pinkL.seed(0x19A4C731u);
+    im->pinkR.seed(0x8F23B61Du);
+    im->sampleRate = (float)rate;
+    im->reverb.init(im->sampleRate);
+    im->radio.init(im->sampleRate);
+    im->initialized = true;
+    im->offline = true;
+    im->updateControlCoeffs();
+    impl_ = im;
+    return true;
+}
+
+void AudioEngine::renderOffline(float* stereo, int frames) {
+    if (impl_ && impl_->offline) impl_->renderBlock(stereo, frames);
+}
+
 void AudioEngine::destroy() {
     if (!impl_) return;
     if (impl_->dev != 0) {
-        SDL_LockAudioDevice(impl_->dev);
+        if (impl_->dev) SDL_LockAudioDevice(impl_->dev);
         impl_->initialized = false;
-        SDL_UnlockAudioDevice(impl_->dev);
+        if (impl_->dev) SDL_UnlockAudioDevice(impl_->dev);
         SDL_CloseAudioDevice(impl_->dev);
         impl_->dev = 0;
     }
@@ -1991,23 +2046,23 @@ void AudioEngine::destroy() {
 }
 
 void AudioEngine::setMuted(bool muted) {
-    if (!impl_ || !impl_->initialized || impl_->dev == 0) return;
-    SDL_LockAudioDevice(impl_->dev);
+    if (!impl_ || !impl_->initialized || (impl_->dev == 0 && !impl_->offline)) return;
+    if (impl_->dev) SDL_LockAudioDevice(impl_->dev);
     impl_->userMuted = muted;
-    SDL_UnlockAudioDevice(impl_->dev);
+    if (impl_->dev) SDL_UnlockAudioDevice(impl_->dev);
 }
 
 void AudioEngine::playUiSound(int kind) {
-    if (!impl_ || !impl_->initialized || impl_->dev == 0) return;
-    SDL_LockAudioDevice(impl_->dev);
+    if (!impl_ || !impl_->initialized || (impl_->dev == 0 && !impl_->offline)) return;
+    if (impl_->dev) SDL_LockAudioDevice(impl_->dev);
     impl_->spawnUiVoice(kind);
-    SDL_UnlockAudioDevice(impl_->dev);
+    if (impl_->dev) SDL_UnlockAudioDevice(impl_->dev);
 }
 
 void AudioEngine::update(const AudioFrameState& state) {
-    if (!impl_ || !impl_->initialized || impl_->dev == 0) return;
+    if (!impl_ || !impl_->initialized || (impl_->dev == 0 && !impl_->offline)) return;
 
-    SDL_LockAudioDevice(impl_->dev);
+    if (impl_->dev) SDL_LockAudioDevice(impl_->dev);
 
     // Track which explicit one-shot event types arrived this frame (avoids double triggers)
     bool hasExplicit[32] = {};
@@ -2075,14 +2130,12 @@ void AudioEngine::update(const AudioFrameState& state) {
         }
 
         // Dramatic Slam Clinic / Slow-Mo Sub-Bass Drop on rising edge
-        bool enteringDramatic = (!prev.slowMoActive && state.slowMoActive) ||
-                                (!prev.bailed && state.bailed);
+        bool enteringDramatic = !prev.slowMoActive && state.slowMoActive;
         if (enteringDramatic && impl_->slowMoDropCooldown <= 0.0f) {
             impl_->slowMoDropEnv = 1.0f;
             impl_->slowMoDropTime = 0.0f;
             impl_->slowMoDropPhase = 0.0f;
             impl_->slowMoDropCooldown = 0.45f;
-            impl_->heartbeatTimer = 0.0f;
         }
 
         if (!state.airborne) {
@@ -2096,5 +2149,5 @@ void AudioEngine::update(const AudioFrameState& state) {
     impl_->prevState = impl_->target;
     impl_->hasPrevState = true;
 
-    SDL_UnlockAudioDevice(impl_->dev);
+    if (impl_->dev) SDL_UnlockAudioDevice(impl_->dev);
 }

@@ -82,6 +82,8 @@ struct App {
     float totalTime = 0.0f;
     bool running = true;
     bool audioReady = false;
+    std::string wavPath;            // scripted runs can write their sound into a file
+    std::vector<float> wavData;
     bool audioUnlocked = false;
 
     // Quick-key change tracking for persisting O/K/L/V/G/U/N cleanly
@@ -338,6 +340,11 @@ void runScriptFrame(App& app) {
             app.game.applySettings(app.settings);
         } else if (c.op == "look") {
             app.settings.graphics.filmLook = (int)num(c, 0, 1.0f);
+        } else if (c.op == "mix") {
+            // mix <music> <ambience> : bus volumes, for listening to one thing at a time
+            app.settings.audio.musicVolume = num(c, 0, 0.0f);
+            app.settings.audio.ambientVolume = num(c, 1, 0.0f);
+            app.game.applySettings(app.settings);
         } else if (c.op == "tod") {
             app.settings.gameplay.timeOfDay = (int)num(c, 0, 1.0f);
             app.game.applySettings(app.settings);
@@ -377,6 +384,19 @@ void runScriptFrame(App& app) {
     if (app.scriptPos >= app.script.size() && app.scriptShotPath.empty()) app.running = false;
 }
 #endif
+
+void writeWav(const std::string& path, const std::vector<float>& x, int rate) {
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return;
+    auto u32 = [f](unsigned v) { unsigned char b[4] = {(unsigned char)v, (unsigned char)(v >> 8), (unsigned char)(v >> 16), (unsigned char)(v >> 24)}; std::fwrite(b, 1, 4, f); };
+    auto u16 = [f](unsigned v) { unsigned char b[2] = {(unsigned char)v, (unsigned char)(v >> 8)}; std::fwrite(b, 1, 2, f); };
+    const unsigned bytes = (unsigned)x.size() * 2u;
+    std::fwrite("RIFF", 1, 4, f); u32(36u + bytes); std::fwrite("WAVEfmt ", 1, 8, f);
+    u32(16); u16(1); u16(2); u32((unsigned)rate); u32((unsigned)rate * 4u); u16(4); u16(16);
+    std::fwrite("data", 1, 4, f); u32(bytes);
+    for (float v : x) u16((unsigned)(int)std::lround(clampf(v, -1.0f, 1.0f) * 32767.0f) & 0xffffu);
+    std::fclose(f);
+}
 
 void tickFrame(void* arg) {
     App& app = *static_cast<App*>(arg);
@@ -591,6 +611,11 @@ void tickFrame(void* arg) {
     if (app.audioReady) {
         app.audio.setMuted(app.game.hudTelemetry().muted || app.settings.audio.muted);
         app.audio.update(replaying ? app.replay.audio() : app.game.audioState());
+        if (!app.wavPath.empty()) {
+            const size_t at = app.wavData.size();
+            app.wavData.resize(at + 735 * 2); // one 60 Hz frame
+            app.audio.renderOffline(&app.wavData[at], 735);
+        }
     }
 
     app.hudDt += frameDt; // scripted runs skip frames, the overlay still has to keep time
@@ -699,6 +724,8 @@ int main(int argc, char** argv) {
             app.screenshotPath = argv[++i];
             if (app.screenshotFrame <= 0) app.screenshotFrame = 3;
 #ifndef __EMSCRIPTEN__
+        } else if (std::strcmp(argv[i], "--wav") == 0 && i + 1 < argc) {
+            app.wavPath = argv[++i];
         } else if (std::strcmp(argv[i], "--script") == 0 && i + 1 < argc) {
             if (!loadScript(app, argv[++i])) std::fprintf(stderr, "Could not load script %s\n", argv[i]);
 #endif
@@ -894,7 +921,7 @@ int main(int argc, char** argv) {
         app.game.warpToDistrict(app.cliWarp - 1, app.world);
     }
     if (sdlHasAudio) {
-        app.audioReady = app.audio.init();
+        app.audioReady = app.wavPath.empty() ? app.audio.init() : app.audio.initOffline(44100);
         if (app.audioReady) {
             app.audio.setMuted(app.settings.audio.muted);
         }
@@ -917,6 +944,7 @@ int main(int argc, char** argv) {
         tickFrame(&app);
     }
 
+    if (!app.wavPath.empty()) writeWav(app.wavPath, app.wavData, 44100);
     if (app.audioReady) app.audio.destroy();
     app.hud.destroy();
     app.particles.destroy();

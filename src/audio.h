@@ -1,7 +1,7 @@
 // Pure C++17 procedural skateboarding DSP synthesizer (SDL2 AUDIO_F32SYS, 44.1kHz stereo).
 // Works identically on Native Linux, Windows MinGW, and Emscripten WebAudio with zero external audio files.
 // Features real-time stereo Schroeder tunnel reverb, 3 original procedural radio stations,
-// moving-car Doppler engine audio, Slam Clinic slow-mo sub-bass drop + heartbeat, multi-bus mixing,
+// moving-car Doppler engine audio, multi-bus mixing,
 // and 21 polyphonic procedural one-shot SFX voices.
 #pragma once
 
@@ -22,6 +22,8 @@ public:
     AudioEngine& operator=(const AudioEngine&) = delete;
 
     bool init();
+    bool initOffline(int rate);                     // no device: samples are fetched by hand
+    void renderOffline(float* stereo, int frames);
     void destroy();
     void update(const AudioFrameState& state);
     void setMuted(bool muted);
