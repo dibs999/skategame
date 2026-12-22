@@ -4,7 +4,7 @@ Ein Skateboard-Spiel in C++17 und OpenGL. Du steuerst das Board direkt mit der M
 flicken, Trick. Schauplatz ist Varnhaven, eine erfundene Hafenstadt mit zehn Bezirken und über hundert Street-Spots.
 
 KANTSTEIN steht in der Tradition der Flick-Skate-Spiele, ist aber ein eigenständiges Spiel: Name, Stadt,
-Figuren, Grafik und Musik sind eigene Arbeit.
+Figuren, Grafik und Musik sind eigene Arbeit; gemeinfreie Grundlagen (CC0) stehen in `CREDITS.md`.
 
 ## Steuerung
 
@@ -36,7 +36,7 @@ TASTATUR
 
 SPOTS
   Ueber die Stadt verteilt stehen gut hundert Spots, auf Minimap und Karte als kleine Quadrate.
-  Wer das Hindernis benutzt und dort eine Line ueber die Zielpunktzahl bringt, dem gehoert der Spot.
+  Wer das Hindernis benutzt und dort eine Line ueber die Zielpunktzahl bringt, dem gehoert der Spot. Kegel, Kartons und Muellsaecke lassen sich umfahren.
 ```
 
 ## Bauen
