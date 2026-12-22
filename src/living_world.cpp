@@ -1100,58 +1100,6 @@ void LivingWorld::initDefaultTrafficLanes(const World& world) {
     }
 }
 
-void LivingWorld::initDefaultAiPaths(const World& world) {
-    (void)world;
-    mAiPaths.clear();
-
-    auto addPath = [&](std::vector<Vec3> pts, float spd) {
-        RoadLane src;
-        src.waypoints = std::move(pts);
-        src.closed = true;
-        src.speed = spd;
-        LaneData ld;
-        buildLaneData(src, ld);
-        mAiPaths.push_back(std::move(ld));
-    };
-
-    // 1. Downtown Plaza Mid-North Flow Loop
-    addPath({
-        {-74.0f, 0.0f,  -6.0f}, {-22.0f, 0.0f,  -6.0f},
-        {-16.0f, 0.0f,  14.0f}, {-42.0f, 0.0f,  16.0f},
-        {-74.0f, 0.0f,  12.0f}
-    }, 6.4f);
-
-    // 2. Downtown East Promenade Loop
-    addPath({
-        {-40.0f, 0.0f,  28.0f}, {-10.0f, 0.0f,  28.0f},
-        { -8.0f, 0.0f,  64.0f}, {-40.0f, 0.0f,  64.0f}
-    }, 6.8f);
-
-    // 3. Kettle Bowls Street Plaza Cruise
-    addPath({
-        { 16.0f, 0.0f,   8.0f}, { 72.0f, 0.0f,   8.0f},
-        { 72.0f, 0.0f,  24.0f}, { 16.0f, 0.0f,  24.0f}
-    }, 6.6f);
-
-    // 4. Memorial Park Perimeter Cruise
-    addPath({
-        { 14.0f, 0.0f, -46.0f}, { 70.0f, 0.0f, -46.0f},
-        { 70.0f, 0.0f,  -4.0f}, { 14.0f, 0.0f,  -4.0f}
-    }, 6.0f);
-
-    // 5. Waterfront Promenade West-Pier Loop
-    addPath({
-        {-60.0f, 0.0f,  97.0f}, { 22.0f, 0.0f,  97.0f},
-        { 22.0f, 0.0f, 107.0f}, {-60.0f, 0.0f, 107.0f}
-    }, 7.1f);
-
-    // 6. Waterfront Marina East Beachfront Loop
-    addPath({
-        { 32.0f, 0.0f,  96.0f}, {132.0f, 0.0f,  96.0f},
-        {132.0f, 0.0f, 104.0f}, { 32.0f, 0.0f, 104.0f}
-    }, 6.9f);
-}
-
 void LivingWorld::initSeagulls() {
     struct GullDef {
         float cx, cz, rx, rz, y, bob, ang, spd, sc;
@@ -1288,47 +1236,8 @@ void LivingWorld::init(const World& world, const MaterialLibrary& mats) {
         }
     }
 
-    // 2) AI Skater Paths (from World or default Downtown / Memorial / Waterfront paths)
-    mAiPaths.clear();
-    for (const auto& path : world.aiSkaterPaths()) {
-        if (path.waypoints.size() >= 2) {
-            LaneData ld;
-            buildLaneData(path, ld);
-            if (ld.totalLen > 4.0f) mAiPaths.push_back(std::move(ld));
-        }
-    }
-    if (mAiPaths.empty()) {
-        initDefaultAiPaths(world);
-    }
-
-    mAiSkaterCount = 0;
-    if (!mAiPaths.empty()) {
-        const int nPaths = (int)mAiPaths.size();
-        mAiSkaterCount = MAX_AI_SKATERS;
-        for (int i = 0; i < MAX_AI_SKATERS; ++i) {
-            int pIdx = i % nPaths;
-            const auto& path = mAiPaths[(size_t)pIdx];
-            AiSkater& ai = mAiSkaters[i];
-            ai.pathIdx = pIdx;
-            ai.dist = ((float)((i / nPaths) * 2 + 1) / (float)(2 * std::max(1, (MAX_AI_SKATERS + nPaths - 1) / nPaths))) * path.totalLen;
-            ai.baseSpeed = clampf(path.speed * (0.88f + 0.06f * (float)(i % 4)), 5.0f, 8.2f);
-            ai.speed = ai.baseSpeed;
-            ai.outfitIdx = i % 4;
-            ai.deckIdx = (i * 3 + 1) % 4;
-            ai.airH = 0.0f;
-            ai.airVel = 0.0f;
-            ai.animPhase = i * 1.7f;
-            ai.trickCooldown = 1.6f + (float)i * 0.85f;
-            ai.carvePhase = i * 1.25f;
-            ai.carveWidth = 0.36f + 0.08f * (float)(i % 3);
-            ai.carveFreq = 0.95f + 0.16f * (float)(i % 4);
-
-            sampleLane(path, ai.dist, ai.pos, ai.dir);
-            float gy = world.supportHeight(ai.pos.x, ai.pos.z, ai.pos.y + 1.5f);
-            ai.pos.y = clampf(gy, -0.05f, 30.0f);
-            ai.yaw = yawFromDir(ai.dir);
-        }
-    }
+    // 2) People around the player
+    mCrowd.init(world);
 
     // 3) Cache Observatory Hill Hill Bomb Gates & V4 Discoverable Secret Spots
     mRaceGates = world.deathraceGates();
@@ -1362,11 +1271,10 @@ void LivingWorld::destroy() {
     mSecretDeck.destroy();
     mSecretAura.destroy();
     mTrafficLanes.clear();
-    mAiPaths.clear();
+    mCrowd.destroy();
     mRaceGates.clear();
     mSecretSpots.clear();
     mCarCount = 0;
-    mAiSkaterCount = 0;
     mGullCount = 0;
     mDropperActive = false;
     mActiveRaceGate = -1;
@@ -1378,20 +1286,14 @@ void LivingWorld::destroy() {
 // Runtime Simulation Update (Zero Heap Allocations!)
 // ============================================================================
 
-void LivingWorld::update(float dt, const World& world, const Vec3& playerPos,
-                         bool trafficEnabled, bool aiSkatersEnabled) {
+void LivingWorld::update(float dt, const World& world, const CrowdPlayer& player,
+                         bool trafficEnabled, bool peopleEnabled) {
     if (!mInitialized) return;
     dt = clampf(dt, 0.0f, 0.05f);
-
     mTrafficEnabled = trafficEnabled;
-    mAiSkatersEnabled = aiSkatersEnabled;
-
-    if (trafficEnabled) {
-        updateTraffic(dt, world, playerPos);
-    }
-    if (aiSkatersEnabled) {
-        updateAiSkaters(dt, world);
-    }
+    mAiSkatersEnabled = peopleEnabled;
+    if (trafficEnabled) updateTraffic(dt, world, player.pos);
+    mCrowd.update(dt, world, player, peopleEnabled);
     updateSeagulls(dt);
 }
 
@@ -1490,72 +1392,6 @@ void LivingWorld::updateTraffic(float dt, const World& world, const Vec3& player
 
         c.wheelSpin += (c.speed / std::max(0.15f, arch.wheelRadius)) * dt;
         if (c.wheelSpin > TAU * 100.0f) c.wheelSpin -= TAU * 100.0f;
-    }
-}
-
-void LivingWorld::updateAiSkaters(float dt, const World& world) {
-    if (mAiSkaterCount <= 0 || mAiPaths.empty()) return;
-
-    for (int i = 0; i < mAiSkaterCount; ++i) {
-        AiSkater& ai = mAiSkaters[i];
-        const LaneData& path = mAiPaths[(size_t)ai.pathIdx];
-
-        // Gentle cruise speed oscillation (simulating periodic pushes & coasts!)
-        ai.carvePhase += dt * ai.carveFreq;
-        float pushPulse = 0.90f + 0.14f * std::sin(ai.carvePhase * 0.7f + (float)i);
-        ai.speed = damp(ai.speed, ai.baseSpeed * pushPulse, 3.0f, dt);
-
-        ai.dist += ai.speed * dt;
-        if (path.totalLen > 1e-3f) {
-            if (path.closed) {
-                ai.dist = std::fmod(ai.dist, path.totalLen);
-                if (ai.dist < 0.0f) ai.dist += path.totalLen;
-            } else if (ai.dist >= path.totalLen) {
-                ai.dist -= path.totalLen;
-            }
-        }
-
-        Vec3 basePos, baseDir;
-        sampleLane(path, ai.dist, basePos, baseDir);
-        Vec3 right(-baseDir.z, 0.0f, baseDir.x);
-
-        // Smooth skate carving offset across the plaza/promenade
-        float carveOff = std::sin(ai.carvePhase) * ai.carveWidth;
-        float carveSlope = std::cos(ai.carvePhase) * ai.carveWidth * ai.carveFreq / std::max(2.0f, ai.speed);
-        Vec3 targetPos = basePos + right * carveOff;
-
-        // Ground height tracking
-        float gy = world.supportHeight(targetPos.x, targetPos.z, ai.pos.y + 1.5f);
-        gy = clampf(gy, -0.05f, 30.0f);
-
-        ai.pos.x = targetPos.x;
-        ai.pos.z = targetPos.z;
-        ai.pos.y = (dt > 0.0f) ? damp(ai.pos.y, gy, 16.0f, dt) : gy;
-
-        Vec3 travelDir = (baseDir + right * clampf(carveSlope, -0.35f, 0.35f)).normalized();
-        ai.dir = travelDir;
-        float targetYaw = yawFromDir(travelDir);
-        ai.yaw = (dt > 0.0f) ? dampAngle(ai.yaw, targetYaw, 10.0f, dt) : targetYaw;
-
-        // Periodic smooth flatground ollies / kickflips!
-        if (ai.airH <= 0.001f && ai.airVel <= 0.0f) {
-            ai.trickCooldown -= dt;
-            if (ai.trickCooldown <= 0.0f) {
-                ai.airVel = 3.55f + 0.35f * (float)((i * 7 + (int)ai.animPhase) % 3);
-                ai.trickCooldown = 2.8f + 0.9f * (float)((i * 5 + (int)(ai.carvePhase * 2.0f)) % 5);
-            }
-        } else {
-            ai.airVel -= 14.8f * dt;
-            ai.airH += ai.airVel * dt;
-            if (ai.airH <= 0.0f) {
-                ai.airH = 0.0f;
-                ai.airVel = 0.0f;
-            }
-        }
-
-        // Advance push / trick animation phase
-        ai.animPhase += dt * (ai.speed * 0.48f + (ai.airH > 0.02f ? 3.2f : 0.0f));
-        if (ai.animPhase > 10000.0f) ai.animPhase -= 10000.0f;
     }
 }
 
@@ -1899,17 +1735,8 @@ void LivingWorld::collectDrawItems(const MaterialLibrary& mats,
         }
     }
 
-    // ------------------------------------------------------------------------
-    // 2. Ambient AI Skaters (6 Skaters via lightweight SkaterModel LOD rig)
-    // ------------------------------------------------------------------------
-    if (mAiSkatersEnabled && mAiSkaterCount > 0) {
-        for (int i = 0; i < mAiSkaterCount; ++i) {
-            const AiSkater& ai = mAiSkaters[i];
-            skaterModel.collectAiSkaterItems(ai.pos, ai.yaw, ai.speed, ai.airH,
-                                             ai.animPhase, ai.outfitIdx, ai.deckIdx,
-                                             mats, outItems);
-        }
-    }
+    // 2. People
+    if (mAiSkatersEnabled) mCrowd.collect(mats, outItems);
 
     // ------------------------------------------------------------------------
     // 3. Soaring Waterfront Seagulls (14 Animated Flapping Gulls)
@@ -2156,15 +1983,10 @@ void LivingWorld::fillMinimapBlips(const World& world, const Vec3& playerPos,
         }
     }
 
-    // Priority 5: Ambient AI Skaters -> kind = 1
+    // Priority 5: other skaters -> kind = 1
     if (mAiSkatersEnabled) {
-        for (int i = 0; i < mAiSkaterCount; ++i) {
-            const AiSkater& ai = mAiSkaters[i];
-            float dx = ai.pos.x - playerPos.x;
-            float dz = ai.pos.z - playerPos.z;
-            if (dx * dx + dz * dz <= 170.0f * 170.0f) {
-                pushBlip(ai.pos.x, ai.pos.z, 1);
-            }
+        for (int i = 0; i < mCrowd.count(); ++i) {
+            if (mCrowd.isSkater(i)) pushBlip(mCrowd.position(i).x, mCrowd.position(i).z, 1);
         }
     }
 

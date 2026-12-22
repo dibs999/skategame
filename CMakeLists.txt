@@ -23,6 +23,7 @@ set(SKATEGAME_SOURCES
     src/world_harbor_island.cpp
     src/world_northside.cpp
     src/living_world.cpp
+    src/crowd.cpp
     src/input.cpp
     src/flick_input.cpp
     src/tricks.cpp

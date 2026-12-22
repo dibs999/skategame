@@ -16,6 +16,7 @@
 #include "texgen.h"
 #include "world.h"
 #include "skater_model.h"
+#include "crowd.h"
 
 struct SkitchCarInfo {
     bool found = false;
@@ -30,8 +31,9 @@ class LivingWorld {
 public:
     void init(const World& world, const MaterialLibrary& mats);
     void destroy();
-    void update(float dt, const World& world, const Vec3& playerPos,
-                bool trafficEnabled, bool aiSkatersEnabled);
+    void update(float dt, const World& world, const CrowdPlayer& player,
+                bool trafficEnabled, bool peopleEnabled);
+    Crowd& crowd() { return mCrowd; }
 
     SkitchCarInfo findSkitchCar(const Vec3& pos, const Vec3& fwd, float maxDist = 4.6f) const;
     bool getCarRearBumper(int carIdx, Vec3& outPos, Vec3& outDir, float& outSpeed) const;
@@ -56,7 +58,6 @@ public:
 private:
     static constexpr int MAX_CARS = 10;
     static constexpr int CAR_STYLE_COUNT = 3; // 0=Hatchback/Sedan, 1=Surf-Van, 2=Pickup Truck
-    static constexpr int MAX_AI_SKATERS = 6;
     static constexpr int MAX_SEAGULLS = 14;
     static constexpr int DROPPER_KIND_COUNT = 5; // 0=Kicker, 1=Quarterpipe, 2=Flatbar, 3=Ledge, 4=Funbox
 
@@ -114,25 +115,6 @@ private:
         mutable float honkCooldown = 0.0f;
     };
 
-    struct AiSkater {
-        int pathIdx = 0;
-        float dist = 0.0f;
-        float baseSpeed = 6.2f;
-        float speed = 6.2f;
-        int outfitIdx = 0;
-        int deckIdx = 0;
-        Vec3 pos{0.0f, 0.0f, 0.0f};
-        Vec3 dir{1.0f, 0.0f, 0.0f};
-        float yaw = 0.0f;
-        float airH = 0.0f;
-        float airVel = 0.0f;
-        float animPhase = 0.0f;
-        float trickCooldown = 2.0f;
-        float carvePhase = 0.0f;
-        float carveWidth = 0.55f;
-        float carveFreq = 1.1f;
-    };
-
     struct Seagull {
         Vec3 center{0.0f, 15.0f, 0.0f};
         float radiusX = 20.0f;
@@ -154,18 +136,15 @@ private:
     bool mInitialized = false;
     bool mTrafficEnabled = true;
     bool mAiSkatersEnabled = true;
+    Crowd mCrowd;
 
     VehicleArchetype mCarStyles[CAR_STYLE_COUNT];
     std::vector<LaneData> mTrafficLanes;
-    std::vector<LaneData> mAiPaths;
     std::vector<RaceGate> mRaceGates;
     std::vector<SecretSpot> mSecretSpots;
 
     TrafficCar mCars[MAX_CARS];
     int mCarCount = 0;
-
-    AiSkater mAiSkaters[MAX_AI_SKATERS];
-    int mAiSkaterCount = 0;
 
     Seagull mGulls[MAX_SEAGULLS];
     int mGullCount = 0;
@@ -207,10 +186,8 @@ private:
     void buildSecretCollectibleMeshes();
 
     void initDefaultTrafficLanes(const World& world);
-    void initDefaultAiPaths(const World& world);
     void initSeagulls();
 
     void updateTraffic(float dt, const World& world, const Vec3& playerPos);
-    void updateAiSkaters(float dt, const World& world);
     void updateSeagulls(float dt);
 };

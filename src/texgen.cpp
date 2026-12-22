@@ -3349,7 +3349,8 @@ static void loadOrBuildHoodies(Scratch& s, const char* assetDir, Material outHoo
     for (int y = 0; y < mh; y++) {
         const unsigned char* row = px + (size_t)(y * step) * (size_t)w * 4u;
         for (int x = 0; x < mw; x++) {
-            const unsigned char* p = row + (size_t)(x * step) * 4u;
+            const unsigned char* p = px + ((size_t)((y * step * 3) % h) * (size_t)w + (size_t)((x * step * 3) % w)) * 4u;
+            (void)row;
             float lum = (0.299f * p[0] + 0.587f * p[1] + 0.114f * p[2]) * inv255;
             s.height[(size_t)y * mw + x] = lum;
             sumLuma += (double)lum;
@@ -3396,14 +3397,14 @@ static void loadOrBuildHoodies(Scratch& s, const char* assetDir, Material outHoo
             Vec3 base = inBand ? sp.accent : (inTrim ? sp.trim : sp.main);
             for (int x = 0; x < w; x++) {
                 int idx = y * w + x;
-                const unsigned char* p = px + (size_t)idx * 4u;
+                const unsigned char* p = px + ((size_t)((y * 3) % h) * (size_t)w + (size_t)((x * 3) % w)) * 4u;
                 float lum = (0.299f * p[0] + 0.587f * p[1] + 0.114f * p[2]) * inv255;
-                float weaveMod = clampf(1.0f + (lum - meanLuma) * 1.35f, 0.55f, 1.35f);
+                float weaveMod = clampf(1.0f + (lum - meanLuma) * 0.75f, 0.72f, 1.22f);
                 if (isRib) weaveMod *= ribRow[x];
                 s.setAlbedo(idx, base * weaveMod);
             }
         }
-        outHoodies[k] = makeMat(uploadAlbedo(s.albedo, w, h), sharedNorm, sharedOrm, 0.88f, 0.0f, 0.78f);
+        outHoodies[k] = makeMat(uploadAlbedo(s.albedo, w, h), sharedNorm, sharedOrm, 0.90f, 0.0f, 0.30f);
     }
     stbi_image_free(px);
 }
@@ -3466,7 +3467,7 @@ static void loadOrBuildPants(Scratch& s, const char* assetDir, Material outPants
         for (int x = 0; x < w; x++) {
             int idx = y * w + x;
             float u = x * invW;
-            const unsigned char* p = px + (size_t)idx * 4u;
+            const unsigned char* p = px + ((size_t)((y * 3) % h) * (size_t)w + (size_t)((x * 3) % w)) * 4u;
             Vec3 c(p[0] * inv255 * kneeLift, p[1] * inv255 * kneeLift, p[2] * inv255 * kneeLift);
             if (dash && (std::fabs(u - 0.028f) < 0.0045f || std::fabs(u - 0.052f) < 0.0045f)) {
                 c = rgb(198, 142, 66);
@@ -3474,7 +3475,7 @@ static void loadOrBuildPants(Scratch& s, const char* assetDir, Material outPants
             s.setAlbedo(idx, c);
         }
     }
-    outPants[0] = makeMat(uploadAlbedo(s.albedo, w, h), sharedNorm, sharedOrm, 0.86f, 0.0f, 0.85f);
+    outPants[0] = makeMat(uploadAlbedo(s.albedo, w, h), sharedNorm, sharedOrm, 0.88f, 0.0f, 0.32f);
 
     struct RecolorSpec { Vec3 base; Vec3 stitch; float rough; float normStr; float contrast; };
     static const RecolorSpec RECOLORS[2] = {
@@ -3491,7 +3492,7 @@ static void loadOrBuildPants(Scratch& s, const char* assetDir, Material outPants
             for (int x = 0; x < w; x++) {
                 int idx = y * w + x;
                 float u = x * invW;
-                const unsigned char* p = px + (size_t)idx * 4u;
+                const unsigned char* p = px + ((size_t)((y * 3) % h) * (size_t)w + (size_t)((x * 3) % w)) * 4u;
                 float lum = (0.299f * p[0] + 0.587f * p[1] + 0.114f * p[2]) * inv255;
                 float twillMod = clampf(1.0f + (lum - meanLuma) * rc.contrast, 0.55f, 1.40f);
                 Vec3 c = rc.base * (twillMod * kneeLift);
@@ -3501,7 +3502,7 @@ static void loadOrBuildPants(Scratch& s, const char* assetDir, Material outPants
                 s.setAlbedo(idx, c);
             }
         }
-        outPants[k + 1] = makeMat(uploadAlbedo(s.albedo, w, h), sharedNorm, sharedOrm, rc.rough, 0.0f, rc.normStr);
+        outPants[k + 1] = makeMat(uploadAlbedo(s.albedo, w, h), sharedNorm, sharedOrm, rc.rough, 0.0f, rc.normStr * 0.4f);
     }
     stbi_image_free(px);
 }

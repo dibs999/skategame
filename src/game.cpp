@@ -508,6 +508,19 @@ void Game::updateActiveMode(float rawDt, const World& world) {
 }
 
 bool Game::checkTrafficCollision(const World& world, LivingWorld* living) {
+    // People: a light touch pushes both apart, running somebody over throws both off
+    if (living && !m_dropperActive && m_state != S_BAIL) {
+        float hit = 0.0f;
+        if (living->crowd().collide(m_pos, m_vel, 0.30f, hit) && hit > 1.2f) {
+            if (hit > 5.5f && m_state != S_WALK) {
+                triggerBail("RAN INTO SOMEONE", m_vel.normalized(), world);
+                return true;
+            }
+            m_landingSquatVel += 1.5f;
+            m_camera.addShake(0.10f);
+            emitAudio(AUD_CATCH, 0.5f);
+        }
+    }
     if (!living || !m_trafficEnabled || m_skitching || m_skitchImmunityTimer > 0.0f || m_dropperActive) {
         return false;
     }
@@ -1884,10 +1897,12 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
 void Game::triggerBail(const char* reason, const Vec3& impactDir, const World& world) {
     if (m_state == S_BAIL) return;
     Mat4 bm = computeBoardMatrix(world);
+    const Vec3 bodyUp = (m_state == S_AIR) ? m_airUp : m_supNormal;
     m_state = S_BAIL;
     m_bailPose = BAIL_RAGDOLL;
     m_ragdoll.spawn(m_pos, m_vel, m_yaw, m_bodyYaw, m_crouchVis, bm,
-                    impactDir, m_fallStartY, reason, m_rng);
+                    impactDir, m_fallStartY, reason, m_rng, effectiveGoofy(),
+                    bodyUp);
     m_line.onBail();
 
     m_grindEdge = -1;
@@ -1908,7 +1923,6 @@ void Game::triggerBail(const char* reason, const Vec3& impactDir, const World& w
 
     float slamPower = clampf(m_vel.len() / 14.0f, 0.45f, 1.2f);
     m_camera.addShake(0.65f + slamPower * 0.45f);
-    m_camera.addFlash(0.45f);
     emitDust(m_pos, 14, 2.4f, m_vel * 0.25f);
     emitAudio(AUD_BAIL_IMPACT, slamPower);
 
@@ -3453,7 +3467,7 @@ void Game::updateBail(float dt, const World& world) {
     }
     if (imp.boneCracked) {
         emitAudio(AUD_BONE_CRACK, 1.0f);
-        m_camera.addFlash(0.28f);
+        m_camera.addShake(0.5f);
         if (m_slowMoTimer < 0.15f) m_slowMoTimer = 0.28f;
     }
     if (imp.boardBounced) {

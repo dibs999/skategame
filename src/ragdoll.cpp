@@ -279,7 +279,8 @@ void RagdollSim::applyDamage(int zone, float impactSpeed, float zoneMul,
 
 void RagdollSim::spawn(const Vec3& skaterPos, const Vec3& skaterVel, float yaw, float bodyYaw,
                        float crouch, const Mat4& boardMat, const Vec3& impactDir,
-                       float fallStartY, const std::string& reason, unsigned seed) {
+                       float fallStartY, const std::string& reason, unsigned seed,
+                       bool goofy, const Vec3& bodyUp) {
     reset();
     m_active = true;
     m_pose.active = true;
@@ -288,26 +289,33 @@ void RagdollSim::spawn(const Vec3& skaterPos, const Vec3& skaterVel, float yaw, 
     m_fallStartY = std::max(fallStartY, skaterPos.y);
     m_fallDist = std::max(0.0f, m_fallStartY - skaterPos.y);
 
-    Vec3 fwd = fwdFromYaw(bodyYaw);
-    Vec3 rgt = rightFromYaw(bodyYaw);
-    Vec3 up{0.0f, 1.0f, 0.0f};
+    // Start in the stance the rider is actually in: feet along the board, chest turned to the
+    // side, left foot in front for regular. Otherwise the body visibly snaps when the fall starts.
+    Vec3 up = (bodyUp.len2() > 0.25f) ? Vec3(0, 1, 0).lerp(bodyUp.normalized(), 0.75f).normalized() : Vec3(0, 1, 0);
+    Vec3 along = fwdFromYaw(bodyYaw);
+    along = (along - up * along.dot(up)).normalized();
+    const Vec3 side = along.cross(up).normalized();
+    const float chestSign = goofy ? -1.0f : 1.0f;
+    const Vec3 fwd = (along * 0.38f + side * (chestSign * 0.92f)).normalized(); // where the chest points
+    const Vec3 rgt = fwd.cross(up).normalized();
 
-    float hipH = 0.88f - crouch * 0.24f;
+    float hipH = 0.86f - crouch * 0.24f;
     Vec3 pelvis = skaterPos + up * hipH;
-    Vec3 spine  = pelvis + up * 0.21f + fwd * 0.02f;
-    Vec3 chest  = spine  + up * 0.22f + fwd * 0.02f;
-    Vec3 neck   = chest  + up * 0.10f + fwd * 0.01f;
-    Vec3 head   = neck   + up * 0.14f;
-    Vec3 shoL   = chest - rgt * 0.20f - up * 0.02f;
-    Vec3 elbL   = shoL  - rgt * 0.14f - up * 0.24f + fwd * 0.05f;
-    Vec3 handL  = elbL  - rgt * 0.08f - up * 0.21f + fwd * 0.13f;
-    Vec3 shoR   = chest + rgt * 0.20f - up * 0.02f;
-    Vec3 elbR   = shoR  + rgt * 0.14f - up * 0.24f + fwd * 0.05f;
-    Vec3 handR  = elbR  + rgt * 0.08f - up * 0.21f + fwd * 0.13f;
-    Vec3 kneeL  = pelvis - rgt * 0.11f - up * 0.40f + fwd * 0.10f;
-    Vec3 footL  = skaterPos + fwd * 0.20f - rgt * 0.08f + up * 0.08f;
-    Vec3 kneeR  = pelvis + rgt * 0.11f - up * 0.40f - fwd * 0.05f;
-    Vec3 footR  = skaterPos - fwd * 0.20f + rgt * 0.08f + up * 0.08f;
+    Vec3 spine  = pelvis + up * 0.21f + fwd * 0.03f;
+    Vec3 chest  = spine  + up * 0.21f + fwd * 0.05f;
+    Vec3 neck   = chest  + up * 0.10f + fwd * 0.02f;
+    Vec3 head   = neck   + up * 0.14f + along * 0.02f;
+    Vec3 shoL   = chest - rgt * 0.19f - up * 0.02f;
+    Vec3 elbL   = shoL  - rgt * 0.19f - up * 0.19f + fwd * 0.04f;
+    Vec3 handL  = elbL  - rgt * 0.12f - up * 0.13f + fwd * 0.17f;
+    Vec3 shoR   = chest + rgt * 0.19f - up * 0.02f;
+    Vec3 elbR   = shoR  + rgt * 0.19f - up * 0.19f + fwd * 0.04f;
+    Vec3 handR  = elbR  + rgt * 0.12f - up * 0.13f + fwd * 0.17f;
+    const float front = goofy ? -1.0f : 1.0f; // +1: the left foot is the front foot
+    Vec3 footL  = skaterPos + along * (0.21f * front) + up * 0.09f;
+    Vec3 footR  = skaterPos - along * (0.21f * front) + up * 0.09f;
+    Vec3 kneeL  = (pelvis - rgt * 0.10f).lerp(footL, 0.50f) + fwd * (0.10f + crouch * 0.14f);
+    Vec3 kneeR  = (pelvis + rgt * 0.10f).lerp(footR, 0.50f) + fwd * (0.10f + crouch * 0.14f);
 
     // Exact enum order of RagdollJoint (15 joints)
     Vec3 initPos[RJ_COUNT] = {
@@ -324,12 +332,14 @@ void RagdollSim::spawn(const Vec3& skaterPos, const Vec3& skaterVel, float yaw, 
         0.09f, 0.08f,
         0.09f, 0.08f
     };
+    // Inverse of real segment masses (trunk about half the body), so the torso drags the limbs
+    // along and not the other way round
     float invMasses[RJ_COUNT] = {
-        0.55f, 0.65f, 0.60f, 0.90f, 0.85f,
-        0.95f, 1.15f, 1.35f,
-        0.95f, 1.15f, 1.35f,
-        0.95f, 1.15f,
-        0.95f, 1.15f
+        0.34f, 0.36f, 0.32f, 0.80f, 0.70f,
+        0.80f, 1.60f, 2.30f,
+        0.80f, 1.60f, 2.30f,
+        0.62f, 1.10f,
+        0.62f, 1.10f
     };
     int zones[RJ_COUNT] = {
         1, 1, 1, 0, 0,
@@ -341,8 +351,12 @@ void RagdollSim::spawn(const Vec3& skaterPos, const Vec3& skaterVel, float yaw, 
 
     // Realistic forward-pitch tumble angular kick around COM
     float initDt = 1.0f / 120.0f;
-    Vec3 tumbleAxis = rgt * randRange(m_seed, 0.8f, 1.45f) + fwd * randRange(m_seed, -0.45f, 0.45f);
-    float tumbleRate = clampf(skaterVel.len() * 0.46f + 2.4f, 2.4f, 9.0f);
+    // The board stops, the body keeps going: topple over the travel direction
+    Vec3 travel{skaterVel.x, 0.0f, skaterVel.z};
+    travel = (travel.len2() > 0.3f) ? travel.normalized() : along;
+    Vec3 tumbleAxis = travel.cross(Vec3(0, 1, 0)) * -1.0f * randRange(m_seed, 0.8f, 1.1f)
+                    + Vec3(0, 1, 0) * randRange(m_seed, -0.35f, 0.35f);
+    float tumbleRate = clampf(skaterVel.len() * 0.34f + 0.8f, 0.8f, 6.0f);
 
     for (int i = 0; i < RJ_COUNT; i++) {
         m_nodes[i].pos = initPos[i];
@@ -352,11 +366,11 @@ void RagdollSim::spawn(const Vec3& skaterPos, const Vec3& skaterVel, float yaw, 
 
         Vec3 rel = initPos[i] - pelvis;
         Vec3 angV = tumbleAxis.cross(rel) * tumbleRate;
-        Vec3 kick = impactDir * randRange(m_seed, 0.9f, 2.3f);
-        Vec3 jitter(randRange(m_seed, -0.55f, 0.55f),
-                    randRange(m_seed, 0.45f, 1.65f),
-                    randRange(m_seed, -0.55f, 0.55f));
-        Vec3 v0 = skaterVel * 0.94f + angV + kick + jitter;
+        // One push for the whole body plus a little per joint
+        Vec3 jitter(randRange(m_seed, -0.25f, 0.25f),
+                    randRange(m_seed, -0.15f, 0.30f),
+                    randRange(m_seed, -0.25f, 0.25f));
+        Vec3 v0 = skaterVel * 0.96f + angV + impactDir * 0.8f + jitter;
         m_nodes[i].prev = initPos[i] - v0 * initDt;
     }
 
@@ -373,7 +387,7 @@ void RagdollSim::spawn(const Vec3& skaterPos, const Vec3& skaterVel, float yaw, 
 
     m_bailScore = 150 + (int)(skaterVel.len() * 28.0f);
     m_pose.impactIntensity = 1.0f;
-    m_pose.impactFlash = 0.65f;
+    m_pose.impactFlash = 0.0f;
 }
 
 void RagdollSim::syncPose() {
@@ -403,12 +417,12 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
     m_pose.impactFlash     = dampf(m_pose.impactFlash,     0.0f, 6.5f, dt);
 
     // Bail pose aerodynamic drag & bounce tuning
-    float airDrag = 0.14f;
-    float bounceBase = 0.24f;
-    if (pose == BAIL_TORPEDO)           { airDrag = 0.04f; bounceBase = 0.20f; }
-    else if (pose == BAIL_SPREAD_EAGLE) { airDrag = 0.48f; bounceBase = 0.18f; }
-    else if (pose == BAIL_CANNONBALL)   { airDrag = 0.09f; bounceBase = 0.44f; }
-    else if (pose == BAIL_JUDO)         { airDrag = 0.16f; bounceBase = 0.28f; }
+    float airDrag = 0.05f;
+    float bounceBase = 0.10f;   // bodies do not bounce much
+    if (pose == BAIL_TORPEDO)           { airDrag = 0.02f; bounceBase = 0.10f; }
+    else if (pose == BAIL_SPREAD_EAGLE) { airDrag = 0.30f; bounceBase = 0.12f; }
+    else if (pose == BAIL_CANNONBALL)   { airDrag = 0.04f; bounceBase = 0.32f; }
+    else if (pose == BAIL_JUDO)         { airDrag = 0.06f; bounceBase = 0.14f; }
 
     Vec3 tFwd, tUp, tRgt;
     solveTorsoFrame(tFwd, tUp, tRgt);
@@ -432,7 +446,27 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
         totalSpeed += vel.len();
 
         Vec3 poseForce{0.0f, 0.0f, 0.0f};
-        if (pose == BAIL_CANNONBALL) {
+        if (pose == BAIL_RAGDOLL) {
+            // Reflexes: hands go out towards the ground that is coming, the head stays off it and
+            // the knees bend. They tire quickly, then the body is limp.
+            const float alert = clampf(1.6f - m_elapsed * 0.55f, 0.0f, 1.0f) * (m_brokenBones > 1 ? 0.35f : 1.0f);
+            if (alert > 0.01f) {
+                Vec3 to = comVel.len2() > 1.0f ? comVel.normalized() : Vec3(0, -1, 0);
+                to = (to + Vec3(0.0f, -0.55f, 0.0f)).normalized();
+                const float k = (airborne ? 17.0f : 7.0f) * alert;
+                if (i == RJ_HAND_L || i == RJ_HAND_R) {
+                    const float sgn = (i == RJ_HAND_L) ? -1.0f : 1.0f;
+                    const Vec3 want = chest + to * 0.46f + tRgt * (sgn * 0.20f);
+                    poseForce = (want - n.pos) * (k * 2.6f);
+                } else if (i == RJ_HEAD) {
+                    poseForce = (tUp * 0.7f - to * 0.5f) * (k * 0.5f);
+                } else if (i == RJ_KNEE_L || i == RJ_KNEE_R) {
+                    poseForce = tFwd * (k * 0.45f);
+                } else if (i == RJ_FOOT_L || i == RJ_FOOT_R) {
+                    poseForce = -tFwd * (k * 0.25f);
+                }
+            }
+        } else if (pose == BAIL_CANNONBALL) {
             if (i != RJ_PELVIS && i != RJ_SPINE && i != RJ_CHEST) {
                 poseForce = (pelvis + tFwd * 0.12f - n.pos) * 24.0f;
             }
@@ -499,6 +533,20 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
         solveJointLimits();
     }
 
+    // Soft tissue: neighbouring joints lose relative speed, which stops limbs from flailing on
+    // like chains and kills solver jitter once the body lies still
+    {
+        const float c = 1.0f - std::exp(-5.5f * dt);
+        for (int i = 0; i < 14 && i < (int)m_constraints.size(); i++) {
+            Node& na = m_nodes[m_constraints[i].a];
+            Node& nb = m_nodes[m_constraints[i].b];
+            const Vec3 dv = (nb.pos - nb.prev) - (na.pos - na.prev);
+            const float w = na.invMass + nb.invMass;
+            na.prev -= dv * (c * na.invMass / w);
+            nb.prev += dv * (c * nb.invMass / w);
+        }
+    }
+
     // 3. Joint Sphere Collisions + 12 Limb Capsule-vs-World Collisions (Stair/Ledge Tumbling!)
     float frameMaxImpact = 0.0f;
 
@@ -507,29 +555,28 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
         Node& n = m_nodes[i];
         Vec3 vel = (n.pos - n.prev) * (1.0f / dt);
 
-        // Ground / ramp / stair / bowl / culvert support
-        SupportInfo sup = world.supportInfo(n.pos.x, n.pos.z, n.pos.y + 0.55f);
-        float minY = sup.y + n.radius;
-        if (n.pos.y < minY) {
-            float vn = -vel.dot(sup.normal);
-            n.pos.y = minY;
-            if (vn > 0.45f) {
-                Vec3 vnVec = sup.normal * vn;
-                Vec3 vtVec = vel + vnVec;
-                // Surface-tuned sliding friction (grass/asphalt catch harder than smooth concrete)
-                float fric = (sup.surf == SURF_GRASS) ? 0.62f : (sup.surf == SURF_ASPHALT ? 0.72f : 0.78f);
-                Vec3 newVel = vtVec * fric + sup.normal * (vn * bounceBase);
-                n.prev = n.pos - newVel * dt;
-
-                if (vn > 2.6f) {
-                    float zMul = (n.zone == 0) ? 3.4f : (n.zone == 1 ? 2.6f : 2.3f);
-                    applyDamage(n.zone, vn, zMul, n.pos, out, frameMaxImpact);
-                }
-            } else {
-                // Sliding & rolling friction on ground / sloped stairs
-                Vec3 newVel = vel * (sup.normal.y < 0.92f ? 0.92f : 0.84f);
-                newVel.y = std::max(0.0f, newVel.y);
-                n.prev = n.pos - newVel * dt;
+        // Ground, ramps, stairs. Dry friction: the slide decelerates at mu * g no matter how fast
+        // it is, a hard hit scrubs more because it presses harder.
+        SupportInfo sup = world.supportInfo(n.pos.x, n.pos.z, n.pos.y);
+        const float pen = (sup.y + n.radius - n.pos.y) * std::max(sup.normal.y, 0.25f);
+        if (pen > 0.0f) {
+            const bool fromAbove = n.prev.y - n.radius > sup.y - 0.03f;
+            n.pos += sup.normal * (fromAbove ? pen : std::min(pen, 0.030f));
+            const float vn = -vel.dot(sup.normal);
+            Vec3 vt = vel + sup.normal * vn;
+            float mu = 0.52f;
+            if (sup.surf == SURF_ASPHALT)    mu = 0.66f;
+            else if (sup.surf == SURF_GRASS) mu = 0.80f;
+            else if (sup.surf == SURF_WOOD)  mu = 0.38f;
+            const float vtLen = vt.len();
+            const float grip = mu * (std::max(vn, 0.0f) + RAG_GRAV * dt * 1.4f);
+            vt = (vtLen > 1e-4f) ? vt * (std::max(0.0f, vtLen - grip) / vtLen) : vt;
+            const float bounce = (vn > 1.2f) ? vn * bounceBase : 0.0f;
+            const Vec3 newVel = (vn > 0.0f) ? vt + sup.normal * bounce : vt - sup.normal * vn;
+            n.prev = n.pos - newVel * dt;
+            if (vn > 2.8f) {
+                float zMul = (n.zone == 0) ? 3.4f : (n.zone == 1 ? 2.6f : 2.3f);
+                applyDamage(n.zone, vn, zMul, n.pos, out, frameMaxImpact);
             }
         }
 
@@ -562,9 +609,10 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
             Vec3 pVel = (p - pPrev) * (1.0f / dt);
 
             // Heightfield / stair-step support check
-            SupportInfo sup = world.supportInfo(p.x, p.z, p.y + 0.45f);
+            SupportInfo sup = world.supportInfo(p.x, p.z, p.y);
             float penY = (sup.y + cap.radius) - p.y;
             if (penY > 0.002f) {
+                if (pPrev.y - cap.radius < sup.y - 0.03f) penY = std::min(penY, 0.025f);
                 float denom = wa * wa + wb * wb;
                 na.pos.y += penY * (wa / denom);
                 nb.pos.y += penY * (wb / denom);
@@ -694,7 +742,7 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
 
     // Track settle timer
     float avgSpd = totalSpeed / (float)RJ_COUNT;
-    if (avgSpd < 0.85f && m_elapsed > 0.75f) m_settledTime += dt;
+    if (avgSpd < 0.55f && m_elapsed > 0.75f) m_settledTime += dt;
     else m_settledTime = 0.0f;
 
     (void)chest;

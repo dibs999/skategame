@@ -2047,8 +2047,8 @@ void buildSkinnedHeadAndNeckGeometry(SkinnedMeshBuilder& mb, int slices = 32, in
             // ---- 1. Continuous Anatomical Neck Cylinder (athletic thickness, centered cleanly into collar!) ----
             float tn = clampf((y - (-0.162f)) / 0.072f, 0.0f, 1.0f);
             float collarFlare = 1.0f + 0.15f * (1.0f - smoothstep(0.0f, 0.55f, tn));
-            float neckRx = 0.059f * collarFlare;
-            float neckRz = 0.057f * collarFlare;
+            float neckRx = 0.053f * collarFlare;
+            float neckRz = 0.049f * collarFlare;
             float neckCx = lerpf(-0.006f, -0.009f, tn);
             // Subtle sternocleidomastoid V-muscles & throat contour
             float scm = std::exp(-std::pow((std::fabs(alpha) - 0.72f) * 3.0f, 2.0f)) * std::sin(tn * PI);
@@ -2119,7 +2119,7 @@ void buildSkinnedHeadAndNeckGeometry(SkinnedMeshBuilder& mb, int slices = 32, in
                              std::exp(-std::pow((std::fabs(alpha) - 0.135f) * 12.5f, 2.0f)) * frontMask;
             float underNose = std::exp(-std::pow((y + 0.040f) * 115.0f, 2.0f)) *
                               std::exp(-std::pow(alpha * 8.2f, 2.0f)) * frontMask;
-            skullRx += 0.0105f * bridge + 0.0145f * noseTip + 0.0052f * nostrils - 0.0035f * underNose;
+            skullRx += 0.0062f * bridge + 0.0072f * noseTip + 0.0030f * nostrils - 0.0030f * underNose;
 
             // Sculpted Upper & Lower Lips + Mouth Line (y = -0.060 -> V = 0.355!)
             float lipW = std::exp(-std::pow(alpha * 4.4f, 2.0f)) * std::pow(frontMask, 3.0f);
@@ -2233,7 +2233,8 @@ void buildSkinnedHandsGeometry(SkinnedMeshBuilder& mb, const Mat4 bindPose[BONE_
         const int bFarm = isRight ? BONE_FOREARM_R : BONE_FOREARM_L;
         const float ts  = isRight ? 1.0f : -1.0f; // +Z thumb on Right hand, -Z on Left hand
 
-        auto xpt = [&](const Vec3& p) { return hm.transformPoint(p); };
+        constexpr float HAND_SCALE = 0.86f;
+        auto xpt = [&](const Vec3& p) { return hm.transformPoint(p * HAND_SCALE); };
         auto xdr = [&](const Vec3& d) { return safeNorm(hm.transformDir(d), d); };
 
         // 1. Wrist Bridge + Sculpted Cupped Palm
@@ -2253,8 +2254,8 @@ void buildSkinnedHandsGeometry(SkinnedMeshBuilder& mb, const Mat4 bindPose[BONE_
             rg.center = xpt({ps[i].cx, ps[i].y, 0.0f});
             rg.axisU = xdr({1, 0, 0});
             rg.axisV = xdr({0, 0, -1});
-            rg.rx = ps[i].rx;
-            rg.rz = ps[i].rz;
+            rg.rx = ps[i].rx * HAND_SCALE;
+            rg.rz = ps[i].rz * HAND_SCALE;
             rg.vCoord = lerpf(vMin, vMax, (float)i / 5.0f);
             rg.ao = ps[i].ao;
             rg.b0 = bHand; rg.b1 = bFarm;
@@ -2270,7 +2271,7 @@ void buildSkinnedHandsGeometry(SkinnedMeshBuilder& mb, const Mat4 bindPose[BONE_
             xpt({-0.033f, 0.085f, ts * 0.047f}),
             xpt({-0.044f, 0.105f, ts * 0.037f})
         };
-        std::vector<float> thumbRad = {0.0138f, 0.0115f, 0.0098f, 0.0076f};
+        std::vector<float> thumbRad = {0.0119f, 0.0099f, 0.0084f, 0.0065f};
         std::vector<int> bH(4, bHand);
         std::vector<float> w1(4, 1.0f), w0(4, 0.0f);
         mb.addTubePath(thumbPts, thumbRad, bH, bH, w1, w0, 6, true, {1, 1, 1}, 0.94f, uMin, uMax, vMin, vMax);
@@ -2278,7 +2279,7 @@ void buildSkinnedHandsGeometry(SkinnedMeshBuilder& mb, const Mat4 bindPose[BONE_
         // 3. Index, Middle, Ring & Pinky (4 distinct articulated fingers with natural relaxed grab curl!)
         const float fz[4]   = { ts * 0.027f, ts * 0.008f, -ts * 0.011f, -ts * 0.029f };
         const float flen[4] = { 0.98f,       1.06f,        0.97f,        0.78f       };
-        const float frad[4] = { 0.0096f,     0.0098f,      0.0090f,      0.0076f     };
+        const float frad[4] = { 0.0083f,     0.0084f,      0.0077f,      0.0065f     };
         for (int f = 0; f < 4; f++) {
             float L = flen[f];
             float curl = 1.0f + f * 0.08f;
@@ -4652,7 +4653,7 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
     float hipH = 0.845f
                - ollieCrouch * 0.27f - landSq * 0.28f - slideSquat * 0.28f - extraCrouch * 0.22f
                - airTuck * 0.44f - grabHipDrop - std::fabs(carve) * 0.075f * (1.0f - tuck * 0.5f)
-               - pushBlend * 0.115f - pushImp * 0.045f + std::sin(footShuf * PI) * 0.022f;
+               - pushBlend * 0.055f - pushImp * 0.020f + std::sin(footShuf * PI) * 0.022f;
     if (tuck > 0.01f)    hipH = lerpf(hipH, 0.43f, tuck);
     if (skitching)       hipH = 0.50f;
     if (standUp > 0.01f) hipH = lerpf(hipH, 0.40f, standUp);

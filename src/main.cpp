@@ -115,6 +115,7 @@ struct App {
     float titleTime = 0.0f;
     float hudDt = 0.0f;
     bool relCam = false;
+    int crowdCam = -1;
     Vec3 relCamOff;
 };
 
@@ -306,6 +307,10 @@ void runScriptFrame(App& app) {
             app.scriptStroke = Vec2{num(c, 0, 0.0f), num(c, 1, 0.0f)} * (1.0f / (210.0f * (float)n));
         } else if (c.op == "menu") {
             if (a0 == "title") app.menu.openTitle(); else if (a0 == "close") app.menu.close(); else app.menu.open((int)num(c, 0, 0.0f));
+        } else if (c.op == "crowdcam") {
+            // Close-up of person <i> from a fixed offset
+            app.crowdCam = (int)num(c, 0, -1.0f);
+            app.relCamOff = Vec3{num(c, 1, 2.0f), num(c, 2, 0.4f), num(c, 3, 2.0f)};
         } else if (c.op == "camrel") {
             // camrel <dx> <dy> <dz>: look at the skater from a fixed offset (close-ups)
             app.relCam = !c.args.empty();
@@ -509,7 +514,14 @@ void tickFrame(void* arg) {
     // Update living Varnhaven traffic, AI skaters & seagulls before gameplay skitch/collision
     if (!app.menu.isOpen()) {
         const float livingDt = app.game.renderState().slowMo ? (frameDt * 0.35f) : frameDt;
-        app.living.update(livingDt, app.world, app.game.renderState().pos,
+        const SkaterRenderState& rs = app.game.renderState();
+        CrowdPlayer who;
+        who.pos = rs.pos;
+        who.vel = (rs.state == S_BAIL) ? Vec3(0, 0, 0) : rs.vel;
+        who.doingTrick = rs.state == S_GRIND || (rs.state == S_AIR && rs.airTime > 0.25f);
+        who.down = rs.state == S_BAIL;
+        who.cheer = app.game.audioState().crowdCheerTrigger;
+        app.living.update(livingDt, app.world, who,
                           app.settings.gameplay.trafficEnabled,
                           app.settings.gameplay.aiSkatersEnabled);
     }
@@ -568,6 +580,11 @@ void tickFrame(void* arg) {
             camState.target = f;
             camState.fovDeg = 40.0f;
             camState.roll = 0.0f;
+        }
+        if (app.crowdCam >= 0 && app.crowdCam < app.living.crowd().count()) {
+            camState.target = app.living.crowd().position(app.crowdCam) + Vec3(0.0f, 0.95f, 0.0f);
+            camState.pos = camState.target + app.relCamOff;
+            camState.fovDeg = 42.0f;
         }
         if (app.menu.isTitle()) {
             // Slow circle around the waiting skater behind the title

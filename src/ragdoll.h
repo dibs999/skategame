@@ -22,7 +22,8 @@ public:
     // Spawn articulated 15-joint XPBD ragdoll & ballistic loose board from skater's live pose.
     void spawn(const Vec3& skaterPos, const Vec3& skaterVel, float yaw, float bodyYaw,
                float crouch, const Mat4& boardMat, const Vec3& impactDir,
-               float fallStartY, const std::string& reason, unsigned seed);
+               float fallStartY, const std::string& reason, unsigned seed,
+               bool goofy = false, const Vec3& bodyUp = Vec3(0.0f, 1.0f, 0.0f));
 
     // Step XPBD particles + bone/hinge/cone constraints + capsule-vs-world collisions + loose board.
     RagdollImpactOut step(float dt, const World& world, BailPose pose,
@@ -32,7 +33,7 @@ public:
 
     bool active() const { return m_active; }
     float elapsed() const { return m_elapsed; }
-    bool settled() const { return m_settledTime > 0.65f || m_elapsed > 4.6f; }
+    bool settled() const { return m_settledTime > 0.80f || m_elapsed > 9.0f; }
 
     const RagdollPose& pose() const { return m_pose; }
     const Mat4& looseBoardMatrix() const { return m_looseBoardMat; }
