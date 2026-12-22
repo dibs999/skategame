@@ -1,5 +1,5 @@
 // Unified 3-scheme input manager: Dual-Stick Gamepad (SDL_GameController),
-// Mouse Flick-It (LMB drag or toggleable Pointer Lock), and zero-friction Keyboard.
+// Mouse board control (captured pointer, flick gestures), and Keyboard.
 // Cleanly separates continuous held state from one-shot edge triggers so 120Hz
 // physics substeps never duplicate or drop inputs.
 #pragma once
@@ -33,8 +33,24 @@ struct InputState {
     // Flick-It virtual stick input (-1..+1, +Y = up/nose, -Y = down/tail, +X = right)
     Vec2 rightStick{0.0f, 0.0f};
     bool rightStickActive = false;
-    Vec2 mouseFlickDelta{0.0f, 0.0f}; // raw per-frame flick delta (normalized stick units)
-    bool mouseFlickHeld = false;
+    // Mouse board control: every motion event of the frame in stick units, so a fast flick
+    // keeps its true path even at low frame rates
+    static constexpr int MAX_MOUSE_SAMPLES = 32;
+    struct MouseSample { Vec2 d{0.0f, 0.0f}; int events = 0; };
+    MouseSample mouseSamples[MAX_MOUSE_SAMPLES];
+    int  mouseSampleCount = 0;
+    void addMouseSample(Vec2 d) {
+        if (mouseSampleCount == MAX_MOUSE_SAMPLES) {
+            // High polling rate: merge neighbours, weighted so timing stays correct
+            for (int i = 0; i < MAX_MOUSE_SAMPLES / 2; i++) {
+                mouseSamples[i].d = mouseSamples[2 * i].d + mouseSamples[2 * i + 1].d;
+                mouseSamples[i].events = mouseSamples[2 * i].events + mouseSamples[2 * i + 1].events;
+            }
+            mouseSampleCount = MAX_MOUSE_SAMPLES / 2;
+        }
+        mouseSamples[mouseSampleCount++] = MouseSample{d, 1};
+    }
+    bool mouseFlickHeld = false;    // mouse currently drives the board
     bool pointerLocked = false;
 
     // Camera orbit (when in CAM_ORBIT or middle/right drag)
@@ -87,6 +103,12 @@ struct InputState {
     bool quitPressed = false;
 };
 
+enum MouseMode {
+    MOUSE_BOARD = 0,   // mouse = board / flicks, RMB = look
+    MOUSE_AIR,         // mouse = board, LMB / RMB = left / right hand grab
+    MOUSE_LOOK         // mouse = camera (on foot, bail, orbit camera)
+};
+
 class InputManager {
 public:
     void init();
@@ -99,7 +121,7 @@ public:
 
     void handleEvent(const SDL_Event& ev, int winW, int winH);
     // Call once per render frame before physics substeps.
-    void pollFrame(float dt, bool inOrbitCam);
+    void pollFrame(float dt, MouseMode mouseMode);
     // Call right after the first physics substep to clear edge triggers.
     void consumeOneShots();
 
@@ -112,6 +134,8 @@ public:
     const InputState& state() const { return m_st; }
     bool isPointerLocked() const { return m_pointerLocked; }
     void setPointerLock(bool lock);
+    bool synthetic() const { return m_useSynthetic; }
+    bool consumeFocusLost() { bool v = m_focusLost; m_focusLost = false; return v; }
 
 private:
     static constexpr float TOGGLE_DEBOUNCE_SEC = 0.18f;
@@ -127,6 +151,7 @@ private:
 
     // Settings-driven sensitivity & deadzone
     float m_mouseSensitivity = 1.0f;
+    float m_lookSensitivity  = 1.0f;
     float m_gamepadDeadzone  = 0.14f;
     bool  m_invertOrbitY     = false;
 
@@ -134,6 +159,8 @@ private:
     bool m_lmbDown = false;
     bool m_rmbDown = false;
     bool m_mmbDown = false;
+    bool m_focusLost = false;
+    InputState m_mouseEvents;       // only its sample list is used
     Vec2 m_mouseDeltaAcc{0.0f, 0.0f};
     float m_wheelAcc = 0.0f;
 

@@ -318,12 +318,18 @@ struct HudTelemetry {
     float airTime = 0.0f;
     float airHeight = 0.0f;
 
+    float crouchLoad = 0.0f;        // 0..1 weight on the tail / nose
+    bool nollieLoad = false;
+    int hudMode = 1;                // 0=Off, 1=Minimal, 2=Full
+
     float balance = 0.0f;           // -1..+1
     bool showHorizontalBalance = false; // grind
     bool showVerticalBalance = false;   // manual / lip
 
     std::string currentTrick;
     float currentTrickTimer = 0.0f;
+    std::string landingQuality;
+    float landingQualityTimer = 0.0f;
     std::string gapBanner;
     float gapBannerTimer = 0.0f;
     std::vector<TrickFeedItem> feed;

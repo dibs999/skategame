@@ -67,7 +67,9 @@ struct GraphicsSettings {
     bool          motionBlur      = true;          // High-speed radial motion blur
     bool          decalsEnabled   = true;          // Dynamic skidmarks, grind scuffs & puddles
     bool          vsync           = true;          // Native SDL_GL_SetSwapInterval
-    bool          showFps         = true;
+    bool          showFps         = false;
+    int           filmLook        = 1;             // 0=Clean, 1=Film, 2=Tape, 3=Mono
+    float         filmGrain       = 0.5f;          // 0.0 .. 1.0
     float         maxDpr          = 1.5f;          // Web canvas DPR cap (1.0 .. 2.0)
 
     bool needsFboRebuild(const GraphicsSettings& prev) const {
@@ -95,7 +97,25 @@ struct GameplaySettings {
     int   timeOfDay         = 0;     // 0=Noon, 1=Golden Hour, 2=Sunset Floodlights
     float fovOffsetDeg      = 0.0f;  // -10 .. +15 deg
     float cameraShakeScale  = 1.0f;  // 0.0 .. 1.5
-    float mouseSensitivity  = 1.0f;  // 0.3 .. 2.5
+    float mouseSensitivity  = 1.0f;  // 0.3 .. 3.0 flick sensitivity (mouse = board control)
+    float lookSensitivity   = 1.0f;  // 0.3 .. 3.0 camera look (RMB / on foot)
+    bool  mouseCapture      = true;  // mouse steers the board directly (no button needed)
+    bool  mirrorFlicks      = true;  // mirror flick directions for goofy / switch
+    float cameraDistance    = 1.0f;  // 0.7 .. 1.6 follow-cam distance scale
+    float cameraHeight      = 0.0f;  // -0.3 .. 1.2 m
+    int   cameraSide        = 1;     // 0=Centered, 1=Over left shoulder, 2=Over right shoulder
+    int   hudMode           = 1;     // 0=Off, 1=Minimal, 2=Full
+
+    // Physics tuning, multiplied on top of the difficulty profile
+    float popScale          = 1.0f;  // 0.6 .. 1.6
+    float gravityScale      = 1.0f;  // 0.6 .. 1.4
+    float spinScale         = 1.0f;  // 0.6 .. 1.5
+    float flipScale         = 1.0f;  // 0.6 .. 1.5
+    float pushScale         = 1.0f;  // 0.6 .. 1.5
+    float truckTightness    = 0.5f;  // 0 = loose .. 1 = tight
+    float grindMagnet       = 1.0f;  // 0.0 .. 1.6
+    int   catchMode         = 0;     // 0=Auto, 1=Manual (pull back in the air to catch)
+    int   balanceMode       = 1;     // 0=Off, 1=Light, 2=Full
     float gamepadDeadzone   = 0.14f; // 0.05 .. 0.35
     bool  invertOrbitY      = false;
     bool  showFlickAnalyzer = true;
@@ -310,7 +330,23 @@ struct GameSettings {
         gameplay.timeOfDay        = clampI(gameplay.timeOfDay, 0, 2);
         gameplay.fovOffsetDeg     = clampF(gameplay.fovOffsetDeg, -10.0f, 15.0f);
         gameplay.cameraShakeScale = clampF(gameplay.cameraShakeScale, 0.0f, 1.5f);
-        gameplay.mouseSensitivity = clampF(gameplay.mouseSensitivity, 0.3f, 2.5f);
+        gameplay.mouseSensitivity = clampF(gameplay.mouseSensitivity, 0.3f, 3.0f);
+        gameplay.lookSensitivity  = clampF(gameplay.lookSensitivity, 0.3f, 3.0f);
+        gameplay.cameraDistance   = clampF(gameplay.cameraDistance, 0.7f, 1.6f);
+        gameplay.cameraHeight     = clampF(gameplay.cameraHeight, -0.3f, 1.2f);
+        gameplay.cameraSide       = clampI(gameplay.cameraSide, 0, 2);
+        gameplay.hudMode          = clampI(gameplay.hudMode, 0, 2);
+        gameplay.popScale         = clampF(gameplay.popScale, 0.6f, 1.6f);
+        gameplay.gravityScale     = clampF(gameplay.gravityScale, 0.6f, 1.4f);
+        gameplay.spinScale        = clampF(gameplay.spinScale, 0.6f, 1.5f);
+        gameplay.flipScale        = clampF(gameplay.flipScale, 0.6f, 1.5f);
+        gameplay.pushScale        = clampF(gameplay.pushScale, 0.6f, 1.5f);
+        gameplay.truckTightness   = clampF(gameplay.truckTightness, 0.0f, 1.0f);
+        gameplay.grindMagnet      = clampF(gameplay.grindMagnet, 0.0f, 1.6f);
+        gameplay.catchMode        = clampI(gameplay.catchMode, 0, 1);
+        gameplay.balanceMode      = clampI(gameplay.balanceMode, 0, 2);
+        graphics.filmLook         = clampI(graphics.filmLook, 0, 3);
+        graphics.filmGrain        = clampF(graphics.filmGrain, 0.0f, 1.0f);
         gameplay.gamepadDeadzone  = clampF(gameplay.gamepadDeadzone, 0.05f, 0.35f);
         gameplay.speedUnit        = clampI(gameplay.speedUnit, 0, 1);
         gameplay.difficulty       = clampI(gameplay.difficulty, 0, 2);
@@ -335,12 +371,11 @@ struct GameSettings {
 #endif
         }
         graphics.vsync   = true;
-        graphics.showFps = true;
         clampValid();
     }
 
     std::string serialize() const {
-        char buf[2048];
+        char buf[3072];
         int n = std::snprintf(
             buf, sizeof(buf),
             "version=%u\n"
@@ -386,7 +421,25 @@ struct GameSettings {
             "speedUnit=%d\n"
             "difficulty=%d\n"
             "outfitIdx=%d\n"
-            "deckIdx=%d\n",
+            "deckIdx=%d\n"
+            "lookSensitivity=%.3f\n"
+            "cameraDistance=%.3f\n"
+            "cameraHeight=%.3f\n"
+            "popScale=%.3f\n"
+            "gravityScale=%.3f\n"
+            "spinScale=%.3f\n"
+            "flipScale=%.3f\n"
+            "pushScale=%.3f\n"
+            "truckTightness=%.3f\n"
+            "grindMagnet=%.3f\n"
+            "cameraSide=%d\n"
+            "hudMode=%d\n"
+            "catchMode=%d\n"
+            "balanceMode=%d\n"
+            "mouseCapture=%d\n"
+            "mirrorFlicks=%d\n"
+            "filmLook=%d\n"
+            "filmGrain=%.3f\n",
             (unsigned)VERSION,
             (unsigned)graphics.preset,
             graphics.renderScale,
@@ -430,7 +483,25 @@ struct GameSettings {
             gameplay.speedUnit,
             gameplay.difficulty,
             gameplay.outfitIdx,
-            gameplay.deckIdx
+            gameplay.deckIdx,
+            gameplay.lookSensitivity,
+            gameplay.cameraDistance,
+            gameplay.cameraHeight,
+            gameplay.popScale,
+            gameplay.gravityScale,
+            gameplay.spinScale,
+            gameplay.flipScale,
+            gameplay.pushScale,
+            gameplay.truckTightness,
+            gameplay.grindMagnet,
+            gameplay.cameraSide,
+            gameplay.hudMode,
+            gameplay.catchMode,
+            gameplay.balanceMode,
+            gameplay.mouseCapture ? 1 : 0,
+            gameplay.mirrorFlicks ? 1 : 0,
+            graphics.filmLook,
+            graphics.filmGrain
         );
         if (n <= 0) return {};
         return std::string(buf, (size_t)std::min<int>(n, (int)sizeof(buf) - 1));
@@ -494,6 +565,24 @@ struct GameSettings {
                     else if (k == "difficulty")   { gameplay.difficulty = std::atoi(vs); parsedAny = true; }
                     else if (k == "outfitIdx")    { gameplay.outfitIdx = std::atoi(vs); parsedAny = true; }
                     else if (k == "deckIdx")      { gameplay.deckIdx = std::atoi(vs); parsedAny = true; }
+                    else if (k == "lookSensitivity") { gameplay.lookSensitivity = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "cameraDistance") { gameplay.cameraDistance = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "cameraHeight") { gameplay.cameraHeight = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "popScale") { gameplay.popScale = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "gravityScale") { gameplay.gravityScale = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "spinScale") { gameplay.spinScale = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "flipScale") { gameplay.flipScale = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "pushScale") { gameplay.pushScale = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "truckTightness") { gameplay.truckTightness = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "grindMagnet") { gameplay.grindMagnet = (float)std::atof(vs); parsedAny = true; }
+                    else if (k == "cameraSide") { gameplay.cameraSide = std::atoi(vs); parsedAny = true; }
+                    else if (k == "hudMode") { gameplay.hudMode = std::atoi(vs); parsedAny = true; }
+                    else if (k == "catchMode") { gameplay.catchMode = std::atoi(vs); parsedAny = true; }
+                    else if (k == "balanceMode") { gameplay.balanceMode = std::atoi(vs); parsedAny = true; }
+                    else if (k == "mouseCapture") { gameplay.mouseCapture = std::atoi(vs) != 0; parsedAny = true; }
+                    else if (k == "mirrorFlicks") { gameplay.mirrorFlicks = std::atoi(vs) != 0; parsedAny = true; }
+                    else if (k == "filmLook") { graphics.filmLook = std::atoi(vs); parsedAny = true; }
+                    else if (k == "filmGrain") { graphics.filmGrain = (float)std::atof(vs); parsedAny = true; }
                 }
             }
             pos = end + 1;
@@ -520,7 +609,7 @@ struct GameSettings {
 
     bool load() {
 #ifdef __EMSCRIPTEN__
-        char buf[3072];
+        char buf[4096];
         int len = EM_ASM_INT({
             try {
                 var s = window.localStorage.getItem("skategame_settings_v1");

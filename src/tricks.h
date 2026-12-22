@@ -100,6 +100,11 @@ public:
     // Set temporary banner text without scoring (e.g., "SESSION MARKER SET", "PLAZA WARP")
     void setNotice(const std::string& msg, float duration = 1.4f);
 
+    // How the last landing felt ("BOLTS", "SKETCHY"), shown next to the trick name
+    void setLandingQuality(const char* q) { m_landingQuality = q; m_landingQualityTimer = 1.6f; }
+    const std::string& landingQuality() const { return m_landingQuality; }
+    float landingQualityTimer() const { return m_landingQualityTimer; }
+
     int lineScore() const { return m_lineScore + (int)m_livePtsAcc; }
     int totalScore() const { return m_totalScore; }
     int bestLine() const { return m_bestLine; }
@@ -132,6 +137,8 @@ private:
 
     std::string m_currentTrick;
     float m_currentTrickTimer = 0.0f;
+    std::string m_landingQuality;
+    float m_landingQualityTimer = 0.0f;
     std::string m_gapBanner;
     float m_gapBannerTimer = 0.0f;
 

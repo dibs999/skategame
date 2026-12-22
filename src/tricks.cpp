@@ -331,6 +331,7 @@ bool LineTracker::update(float dt, bool keepAlive) {
         m_currentTrickTimer = std::max(0.0f, m_currentTrickTimer - dt);
         if (m_currentTrickTimer <= 0.0f) m_currentTrick.clear();
     }
+    m_landingQualityTimer = std::max(0.0f, m_landingQualityTimer - dt);
     if (m_gapBannerTimer > 0.0f) {
         m_gapBannerTimer = std::max(0.0f, m_gapBannerTimer - dt);
         if (m_gapBannerTimer <= 0.0f) m_gapBanner.clear();

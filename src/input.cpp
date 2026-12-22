@@ -44,7 +44,8 @@ void InputManager::shutdown() {
 }
 
 void InputManager::applySettings(const GameplaySettings& gs) {
-    m_mouseSensitivity = clampf(gs.mouseSensitivity, 0.3f, 2.5f);
+    m_mouseSensitivity = clampf(gs.mouseSensitivity, 0.3f, 3.0f);
+    m_lookSensitivity  = clampf(gs.lookSensitivity,  0.3f, 3.0f);
     m_gamepadDeadzone  = clampf(gs.gamepadDeadzone,  0.05f, 0.35f);
     m_invertOrbitY     = gs.invertOrbitY;
 }
@@ -52,6 +53,7 @@ void InputManager::applySettings(const GameplaySettings& gs) {
 void InputManager::clearTransientState() {
     m_latched = InputState{};
     m_mouseDeltaAcc = {0.0f, 0.0f};
+    m_mouseEvents.mouseSampleCount = 0;
     m_wheelAcc = 0.0f;
     m_lmbDown = m_rmbDown = m_mmbDown = false;
     m_prevCrouch = false;
@@ -59,7 +61,7 @@ void InputManager::clearTransientState() {
     consumeOneShots();
     m_st.orbitDelta = {0.0f, 0.0f};
     m_st.zoomDelta = 0.0f;
-    m_st.mouseFlickDelta = {0.0f, 0.0f};
+    m_st.mouseSampleCount = 0;
 }
 
 bool InputManager::consumeLatchedMenuToggle() {
@@ -98,8 +100,13 @@ void InputManager::closeController() {
 }
 
 void InputManager::setPointerLock(bool lock) {
+    if (lock == m_pointerLocked) return;
     m_pointerLocked = lock;
     SDL_SetRelativeMouseMode(lock ? SDL_TRUE : SDL_FALSE);
+    // The mode switch can report one large bogus jump: drop whatever is pending
+    SDL_GetRelativeMouseState(nullptr, nullptr);
+    m_mouseDeltaAcc = {0.0f, 0.0f};
+    m_mouseEvents.mouseSampleCount = 0;
 }
 
 bool InputManager::acceptDiscreteKey(SDL_Scancode sc) {
@@ -134,6 +141,7 @@ void InputManager::handleEvent(const SDL_Event& ev, int /*winW*/, int /*winH*/) 
             std::memset(m_keyHeld, 0, sizeof(m_keyHeld));
             m_lmbDown = m_rmbDown = m_mmbDown = false;
         }
+        if (ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST) m_focusLost = true;
         break;
     case SDL_CONTROLLERDEVICEADDED:
         openFirstController();
@@ -157,10 +165,12 @@ void InputManager::handleEvent(const SDL_Event& ev, int /*winW*/, int /*winH*/) 
         if (ev.button.button == SDL_BUTTON_RIGHT) m_rmbDown = false;
         if (ev.button.button == SDL_BUTTON_MIDDLE) m_mmbDown = false;
         break;
-    case SDL_MOUSEMOTION:
-        m_mouseDeltaAcc.x += (float)ev.motion.xrel;
-        m_mouseDeltaAcc.y += (float)ev.motion.yrel;
+    case SDL_MOUSEMOTION: {
+        Vec2 d{(float)ev.motion.xrel, (float)ev.motion.yrel};
+        m_mouseDeltaAcc += d;
+        m_mouseEvents.addMouseSample(d);
         break;
+    }
     case SDL_MOUSEWHEEL:
         m_wheelAcc += (float)ev.wheel.y;
         break;
@@ -193,16 +203,11 @@ void InputManager::handleEvent(const SDL_Event& ev, int /*winW*/, int /*winH*/) 
 
         if (sc == SDL_SCANCODE_ESCAPE) {
             if (!acceptDiscreteKey(sc)) break;
-            if (m_pointerLocked) setPointerLock(false);
             m_latched.menuTogglePressed = true;
             break;
         } else if (sc == SDL_SCANCODE_P) {
             if (!acceptDiscreteKey(sc)) break;
-            if (m_pointerLocked) {
-                setPointerLock(false);
-            } else {
-                m_latched.menuTogglePressed = true;
-            }
+            m_latched.menuTogglePressed = true;
             break;
         } else if (sc == SDL_SCANCODE_SPACE) {
             if (m_keyHeld[sc]) break;
@@ -329,7 +334,7 @@ void InputManager::handleEvent(const SDL_Event& ev, int /*winW*/, int /*winH*/) 
     }
 }
 
-void InputManager::pollFrame(float dt, bool inOrbitCam) {
+void InputManager::pollFrame(float dt, MouseMode mouseMode) {
     m_time += dt;
     for (int i = 0; i < SDL_NUM_SCANCODES; ++i) {
         if (m_toggleCooldown[i] > 0.0f) {
@@ -352,6 +357,7 @@ void InputManager::pollFrame(float dt, bool inOrbitCam) {
         m_synthetic.manualBailPressed = false;
         m_synthetic.kbTrickPressed = false;
         m_synthetic.quickWarp = 0;
+        m_synthetic.mouseSampleCount = 0;
         return;
     }
 
@@ -389,14 +395,10 @@ void InputManager::pollFrame(float dt, bool inOrbitCam) {
     m_st.powerslideHeld = (m_st.brakeHeld && std::fabs(kbSteer) > 0.5f) ||
                           (key(SDL_SCANCODE_R) && std::fabs(kbSteer) > 0.5f);
 
-    // Grab directional tweaks from Arrows or WASD
+    // Grab tweaks come from the arrow keys (or right stick / mouse); A/D stays free for spinning
     Vec2 gdir{0.0f, 0.0f};
     gdir.x = (key(SDL_SCANCODE_RIGHT) ? 1.0f : 0.0f) - (key(SDL_SCANCODE_LEFT) ? 1.0f : 0.0f);
     gdir.y = (key(SDL_SCANCODE_UP)    ? 1.0f : 0.0f) - (key(SDL_SCANCODE_DOWN) ? 1.0f : 0.0f);
-    if (gdir.len2() < 0.01f) {
-        gdir.x = kbSteer;
-        gdir.y = kbMoveY;
-    }
     m_st.grabDir = gdir;
 
     // Hall of Meat bail pose holds (Q/E/Z/X or Arrows) + WASD mid-air torque
@@ -407,39 +409,40 @@ void InputManager::pollFrame(float dt, bool inOrbitCam) {
     else if (key(SDL_SCANCODE_X) || key(SDL_SCANCODE_F) || key(SDL_SCANCODE_RIGHT)) m_st.bailPoseSelect = 4; // Judo Kick
     m_st.bailAirTorque = {kbSteer, kbMoveY};
 
-    // ---- Mouse Flick-It & Camera Orbit ----
+    // ---- Mouse: the board on wheels and in the air, the camera on foot ----
     m_st.pointerLocked = m_pointerLocked;
     m_st.zoomDelta = m_wheelAcc;
     m_wheelAcc = 0.0f;
 
-    float orbitYSign = m_invertOrbitY ? -1.0f : 1.0f;
-    Vec2 scaledOrbit = {m_mouseDeltaAcc.x * m_mouseSensitivity,
-                        m_mouseDeltaAcc.y * m_mouseSensitivity * orbitYSign};
-
-    if (inOrbitCam && (m_lmbDown || m_rmbDown || m_mmbDown || m_pointerLocked)) {
-        m_st.orbitDelta = scaledOrbit;
-        m_st.mouseFlickHeld = false;
-        m_st.mouseFlickDelta = {0.0f, 0.0f};
-    } else if (m_rmbDown && !m_lmbDown && !m_pointerLocked) {
-        // Right-mouse drag lets you peek/orbit smoothly even in follow cam
-        m_st.orbitDelta = scaledOrbit;
-        m_st.mouseFlickHeld = false;
-        m_st.mouseFlickDelta = {0.0f, 0.0f};
-        m_st.grabRightHeld = true; // also acts as right grab in air!
-    } else {
-        bool flicking = m_lmbDown || m_pointerLocked;
-        m_st.mouseFlickHeld = flicking;
-        if (flicking) {
-            // Convert mouse pixels into normalized stick movement (+Y = up)
-            float invPixelsPerUnit = m_mouseSensitivity / 90.0f;
-            m_st.mouseFlickDelta = {
-                m_mouseDeltaAcc.x * invPixelsPerUnit,
-                -m_mouseDeltaAcc.y * invPixelsPerUnit
-            };
+    const float orbitYSign = m_invertOrbitY ? -1.0f : 1.0f;
+    const bool airborne = (mouseMode == MOUSE_AIR);
+    const bool look = (mouseMode == MOUSE_LOOK) ? (m_pointerLocked || m_lmbDown || m_rmbDown || m_mmbDown)
+                                                : (m_mmbDown || (m_rmbDown && !airborne));
+    if (look) {
+        m_st.orbitDelta = {m_mouseDeltaAcc.x * m_lookSensitivity,
+                           m_mouseDeltaAcc.y * m_lookSensitivity * orbitYSign};
+    } else if (mouseMode != MOUSE_LOOK && (m_pointerLocked || m_lmbDown)) {
+        // Pixels -> virtual stick units (+Y = nose). About 3 cm of travel on an 800 dpi mouse
+        // covers pull-back plus flick at sensitivity 1.
+        const float unitsPerPixel = m_mouseSensitivity / 210.0f;
+        m_st.mouseFlickHeld = true;
+        m_st.mouseSampleCount = m_mouseEvents.mouseSampleCount;
+        for (int i = 0; i < m_st.mouseSampleCount; i++) {
+            m_st.mouseSamples[i] = m_mouseEvents.mouseSamples[i];
+            m_st.mouseSamples[i].d = {m_st.mouseSamples[i].d.x * unitsPerPixel,
+                                      -m_st.mouseSamples[i].d.y * unitsPerPixel};
+        }
+    }
+    if (m_pointerLocked && mouseMode != MOUSE_LOOK) {
+        // The two buttons are the two hands: grab in the air, pump / hold on to cars on the ground
+        if (m_lmbDown) {
+            m_st.grabLeftHeld = true;
+            if (!airborne) { m_st.pumpHeld = true; m_st.skitchHeld = true; }
         }
         if (m_rmbDown) m_st.grabRightHeld = true;
     }
     m_mouseDeltaAcc = {0.0f, 0.0f};
+    m_mouseEvents.mouseSampleCount = 0;
 
     // ---- Gamepad (SDL_GameController — 1:1 EA Skate 3 layout) ----
     if (m_pad) {
@@ -574,7 +577,7 @@ void InputManager::consumeOneShots() {
     m_st.radioCyclePressed = false;
     m_st.quickWarp = 0;
     m_st.quitPressed = false;
-    m_st.mouseFlickDelta = {0.0f, 0.0f};
+    m_st.mouseSampleCount = 0;
     // Note: orbitDelta and zoomDelta are per-frame values read by CameraController::update()
     // AFTER the physics substep loop, and are reset on the next pollFrame().
 }

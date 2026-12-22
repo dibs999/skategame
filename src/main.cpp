@@ -110,6 +110,8 @@ struct App {
     InputState scriptInput;
     bool scriptActive = false;
     std::string scriptShotPath;
+    Vec2 scriptStroke{0.0f, 0.0f};
+    int scriptStrokeLeft = 0;
 };
 
 App* g_app = nullptr;
@@ -231,10 +233,13 @@ bool loadScript(App& app, const std::string& path) {
 }
 
 // Applies all commands due this frame. Ops:
-//   hold <push|brake|crouch|nollie|grabl|grabr|manualback|manualfront|powerslide|sprint|darkcatch> <0|1>
+//   hold <push|brake|crouch|nollie|grabl|grabr|manualback|manualfront|powerslide|sprint|pump|darkcatch> <0|1>
 //   axis <steer|movey> <v>      stick <x> <y>      stickoff
 //   tap <pushtap|pop|crouchrelease|revert|bodyvarial|offboard|hippie|bail|footplant|cam|slowmo>
-//   trick <dx> <dy> [double]    warp <1..10>       spawn <x> <z> <yaw> [vx vz]
+//   trick <dx> <dy> [double]    warp <1..10>       spawn <x> <z> <yaw> [vx vz y]
+//   mouse <dx> <dy>             one frame of mouse motion in pixels (+y = push forward)
+//   stroke <dx> <dy> <frames>   the same, spread over several frames
+//   diff <0..2>                 difficulty          log <label>   print state to stdout
 //   shot <file.ppm>             end
 void runScriptFrame(App& app) {
     InputState& in = app.scriptInput;
@@ -257,6 +262,7 @@ void runScriptFrame(App& app) {
             else if (a0 == "manualfront") in.manualFrontHeld = v;
             else if (a0 == "powerslide") in.powerslideHeld = v;
             else if (a0 == "sprint") in.sprintHeld = v;
+            else if (a0 == "pump") in.pumpHeld = v;
             else if (a0 == "darkcatch") in.darkcatchHeld = v;
         } else if (c.op == "axis") {
             if (a0 == "steer") in.steer = num(c, 1, 0.0f);
@@ -287,16 +293,40 @@ void runScriptFrame(App& app) {
         } else if (c.op == "warp") {
             in.quickWarp = (int)num(c, 0, 1.0f);
         } else if (c.op == "spawn") {
-            app.game.setTestState(Vec3{num(c, 0, 0.0f), 0.0f, num(c, 1, 0.0f)},
+            app.game.setTestState(Vec3{num(c, 0, 0.0f), num(c, 5, 0.0f), num(c, 1, 0.0f)},
                                   Vec3{num(c, 3, 0.0f), 0.0f, num(c, 4, 0.0f)},
                                   num(c, 2, 0.0f), app.world);
+        } else if (c.op == "mouse" || c.op == "stroke") {
+            const int n = (c.op == "stroke") ? std::max(1, (int)num(c, 2, 1.0f)) : 1;
+            app.scriptStrokeLeft = n;
+            app.scriptStroke = Vec2{num(c, 0, 0.0f), num(c, 1, 0.0f)} * (1.0f / (210.0f * (float)n));
+        } else if (c.op == "diff") {
+            app.settings.gameplay.difficulty = (int)num(c, 0, 1.0f);
+            app.game.applySettings(app.settings);
+        } else if (c.op == "log") {
+            const SkaterRenderState& r = app.game.renderState();
+            const HudTelemetry& h = app.game.hudTelemetry();
+            static const char* st[] = {"GROUND","AIR","GRIND","MANUAL","LIP","WALK","BAIL"};
+            std::printf("%5d %-14s %-7s pos(%7.2f %6.2f %7.2f) vel(%6.2f %6.2f %6.2f) h=%.2f yaw=%.2f stick(%.2f %.2f) trick='%s' %s bail='%s' score=%d\n",
+                        app.frameCount, a0.c_str(), ((int)r.state >= 0 && (int)r.state < 7) ? st[(int)r.state] : "?",
+                        r.pos.x, r.pos.y, r.pos.z, r.vel.x, r.vel.y, r.vel.z, r.pos.y - r.groundHeight, r.yaw,
+                        h.flickStick.x, h.flickStick.y,
+                        h.currentTrick.c_str(), h.landingQualityTimer > 0.0f ? h.landingQuality.c_str() : "",
+                        r.state == S_BAIL ? h.bailReason.c_str() : "", h.lineScore);
         } else if (c.op == "shot") {
             app.scriptShotPath = a0;
         } else if (c.op == "end") {
             app.running = false;
         }
     }
+    in.mouseFlickHeld = !in.rightStickActive;
+    if (app.scriptStrokeLeft > 0) {
+        // Four events per frame, like a 240 Hz mouse
+        for (int i = 0; i < 4; i++) in.addMouseSample(app.scriptStroke * 0.25f);
+        app.scriptStrokeLeft--;
+    }
     app.game.setSyntheticInput(in, true);
+    in.mouseSampleCount = 0;
     // One-shots fire for exactly one frame
     in.pushTap = in.popPressed = in.crouchReleased = in.revertPressed = false;
     in.bodyVarialPressed = in.offBoardPressed = in.hippieJumpPressed = false;
@@ -596,8 +626,10 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             app.screenshotPath = argv[++i];
             if (app.screenshotFrame <= 0) app.screenshotFrame = 3;
+#ifndef __EMSCRIPTEN__
         } else if (std::strcmp(argv[i], "--script") == 0 && i + 1 < argc) {
             if (!loadScript(app, argv[++i])) std::fprintf(stderr, "Could not load script %s\n", argv[i]);
+#endif
         } else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
             app.screenshotFrame = std::max(1, std::atoi(argv[++i]));
         } else if (std::strcmp(argv[i], "--width") == 0 && i + 1 < argc) {

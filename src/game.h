@@ -69,6 +69,7 @@ private:
     };
 
     struct DifficultyParams {
+        float gravity        = 11.2f;   // m/s^2, a touch heavier than earth so airs feel weighty
         float popMul         = 1.0f;
         float grindSnapDist  = 0.56f;
         float catchPhaseMin  = 0.74f;
@@ -78,6 +79,8 @@ private:
         float impactRampMax  = 25.0f;
         float wallBailSpeed  = 8.2f;
         float pumpMul        = 1.0f;
+        float landAssist     = 0.5f;    // turns the board straight just before touchdown
+        float curbBump       = 0.20f;   // tallest step the wheels roll over
     };
 
     static constexpr int MAX_DYN_DECALS = 180;
@@ -129,6 +132,14 @@ private:
 
     // Helpers
     bool effectiveGoofy() const;
+    float gravity() const { return diffParams().gravity; }
+    void beginAir(bool popped);
+    void updateAirOrientation(float dt, float dYaw, const World& world);
+    void predictLanding(const World& world);
+    static WallHit collideBody(const World& world, Vec3& pos, Vec3& vel, const Vec3& up, float radius);
+    void updatePump(float dt, const SupportInfo& sup, bool onSlope);
+    void updateBalance(float dt, float difficulty, float control);
+    static float yawFromSurfaceDir(const Vec3& dir, const Vec3& normal, float fallback);
     Mat4 computeBoardMatrix(const World& world) const;
     void initDistrictSpots(const World& world);
     void updateDistrictTracking(float dt, const World& world);
@@ -184,6 +195,37 @@ private:
     float m_footShuffle = 0.0f;
     float m_carveLean = 0.0f;
     float m_standUpBlend = 0.0f;
+
+    // Air orientation: the board keeps its own up / forward instead of always lying flat, so
+    // quarterpipe airs stay on the wall plane and come back in on the transition
+    Vec3 m_airUp{0, 1, 0};
+    Vec3 m_airFwd{1, 0, 0};
+    Vec3 m_landNormal{0, 1, 0};
+    float m_landTime = 1.0f;        // predicted seconds until touchdown
+    Vec3 m_landVel{0, 0, 0};
+    int m_predictTick = 0;
+    float m_spinVel = 0.0f;
+    bool m_fromLip = false;         // airborne out of a steep transition
+    bool m_popped = false;          // left the ground with a pop (not by rolling off)
+
+    // Pumping & curbs
+    float m_centripetal = 0.0f;     // smoothed normal acceleration of the surface curve
+    Vec3 m_prevSupNormal{0, 1, 0};
+    float m_legExt = 1.0f;          // 0 = compressed, 1 = standing
+    float m_curbTimer = 0.0f;
+    float m_kickTurn = 0.0f;        // -1..1 low speed kickturn (lifts the nose)
+
+    // Grind entry smoothing & in-grind weight shifts
+    Vec3 m_grindSnapOff{0, 0, 0};
+    float m_grindBlend = 1.0f;
+    float m_grindShiftTimer = 0.0f;
+
+    // Physics sliders (settings)
+    float m_popScale = 1.0f, m_gravityScale = 1.0f, m_spinScale = 1.0f, m_flipScale = 1.0f;
+    float m_pushScale = 1.0f, m_truckTightness = 0.5f, m_grindMagnet = 1.0f;
+    int m_catchMode = 0, m_balanceMode = 1, m_hudMode = 1;
+    bool m_mouseCapture = true, m_mirrorFlicks = true;
+    float m_flipSpeedMul = 1.0f;    // from how hard the flick was
 
     // Ground / push / crouch / powerslide / revert
     float m_crouch = 0.0f;

@@ -13,11 +13,12 @@
 #include <cstring>
 #include <algorithm>
 
-static constexpr float GRAV = 14.8f;
-static constexpr float PUSH_ACCEL = 7.4f;
-static constexpr float PUSH_CAP = 10.6f;
-static constexpr float SPRINT_PUSH_CAP = 12.6f;
-static constexpr float MAX_SPEED = 38.0f; // allows 100+ km/h Observatory Hill Deathrace & Dam Spillway!
+static constexpr float PUSH_DV = 2.15f;          // speed gained by the first push from standstill
+static constexpr float PUSH_CAP = 7.8f;
+static constexpr float SPRINT_PUSH_CAP = 9.8f;
+static constexpr float MAX_SPEED = 34.0f;
+static constexpr float MAX_LATERAL_ACC = 11.0f;  // how hard a carve can lean against the turn
+static constexpr float AERO_DRAG = 0.0050f;      // standing rider, per (m/s)^2
 static constexpr float BOARD_RIDE_H = 0.088f;
 static constexpr float WALK_SPEED = 3.6f;
 static constexpr float SPRINT_WALK_SPEED = 6.8f;
@@ -39,40 +40,49 @@ const char* Game::dropperKindName(int kind) {
 
 Game::DifficultyParams Game::diffParams() const {
     DifficultyParams d;
-    if (m_difficulty == 0) {
-        // EASY: forgiving Skate 3 arcade feel
-        d.popMul        = 1.12f;
-        d.grindSnapDist = 0.68f;
-        d.catchPhaseMin = 0.62f;
-        d.balWobbleMul  = 0.72f;
-        d.landCosMin    = 0.14f;
-        d.impactFlatMax = 21.5f;
-        d.impactRampMax = 29.0f;
-        d.wallBailSpeed = 10.8f;
-        d.pumpMul       = 1.22f;
-    } else if (m_difficulty == 2) {
-        // HARDCORE: authentic Skate 3 simulation realism
-        d.popMul        = 0.88f;
-        d.grindSnapDist = 0.38f;
-        d.catchPhaseMin = 0.84f;
-        d.balWobbleMul  = 1.38f;
-        d.landCosMin    = 0.42f;
-        d.impactFlatMax = 14.2f;
-        d.impactRampMax = 21.0f;
-        d.wallBailSpeed = 6.8f;
-        d.pumpMul       = 0.96f;
-    } else {
-        // NORMAL: classic Skate 3 balance
+    if (m_difficulty == 0) {          // EASY
+        d.gravity       = 10.6f;
+        d.popMul        = 1.14f;
+        d.grindSnapDist = 0.62f;
+        d.catchPhaseMin = 0.60f;
+        d.balWobbleMul  = 0.65f;
+        d.landCosMin    = 0.22f;
+        d.impactFlatMax = 17.0f;
+        d.impactRampMax = 28.0f;
+        d.wallBailSpeed = 9.0f;
+        d.pumpMul       = 2.0f;
+        d.landAssist    = 1.0f;
+        d.curbBump      = 0.26f;
+    } else if (m_difficulty == 2) {   // HARDCORE
+        d.gravity       = 11.8f;
+        d.popMul        = 0.84f;
+        d.grindSnapDist = 0.34f;
+        d.catchPhaseMin = 0.86f;
+        d.balWobbleMul  = 1.35f;
+        d.landCosMin    = 0.62f;
+        d.impactFlatMax = 10.2f;
+        d.impactRampMax = 18.0f;
+        d.wallBailSpeed = 4.8f;
+        d.pumpMul       = 1.15f;
+        d.landAssist    = 0.0f;
+        d.curbBump      = 0.10f;
+    } else {                          // NORMAL
+        d.gravity       = 11.2f;
         d.popMul        = 1.00f;
-        d.grindSnapDist = 0.56f;
+        d.grindSnapDist = 0.50f;
         d.catchPhaseMin = 0.74f;
         d.balWobbleMul  = 1.00f;
-        d.landCosMin    = 0.24f;
-        d.impactFlatMax = 18.0f;
-        d.impactRampMax = 25.0f;
-        d.wallBailSpeed = 8.2f;
-        d.pumpMul       = 1.08f;
+        d.landCosMin    = 0.42f;
+        d.impactFlatMax = 13.8f;
+        d.impactRampMax = 23.0f;
+        d.wallBailSpeed = 6.6f;
+        d.pumpMul       = 1.55f;
+        d.landAssist    = 0.55f;
+        d.curbBump      = 0.20f;
     }
+    d.gravity       *= m_gravityScale;
+    d.popMul        *= m_popScale;
+    d.grindSnapDist *= m_grindMagnet;
     return d;
 }
 
@@ -709,6 +719,19 @@ void Game::init(const World& world, const GameSettings& settings) {
     m_audioEvents.reserve(32);
 
     m_camera.init(m_pos, m_yaw);
+    m_airUp = m_supNormal;
+    m_airFwd = fwdFromYaw(m_yaw);
+    m_spinVel = 0.0f;
+    m_popped = false;
+    m_legExt = 1.0f;
+    m_centripetal = 0.0f;
+    m_prevSupNormal = m_supNormal;
+    m_curbTimer = 0.0f;
+    m_kickTurn = 0.0f;
+    m_grindBlend = 1.0f;
+    m_grindSnapOff = {0, 0, 0};
+    m_flipSpeedMul = 1.0f;
+
     m_radioStation = -1; // force initial radio track label sync in applySettings
     applySettings(settings);
     m_camera.snapBehind(m_pos, m_yaw);
@@ -750,6 +773,10 @@ void Game::setTestState(const Vec3& pos, const Vec3& vel, float yaw, const World
     m_darkcatch = false;
     m_powersliding = false;
     m_reverting = false;
+    m_prevSupNormal = sup.normal;
+    m_centripetal = 0.0f;
+    m_airUp = sup.normal;
+    m_airFwd = fwdFromYaw(m_yaw).projectOnPlane(sup.normal).normalized();
     m_camera.snapBehind(m_pos, m_yaw);
     syncOutputs(world, nullptr);
 }
@@ -765,6 +792,18 @@ void Game::applySettings(const GameSettings& settings) {
     m_deckIdx           = ((settings.gameplay.deckIdx % 4) + 4) % 4;
     m_difficulty        = (settings.gameplay.difficulty < 0) ? 0 : (settings.gameplay.difficulty > 2 ? 2 : settings.gameplay.difficulty);
     m_speedUnit         = (settings.gameplay.speedUnit == 1) ? 1 : 0;
+    m_popScale          = settings.gameplay.popScale;
+    m_gravityScale      = settings.gameplay.gravityScale;
+    m_spinScale         = settings.gameplay.spinScale;
+    m_flipScale         = settings.gameplay.flipScale;
+    m_pushScale         = settings.gameplay.pushScale;
+    m_truckTightness    = settings.gameplay.truckTightness;
+    m_grindMagnet       = settings.gameplay.grindMagnet;
+    m_catchMode         = settings.gameplay.catchMode;
+    m_balanceMode       = settings.gameplay.balanceMode;
+    m_mouseCapture      = settings.gameplay.mouseCapture;
+    m_mirrorFlicks      = settings.gameplay.mirrorFlicks;
+    m_hudMode           = settings.gameplay.hudMode;
     m_showFlickAnalyzer = settings.gameplay.showFlickAnalyzer;
     m_showTrickFeed     = settings.gameplay.showTrickFeed;
     m_showWhisperHints  = settings.gameplay.showWhisperHints;
@@ -1141,16 +1180,18 @@ void Game::handleMetaInputs(const World& world) {
 void Game::doOllie(float power, bool nollie, FlipKind immediateFlip, const World& world) {
     (void)world;
     float p = clampf(power, 0.38f, 1.0f);
-    float vy = (4.50f + p * 2.65f) * diffParams().popMul;
-    // Preserve any existing upward ramp velocity and boost along surface normal slightly
-    Vec3 popVec = m_supNormal * (vy * 0.22f) + Vec3(0.0f, vy * 0.78f, 0.0f);
-    if (m_vel.y > 0.0f) m_vel.y = std::max(m_vel.y, 0.0f) + vy * 0.70f;
-    else m_vel += popVec;
+    // Full power clears about 1.1 m on NORMAL, a lazy flick about half a metre
+    float vy = (2.55f + p * 2.45f) * diffParams().popMul;
+    // The legs push off the surface: on banks and quarters part of the pop goes along the normal
+    Vec3 popVec = m_supNormal * (vy * 0.30f) + Vec3(0.0f, vy * 0.70f, 0.0f);
+    if (m_supNormal.y < 0.55f) {
+        // On a near-vertical wall a pop lifts off up the wall, not out into the flat
+        m_vel += m_supNormal * 0.55f + Vec3(0.0f, vy * 0.55f, 0.0f);
+    } else {
+        m_vel += popVec;
+    }
 
-    m_state = S_AIR;
-    m_airTime = 0.0f;
-    m_fallStartY = m_pos.y;
-    m_totalAirSpin = 0.0f;
+    beginAir(true);
     m_activeFlip = FLIP_NONE;
     m_flipWasNollie = nollie;
     m_flipPhase = 0.0f;
@@ -1173,7 +1214,7 @@ void Game::doOllie(float power, bool nollie, FlipKind immediateFlip, const World
     m_slideYaw = 0.0f;
     m_reverting = false;
     m_manualPitch = 0.0f;
-    m_popTimer = 0.22f;
+    m_popTimer = 0.30f;
     m_crouch = 0.0f;
     m_speedTuck = 0.0f;
     // Crisp Skate 3 maple deck snap flex + subtle upward pop lens follow!
@@ -1198,9 +1239,97 @@ void Game::doOllie(float power, bool nollie, FlipKind immediateFlip, const World
     }
 }
 
+void Game::beginAir(bool popped) {
+    m_state = S_AIR;
+    m_popped = popped;
+    m_fromLip = (m_supNormal.y < 0.62f);
+    m_airTime = 0.0f;
+    m_fallStartY = m_pos.y;
+    m_totalAirSpin = 0.0f;
+    m_predictTick = 0;
+    m_landTime = 1.0f;
+    m_kickTurn = 0.0f;
+    m_airUp = m_supNormal;
+    if (m_airUp.len2() < 0.5f) m_airUp = {0, 1, 0};
+    m_airFwd = fwdFromYaw(m_yaw).projectOnPlane(m_airUp).normalized();
+    if (m_airFwd.len2() < 0.5f) m_airFwd = fwdFromYaw(m_yaw);
+    m_landNormal = m_airUp;
+    m_landVel = m_vel;
+    // A wound-up body releases its spin at take-off, rolling off an edge releases nothing
+    m_spinVel = popped ? m_spinWindup * 3.4f * m_spinScale : 0.0f;
+}
+
+// Heading whose projection onto the surface points along `dir`
+float Game::yawFromSurfaceDir(const Vec3& dir, const Vec3& normal, float fallback) {
+    const float ny = std::max(std::fabs(normal.y), 0.04f) * (normal.y < 0.0f ? -1.0f : 1.0f);
+    Vec3 h = dir - normal * (dir.y / ny);
+    h.y = 0.0f;
+    if (h.len2() < 1e-4f) return fallback;
+    return yawFromDir(h.normalized());
+}
+
+void Game::predictLanding(const World& world) {
+    const float g = gravity();
+    Vec3 p = m_pos, v = m_vel;
+    float t = 0.0f;
+    constexpr float h = 1.0f / 30.0f;
+    for (int i = 0; i < 90; i++) {
+        v.y -= g * h;
+        p += v * h;
+        t += h;
+        if (v.y > 0.0f) continue;
+        SupportInfo sup = world.supportInfo(p.x, p.z, p.y + 0.32f);
+        if (p.y <= sup.y + 0.04f) {
+            m_landNormal = sup.normal;
+            break;
+        }
+    }
+    m_landTime = t;
+    m_landVel = v;
+}
+
+void Game::updateAirOrientation(float dt, float dYaw, const World& world) {
+    // Re-predict at 30 Hz, that is plenty for a ballistic arc
+    if (m_predictTick-- <= 0) {
+        predictLanding(world);
+        m_predictTick = 3;
+    } else {
+        m_landTime = std::max(0.0f, m_landTime - dt);
+    }
+
+    // Turn the board's up axis so that it matches the landing surface exactly at touchdown
+    Vec3 axis = m_airUp.cross(m_landNormal);
+    const float sinA = axis.len();
+    const float ang = std::atan2(sinA, m_airUp.dot(m_landNormal));
+    if (ang > 1e-3f && sinA > 1e-5f) {
+        axis = axis * (1.0f / sinA);
+        const float rate = std::min(ang / std::max(m_landTime - 0.04f, 0.10f), 7.5f);
+        const Mat4 r = Mat4::rotateAxis(axis, std::min(ang, rate * dt));
+        m_airUp = r.transformDir(m_airUp).normalized();
+        m_airFwd = r.transformDir(m_airFwd);
+    }
+
+    // Landing assist: ease the last few degrees towards the direction of travel
+    const DifficultyParams dp = diffParams();
+    if (dp.landAssist > 0.0f && m_landTime < (m_fromLip ? 0.50f : 0.30f) && std::fabs(m_input.state().steer) < 0.3f) {
+        Vec3 travel = m_landVel.projectOnPlane(m_airUp);
+        if (travel.len2() > 1.0f) {
+            travel = travel.normalized();
+            if (travel.dot(m_airFwd) < 0.0f) travel = -travel; // fakie is just as straight
+            const float err = std::asin(clampf(m_airFwd.cross(m_airUp).dot(travel), -1.0f, 1.0f));
+            if (std::fabs(err) < (m_fromLip ? 1.10f : 0.75f)) dYaw += err * (1.0f - std::exp(-9.0f * dp.landAssist * dt));
+        }
+    }
+
+    const Vec3 rgt = m_airFwd.cross(m_airUp);
+    m_airFwd = (m_airFwd * std::cos(dYaw) + rgt * std::sin(dYaw)).projectOnPlane(m_airUp).normalized();
+    if (m_airFwd.len2() < 0.5f) m_airFwd = fwdFromYaw(m_yaw);
+    m_yaw = yawFromSurfaceDir(m_airFwd, m_airUp, m_yaw);
+}
+
 void Game::doHippieJump(const World& world) {
     (void)world;
-    m_state = S_AIR;
+    beginAir(true);
     m_hippieJump = true;
     m_airTime = 0.0f;
     m_fallStartY = m_pos.y;
@@ -1214,7 +1343,7 @@ void Game::doHippieJump(const World& world) {
     m_hippieBoardVel = {m_vel.x, 0.0f, m_vel.z};
     m_hippieBoardYaw = m_yaw;
 
-    m_vel.y = 4.9f * diffParams().popMul;
+    m_vel.y = 4.1f * diffParams().popMul;
     emitAudio(AUD_POP, 0.55f);
     m_line.setNotice("HIPPIE JUMP", 1.1f);
 }
@@ -1379,10 +1508,17 @@ bool Game::tryLockGrindOrLip(const World& world) {
     float t = clampf((m_pos - e.a).dot(ab) / (abLen * abLen), 0.0f, 1.0f);
     Vec3 closest = e.a + ab * t;
 
-    // Must be descending onto or grazing the lip (not climbing up from far below)
-    if (m_pos.y < closest.y - 0.35f) return false;
-
     const InputState& in = m_input.state();
+    // The trucks have to come from above the edge
+    if (m_pos.y < closest.y - 0.16f) return false;
+    const Vec2 stick = m_flick.active() ? m_flick.stickPos() : Vec2{0.0f, 0.0f};
+    const bool wantsLock = stick.len() > 0.25f || in.grabLeftHeld || in.grabRightHeld ||
+                           in.manualBackHeld || in.manualFrontHeld;
+    // Dropping back into the ramp after an air: do not catch the coping unless asked to
+    if (m_fromLip && e.type == EDGE_COPING && (m_vel.y < -4.0f || (m_vel.y < -1.6f && !wantsLock))) return false;
+    // Flying across an edge at speed without lining up is a jump over it, not a grind
+    if (std::fabs(m_vel.dot(edgeDir)) < 0.30f * m_horizSpeed && m_horizSpeed > 3.5f && e.type != EDGE_COPING) return false;
+
     Vec3 fwd = fwdFromYaw(m_yaw);
     float align = std::fabs(fwd.dot(edgeDir));
     float tangSpd = std::fabs(m_vel.dot(edgeDir));
@@ -1440,11 +1576,14 @@ bool Game::tryLockGrindOrLip(const World& world) {
     m_wallriding = false;
     m_state = S_GRIND;
 
-    // Preserve travel direction along edge, minimum smooth lock speed
+    // Keep the speed that already points along the edge
+    const Vec3 lockFrom = m_pos;
     float signedSpd = m_vel.dot(edgeDir);
-    if (std::fabs(signedSpd) < 2.6f) {
-        float dirSign = (fwd.dot(edgeDir) >= 0.0f) ? 1.0f : -1.0f;
-        signedSpd = dirSign * std::max(2.8f, m_horizSpeed * 0.85f);
+    if (std::fabs(signedSpd) < 1.6f) {
+        // Came in too square to slide on: a little of the approach is redirected, no free speed
+        float dirSign = (std::fabs(signedSpd) > 0.2f) ? (signedSpd > 0.0f ? 1.0f : -1.0f)
+                                                      : (fwd.dot(edgeDir) >= 0.0f ? 1.0f : -1.0f);
+        signedSpd = dirSign * std::max(1.6f, m_horizSpeed * 0.55f);
     }
     m_grindSpeed = signedSpd;
     Vec3 travelDir = (m_grindSpeed >= 0.0f) ? edgeDir : -edgeDir;
@@ -1452,6 +1591,9 @@ bool Game::tryLockGrindOrLip(const World& world) {
     m_bodyYaw = m_yaw;
     m_pos = closest + Vec3(0.0f, 0.025f, 0.0f);
     m_vel = edgeDir * m_grindSpeed;
+    m_grindSnapOff = lockFrom - m_pos;   // glide the last centimetres on to the edge
+    m_grindBlend = 0.0f;
+    m_grindShiftTimer = 0.0f;
 
     m_balance = clampf(in.steer * 0.12f, -0.25f, 0.25f);
     m_balVel = 0.0f;
@@ -1477,6 +1619,9 @@ bool Game::tryLockGrindOrLip(const World& world) {
 
 void Game::exitGrind(bool popOut, float lateralSteer) {
     int oldEdge = m_grindEdge;
+    // Leave with the angle the board had on the edge and let it swing back straight in the air
+    const float exitSpin = getGrindSpec(m_grindKind).yawOffset * (m_grindFrontside ? 1.0f : -1.0f) * m_grindBlend;
+    const float exitPitch = getGrindSpec(m_grindKind).pitchOffset * m_grindBlend;
     m_grindEdge = -1;
     m_grindLockoutEdge = oldEdge;
     m_grindLockoutTimer = 0.20f;
@@ -1484,10 +1629,10 @@ void Game::exitGrind(bool popOut, float lateralSteer) {
     m_darkcatch = false;
     m_balance = m_balVel = 0.0f;
 
-    m_state = S_AIR;
-    m_airTime = popOut ? 0.0f : 0.12f;
-    m_fallStartY = m_pos.y;
-    m_totalAirSpin = 0.0f;
+    m_supNormal = {0, 1, 0};
+    m_spinWindup = 0.0f;
+    beginAir(true);
+    m_grindSnapOff = {0, 0, 0};
     m_activeFlip = FLIP_NONE;
     m_flipPhase = 0.0f;
     m_flipCaught = true;
@@ -1495,18 +1640,20 @@ void Game::exitGrind(bool popOut, float lateralSteer) {
     m_lateFlipDone = false;
     m_grab = GRAB_NONE;
     m_scoredGrab = GRAB_NONE;
-    m_boardRoll = m_boardSpin = m_boardPitch = m_boardLift = 0.0f;
+    m_boardRoll = m_boardLift = 0.0f;
+    m_boardSpin = exitSpin;
+    m_boardPitch = exitPitch;
 
     if (popOut) {
         Vec3 rgt = rightFromYaw(m_yaw);
-        m_vel.y = 4.65f;
-        m_vel += rgt * (lateralSteer * 2.4f); // lateral grind-to-grind transfer!
-        m_popTimer = 0.20f;
+        m_vel.y = std::max(m_vel.y, 0.0f) + 3.55f * diffParams().popMul;
+        m_vel += rgt * (lateralSteer * 1.9f);
+        m_popTimer = 0.28f;
         m_boardFlexVel += 10.5f;
         m_camera.addPopImpulse(0.75f);
         emitAudio(AUD_POP, 0.95f);
     } else {
-        m_vel.y = std::max(m_vel.y, 0.65f);
+        m_vel += rightFromYaw(m_yaw) * (lateralSteer * 1.1f);
     }
 }
 
@@ -1519,17 +1666,17 @@ void Game::exitLip(bool popOut, const World& world) {
     m_balance = m_balVel = 0.0f;
 
     // Drop cleanly back into the bowl/quarterpipe transition!
-    m_state = S_AIR;
-    m_airTime = 0.05f;
-    m_fallStartY = m_pos.y;
-    m_totalAirSpin = 0.0f;
+    m_yaw = yawFromDir(m_lipInward);
+    m_bodyYaw = m_yaw;
+    m_pos += m_lipInward * 0.38f + Vec3(0.0f, 0.10f, 0.0f);
+    m_vel = m_lipInward * (popOut ? 1.6f : 1.2f) + Vec3(0.0f, popOut ? 3.1f : 0.4f, 0.0f);
+    m_supNormal = {0, 1, 0};
+    m_spinWindup = 0.0f;
+    beginAir(popOut);
+    m_airTime = 0.17f;
     m_activeFlip = FLIP_NONE;
     m_flipCaught = true;
     m_grab = GRAB_NONE;
-    m_yaw = yawFromDir(m_lipInward);
-    m_bodyYaw = m_yaw;
-    m_pos += m_lipInward * 0.45f + Vec3(0.0f, 0.15f, 0.0f);
-    m_vel = m_lipInward * 4.4f + Vec3(0.0f, popOut ? 4.2f : 0.8f, 0.0f);
     emitAudio(AUD_POP, 0.85f);
 }
 
@@ -1537,6 +1684,12 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
     DifficultyParams dp = diffParams();
     float landedAirTime = m_airTime;
     m_wallriding = false;
+
+    // Express the board heading on the surface it touches
+    m_yaw = yawFromSurfaceDir(m_airFwd, sup.normal, m_yaw);
+    m_spinVel = 0.0f;
+    m_spinWindup = 0.0f;
+    float sketch = 0.0f;            // 0 = bolts .. 1 = barely held on
 
     // 1. Check bail conditions
     if (m_hippieJump) {
@@ -1560,8 +1713,12 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
             triggerBail("UNDER-ROTATED", Vec3(0, 1, 0), world);
             return;
         }
+        if (!m_flipCaught && m_flipPhase > 1.12f) {
+            triggerBail("NEVER CAUGHT IT", Vec3(0, 1, 0), world);
+            return;
+        }
     }
-    if (m_grab != GRAB_NONE) {
+    if (m_grab != GRAB_NONE && m_difficulty == 2) {
         triggerBail("HELD GRAB", Vec3(0, 1, 0), world);
         return;
     }
@@ -1604,9 +1761,7 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
         }
     }
 
-    // V4 Clean Vert Air -> Ramp Landing Auto-Alignment:
-    // Airing straight up a quarterpipe/halfpipe/bowl/spillway and dropping back down facing uphill
-    // automatically aligns m_yaw downhill and toggles Fakie/Switch with full transition speed!
+    // Coming back into a ramp nose-up means rolling away fakie, with the drop turned into speed
     bool didVertFakieFlip = false;
     if (hasDownDir && fwdFromYaw(m_yaw).dot(downDir) < -0.35f) {
         m_yaw = wrapAngle(yawFromDir(downDir));
@@ -1628,35 +1783,47 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
         }
     }
 
-    // Check board-vs-velocity yaw alignment on landing (prevent unfair backwards lock or flat 180 fight)
+    // Board angle against the direction of travel decides how clean the landing is
     if (!didVertFakieFlip && tangSpd > 0.5f) {
-        Vec3 hV{tangVel.x, 0.0f, tangVel.z};
-        float hSpd = hV.len();
-        if (hSpd > 0.45f) {
-            Vec3 fwd = fwdFromYaw(m_yaw);
-            Vec3 hDir = hV * (1.0f / hSpd);
-            float signedAlign = fwd.dot(hDir);
-            float cosA = std::fabs(signedAlign);
-            if (tangSpd > 11.5f && cosA < dp.landCosMin && !m_input.state().revertPressed &&
-                !(sup.onRamp || sup.onBowl || sup.normal.y < 0.96f)) {
-                triggerBail("CAUGHT AN EDGE", -hDir, world);
-                return;
-            }
-            if (signedAlign < -0.35f) {
-                m_yaw = wrapAngle(yawFromDir(hDir));
-                m_bodyYaw = m_yaw;
-                if (spin180 % 2 == 0) {
-                    m_isFakie = !m_isFakie;
-                    m_isSwitch = !m_isSwitch;
-                    m_rollbackCooldown = 0.25f;
-                    m_fakieRollbackTimer = 0.85f;
-                    m_footShuffle = std::max(m_footShuffle, 0.55f);
-                }
-            } else if (tangSpd > 6.5f && cosA < 0.72f) {
-                m_revertSaveWindow = 0.40f;
-                m_windmilling = (fwd.cross(hDir).y >= 0.0f) ? 0.65f : -0.65f;
-            }
+        const Vec3 boardDir = fwdFromYaw(m_yaw).projectOnPlane(sup.normal).normalized();
+        const Vec3 hDir = tangVel * (1.0f / tangSpd);
+        const float signedAlign = boardDir.dot(hDir);
+        const float cosA = std::fabs(signedAlign);
+        const bool saving = m_input.state().revertPressed || m_input.state().powerslideHeld;
+        // A transition catches a crooked board more willingly than flat ground
+        const float minCos = dp.landCosMin * ((sup.onRamp || sup.onBowl) ? 0.6f : 1.0f);
+        if (tangSpd > 3.6f && cosA < minCos && !saving) {
+            triggerBail("CAUGHT AN EDGE", -hDir, world);
+            return;
         }
+        sketch = clampf((0.94f - cosA) / 0.55f, 0.0f, 1.0f);
+        const float oldYaw = m_yaw;
+        if (signedAlign < -0.05f) {
+            // Rolling away backwards
+            m_yaw = yawFromSurfaceDir(hDir, sup.normal, m_yaw);
+            if (spin180 % 2 == 0) {
+                m_isFakie = !m_isFakie;
+                m_isSwitch = !m_isSwitch;
+                m_fakieRollbackTimer = 0.85f;
+            }
+            m_rollbackCooldown = 0.25f;
+            m_footShuffle = std::max(m_footShuffle, 0.45f);
+            m_slideYaw = wrapAngle(oldYaw + PI - m_yaw); // the leftover angle slides out visibly
+        } else {
+            m_yaw = lerpAngle(m_yaw, yawFromSurfaceDir(hDir, sup.normal, m_yaw), 0.7f);
+            m_slideYaw = wrapAngle(oldYaw - m_yaw);
+        }
+        m_bodyYaw = m_yaw;
+        // The wheels only keep what points along the board
+        tangVel *= lerpf(1.0f, cosA, 0.85f);
+        if (sketch > 0.35f) {
+            m_revertSaveWindow = 0.40f;
+            m_windmilling = (boardDir.cross(hDir).y >= 0.0f) ? 0.8f * sketch : -0.8f * sketch;
+        }
+    }
+    // Heavy flat landings knock some speed out
+    if (!sup.onRamp && !sup.onBowl) {
+        tangVel *= 1.0f - clampf((normImpact - 5.5f) * 0.030f, 0.0f, 0.30f);
     }
 
     // Land into Manual if holding Z/X or Flick-It manual zone!
@@ -1670,6 +1837,10 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
     m_supNormal = sup.normal;
     m_curSurf = sup.surf;
     m_onTransition = sup.onRamp || sup.onBowl || sup.normal.y < 0.96f;
+    m_prevSupNormal = sup.normal;
+    m_centripetal = 0.0f;
+    m_legExt = 1.0f;
+    m_flipSpeedMul = 1.0f;
     m_activeFlip = FLIP_NONE;
     m_grab = GRAB_NONE;
     m_grabBlend = 0.0f;
@@ -1678,20 +1849,24 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
     m_bodyVarialActive = false;
     m_bodyVarialOffset = 0.0f;
     m_bodyYaw = m_yaw;
-    m_landingImpact = clampf(normImpact / 12.0f, 0.15f, 1.0f);
+    m_landingImpact = clampf(normImpact / 10.0f, 0.05f, 1.0f);
     // Elastic shock-absorption knee squat + maple deck flex + crisp vertical camera landing punch!
-    m_landingSquatVel += clampf(normImpact / 8.0f, 0.25f, 1.35f) * 8.2f;
-    m_boardFlexVel -= clampf(normImpact / 8.5f, 0.35f, 1.45f) * 14.5f;
-    m_camera.addLandingPunch(clampf(normImpact / 9.5f, 0.22f, 1.20f));
+    m_landingSquatVel += clampf(normImpact / 6.5f, 0.06f, 1.45f) * 8.2f;
+    m_boardFlexVel -= clampf(normImpact / 7.5f, 0.10f, 1.45f) * 14.5f;
+    m_camera.addLandingPunch(clampf(normImpact / 8.0f, 0.03f, 1.20f));
     m_footShuffle = std::max(m_footShuffle, clampf(normImpact / 14.0f, 0.15f, 0.55f));
 
-    if (m_line.onCleanLanding(landedAirTime > 0.35f)) {
+    if (landedAirTime > 0.35f && m_line.lineScore() > 0) {
+        if (sketch > 0.45f) m_line.setLandingQuality("SKETCHY");
+        else if (m_popped && sketch < 0.06f && normImpact < dp.impactFlatMax * 0.7f) m_line.setLandingQuality("BOLTS");
+    }
+    if (m_line.onCleanLanding(landedAirTime > 0.35f && sketch < 0.45f)) {
         emitAudio(AUD_MULT_UP, 0.9f);
     }
     checkCrowdCheer(m_line.lineScore(), landedAirTime);
 
-    emitAudio(AUD_LAND, clampf(normImpact / 11.0f, 0.25f, 1.2f));
-    if (normImpact > 7.5f) {
+    emitAudio(AUD_LAND, clampf(normImpact / 8.0f, 0.12f, 1.2f));
+    if (normImpact > 6.5f) {
         m_camera.addShake(clampf(normImpact / 18.0f, 0.25f, 0.65f));
         emitDust(m_pos, 12, 1.7f, m_vel * 0.25f);
     } else if (normImpact > 2.2f) {
@@ -1889,6 +2064,8 @@ void Game::toggleOffBoard(const World& world) {
 // ---- Gap & Secret Spot Detection ----
 
 void Game::checkGapZones(const World& world) {
+    // Bumping down a stair set is not clearing it
+    if (m_state == S_AIR && !m_popped && m_airTime < 0.55f) return;
     const auto& gaps = world.gaps();
     if (m_gapVisited.size() != gaps.size()) m_gapVisited.assign(gaps.size(), false);
     for (size_t i = 0; i < gaps.size(); i++) {
@@ -1975,7 +2152,7 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
     }
 
     // Flick-It recognition on ground
-    FlickResult fr = m_flick.update(in, dt, false, false, effectiveGoofy());
+    FlickResult fr = m_flick.take();
 
     // ---- Skate 3 Skitching Behind Moving Traffic Cars ----
     if (living && m_trafficEnabled) {
@@ -2077,13 +2254,13 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
         m_bufferedFlipTimer = 0.28f;
     }
 
-    // Snappier Skate 3 crouch-to-pop anticipation (keyboard crouch OR Flick-It load)
+    // Crouch: keyboard, or weight on the tail through the flick stick
     float targetCrouch = std::max(in.crouchHeld ? 1.0f : 0.0f, m_flick.crouchLoad());
     m_crouch = dampf(m_crouch, targetCrouch, targetCrouch > m_crouch ? 12.5f : 18.0f, dt);
 
     // Pre-pop spin windup while crouched (hold A/D before pop for fast 360/540/720!)
-    if (m_crouch > 0.25f && std::fabs(in.steer) > 0.15f) {
-        m_spinWindup = clampf(m_spinWindup + in.steer * dt * 2.8f, -1.0f, 1.0f);
+    if (m_crouch > 0.20f && std::fabs(in.steer) > 0.15f) {
+        m_spinWindup = clampf(m_spinWindup + in.steer * dt * 3.4f, -1.0f, 1.0f);
     } else if (m_crouch < 0.15f) {
         m_spinWindup = dampf(m_spinWindup, 0.0f, 8.0f, dt);
     }
@@ -2098,9 +2275,9 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
         return;
     }
 
-    // Flick-It pop!
     if (fr.triggered) {
         doOllie(fr.popPower, fr.isNollie || in.nollieMod, fr.flip, world);
+        m_flipSpeedMul = lerpf(0.88f, 1.22f, fr.flickSpeed); // hard flick, fast flip
         return;
     }
     // Keyboard crouch-release (even 1-frame Space tap!) or Space press while already crouched!
@@ -2137,49 +2314,54 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
         }
     }
 
-    // 1. Surface query & 3D slope tangent projection FIRST (before rollback check, push & lateral grip!)
+    // ---- 1. Surface ----
     SupportInfo sup = world.supportInfo(m_pos.x, m_pos.z, m_pos.y + World::STEP);
     m_supNormal = sup.normal;
     m_curSurf = sup.surf;
-    bool onSlope = m_onTransition || sup.onRamp || sup.onBowl || (sup.normal.y < 0.985f);
+    // Roads and flat bowl floors are height fields too, only count what is actually curved or tilted
+    const bool transition = (sup.onRamp || sup.onBowl) && (sup.normal.y < 0.988f || m_centripetal > 0.6f);
+    const bool onSlope = m_onTransition || transition || (sup.normal.y < 0.985f);
+    const float g = dp.gravity;
 
-    // Project 3D velocity onto surface tangent while preserving kinetic energy on curved transitions!
-    float preLen = m_vel.len();
+    // Follow the surface; on curved transitions the wall turns the velocity instead of eating it
+    const float preLen = m_vel.len();
     Vec3 tangVel = m_vel.projectOnPlane(sup.normal);
-    if ((sup.onRamp || sup.onBowl) && preLen > 0.5f && tangVel.len() > 0.1f) {
-        tangVel = tangVel.normalized() * lerpf(tangVel.len(), preLen, 0.96f);
+    if (transition && preLen > 0.5f && tangVel.len() > preLen * 0.80f) {
+        tangVel = tangVel.normalized() * lerpf(tangVel.len(), preLen, 0.985f);
     }
     m_vel = tangVel;
 
-    // Downhill Speed Tuck (Observatory Hill Deathrace, 38m Dam Spillway & Mega-Ramp):
-    // Hold Shift/Ctrl at > 52 km/h (14.4 m/s) on slopes -> streamlined aero tuck hitting 90-110 km/h!
-    bool goingDownhill = (m_vel.y < -0.45f) && (sup.normal.y < 0.992f);
-    float speedKmh = preLen * 3.6f;
+    // How hard the curve presses the rider into the board (positive = concave)
+    {
+        const Vec3 dn = (sup.normal - m_prevSupNormal) * (1.0f / std::max(dt, 1e-4f));
+        const float acc = clampf(-m_vel.dot(dn), -25.0f, 40.0f);
+        m_centripetal = dampf(m_centripetal, transition ? acc : 0.0f, 22.0f, dt);
+        m_prevSupNormal = sup.normal;
+    }
+
+    // ---- 2. Gravity along the slope ----
+    const Vec3 slopeGrav = Vec3(0.0f, -g, 0.0f).projectOnPlane(sup.normal);
+    m_vel += slopeGrav * dt;
+
+    // Tuck: crouched and fast cuts the wind
+    const float speedKmh = preLen * 3.6f;
     float wantTuck = 0.0f;
-    if (!m_powersliding && !m_reverting && m_pushTimer <= 0.0f) {
-        if ((in.pumpHeld || in.crouchHeld) && speedKmh > 50.0f && (goingDownhill || sup.onRamp || speedKmh > 66.0f)) {
-            wantTuck = clampf((speedKmh - 46.0f) / 26.0f, 0.25f, 1.0f);
-        } else if (goingDownhill && speedKmh > 70.0f) {
-            // Automatic aerodynamic tuck lean on blazing fast downhill runs
-            wantTuck = clampf((speedKmh - 68.0f) / 28.0f, 0.0f, 0.72f);
+    if (!m_powersliding && !m_reverting && m_pushTimer <= 0.0f && speedKmh > 38.0f && !transition) {
+        if (in.pumpHeld || in.crouchHeld || m_flick.crouchLoad() > 0.5f) {
+            wantTuck = clampf((speedKmh - 34.0f) / 20.0f, 0.25f, 1.0f);
         }
     }
-    m_speedTuck = dampf(m_speedTuck, wantTuck, 6.5f, dt);
+    m_speedTuck = dampf(m_speedTuck, wantTuck, 5.5f, dt);
 
-    // 2. Apply 3D slope gravity tangent FIRST (decelerates smoothly going UP, accelerates back DOWN!)
-    Vec3 slopeGrav = Vec3(0.0f, -GRAV, 0.0f).projectOnPlane(sup.normal);
-    float downhillBoost = (goingDownhill && m_speedTuck > 0.1f) ? (1.0f + m_speedTuck * 0.24f) : 1.0f;
-    m_vel += slopeGrav * (downhillBoost * dt);
-
-    // 3. V4 AUTOMATIC 180° RAMP ROLLBACK / FAKIE AUTO-DIRECTION FLIP (BEFORE push & wheel grip!)
+    // ---- 3. Rolling back down: the board does not turn around, the rider is simply fakie now ----
     {
         Vec3 hVel{m_vel.x, 0.0f, m_vel.z};
-        float hSpd = hVel.len();
-        float fwdDot = hVel.dot(fwdFromYaw(m_yaw));
-        bool brakingToDeadStop = in.brakeHeld && !onSlope && hSpd < 1.2f;
+        const float hSpd = hVel.len();
+        const float fwdDot = hVel.dot(fwdFromYaw(m_yaw));
+        const bool brakingToDeadStop = in.brakeHeld && !onSlope && hSpd < 1.2f;
         if (!m_reverting && !m_powersliding && !brakingToDeadStop && m_rollbackCooldown <= 0.0f) {
-            bool slopeRollback = onSlope && (fwdDot < -0.22f) && (hSpd > 0.24f);
-            bool anyRollback   = (fwdDot < -0.35f) && (hSpd > 0.45f);
+            const bool slopeRollback = onSlope && (fwdDot < -0.22f) && (hSpd > 0.24f);
+            const bool anyRollback   = (fwdDot < -0.35f) && (hSpd > 0.45f);
             if (slopeRollback || anyRollback) {
                 m_yaw = wrapAngle(yawFromDir(hVel));
                 m_bodyYaw = m_yaw;
@@ -2188,134 +2370,128 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
                 m_rollbackCooldown = 0.25f;
                 m_fakieRollbackTimer = 0.85f;
                 m_footShuffle = std::max(m_footShuffle, 0.60f);
-                m_pushTimer = 0.0f; // clear any uphill push so W immediately accelerates downhill!
-                if (m_line.currentTrickTimer() <= 0.01f) {
-                    m_line.setNotice(m_isFakie ? "FAKIE" : (m_isSwitch ? "SWITCH" : "REGULAR"), 0.85f);
-                }
+                m_pushTimer = 0.0f;
             }
         }
     }
 
-    // 4. Pushing (Regular or Mongo) along the CURRENT (or just-flipped downhill!) travel heading!
-    // Smoothly taper uphill kick-pushes on steep transitions (>=24 deg) so holding W up a quarterpipe
-    // rolls over cleanly and then IMMEDIATELY pushes 100% downhill after auto-flip!
+    // ---- 4. Pushing: one kick = one impulse that fades out towards top pushing speed ----
     float curHorizSpd = std::hypot(m_vel.x, m_vel.z);
     Vec3 pushFwd = fwdFromYaw(m_yaw).projectOnPlane(sup.normal).normalized();
     if (pushFwd.len2() < 0.01f) pushFwd = fwdFromYaw(m_yaw);
-    bool facingSteepUphill = onSlope && (pushFwd.dot(slopeGrav) < -0.5f);
-    float uphillPushScale = facingSteepUphill
-                          ? clampf((sup.normal.y - 0.88f) / 0.08f, 0.0f, 1.0f)
-                          : 1.0f;
-
-    float cap = in.sprintHeld ? SPRINT_PUSH_CAP : PUSH_CAP;
-    if ((in.pushTap || in.mongoPushTap || (in.pushHeld && m_pushTimer <= 0.0f)) &&
+    const float uphill = -pushFwd.dot(slopeGrav);
+    const float uphillPushScale = clampf(1.0f - (uphill - 1.2f) / 2.6f, 0.0f, 1.0f);
+    const float cap = (in.sprintHeld ? SPRINT_PUSH_CAP : PUSH_CAP) * m_pushScale;
+    const bool standing = m_crouch < 0.45f && m_flick.crouchLoad() < 0.3f;
+    if ((in.pushTap || in.mongoPushTap || in.pushHeld) && m_pushTimer <= 0.0f && standing &&
         curHorizSpd < cap && !m_powersliding && uphillPushScale > 0.05f) {
-        if (m_pushTimer <= 0.0f) {
-            m_pushTimer = m_pushDur;
-            m_mongoPush = in.mongoPushTap || m_isSwitch;
-            m_pushFootAudioFired = false;
-        }
+        m_pushDur = in.sprintHeld ? 0.66f : lerpf(0.94f, 0.80f, clampf(curHorizSpd / cap, 0.0f, 1.0f));
+        m_pushTimer = m_pushDur;
+        m_mongoPush = in.mongoPushTap;
+        m_pushFootAudioFired = false;
     }
     float targetPushImp = 0.0f;
     if (m_pushTimer > 0.0f) {
-        float prevPhase = 1.0f - m_pushTimer / m_pushDur;
+        const float prevPhase = 1.0f - m_pushTimer / m_pushDur;
         m_pushTimer = std::max(0.0f, m_pushTimer - dt);
-        float phase = 1.0f - m_pushTimer / m_pushDur;
-        if (!m_pushFootAudioFired && prevPhase < 0.28f && phase >= 0.28f) {
+        const float phase = 1.0f - m_pushTimer / m_pushDur;
+        if (!m_pushFootAudioFired && prevPhase < 0.24f && phase >= 0.24f) {
             m_pushFootAudioFired = true;
             emitAudio(AUD_PUSH_FOOT, 0.7f);
         }
-        // Push impulse peaks smoothly during foot pavement strike (0.16..0.68)
-        if (phase > 0.16f && phase < 0.68f && curHorizSpd < cap && uphillPushScale > 0.05f) {
-            float strike = std::sin(clampf((phase - 0.16f) / 0.52f, 0.0f, 1.0f) * PI);
+        // The foot is on the ground from 22% to 58% of the stride (matches the animation)
+        if (phase > 0.22f && phase < 0.58f && uphillPushScale > 0.05f) {
+            const float u = (phase - 0.22f) / 0.36f;
+            const float strike = std::sin(u * PI);
             targetPushImp = strike * uphillPushScale;
-            float boost = (in.pushTap || in.sprintHeld) ? 1.25f : 1.0f;
-            m_vel += pushFwd * (PUSH_ACCEL * boost * uphillPushScale * (0.65f + 0.65f * strike) * dt);
+            const float room = clampf(1.0f - curHorizSpd / std::max(cap, 1.0f), 0.0f, 1.0f);
+            const float dv = PUSH_DV * m_pushScale * std::pow(room, 0.55f) * uphillPushScale;
+            // sin window integrates to 2/pi of its length
+            m_vel += pushFwd * (dv * strike * (PI * 0.5f) * dt / (0.36f * m_pushDur));
         }
-        if (m_pushTimer <= 0.0f) {
-            m_footShuffle = std::max(m_footShuffle, 0.45f);
-        }
+        if (m_pushTimer <= 0.0f) m_footShuffle = std::max(m_footShuffle, 0.35f);
     }
     m_pushImpulse = dampf(m_pushImpulse, targetPushImp, 18.0f, dt);
 
-    // 5. Smooth, generous Skate 3 Bowl/Transition/Downhill Pumping! (Shift or LT/RT builds real vert height!)
-    float wantPumpSquat = 0.0f;
-    if ((sup.onRamp || sup.onBowl || sup.normal.y < 0.96f) && in.pumpHeld && preLen > 1.4f) {
-        float slopeChange = std::fabs(sup.normal.y - m_prevNormalY) / std::max(dt, 1e-4f);
-        bool onCurve = (slopeChange > 0.03f || sup.normal.y < 0.96f);
-        float pumpStrength = (onCurve ? 6.8f : (sup.onBowl ? 3.8f : 2.6f)) * dp.pumpMul;
-        if (onCurve && std::fabs(m_vel.y) > 0.45f) pumpStrength += 2.2f * dp.pumpMul;
-        if (goingDownhill && m_speedTuck > 0.2f) pumpStrength += 1.8f * m_speedTuck;
-        Vec3 dir = m_vel.normalized();
-        if (dir.len2() > 0.01f && m_vel.len() < 32.5f) {
-            m_vel += dir * (pumpStrength * dt);
-        }
-        wantPumpSquat = onCurve ? 0.42f : 0.24f;
-    }
-    m_pumpSquat = dampf(m_pumpSquat, wantPumpSquat, 10.0f, dt);
-    m_prevNormalY = sup.normal.y;
+    // ---- 5. Pumping ----
+    updatePump(dt, sup, onSlope);
 
-    // 6. Carving & Wheel-Aligned Lateral Grip along the NEW m_yaw!
+    // ---- 6. Steering: lean first, the trucks turn with the lean ----
     curHorizSpd = std::hypot(m_vel.x, m_vel.z);
-    bool wantPowerslide = in.powerslideHeld && curHorizSpd > 3.6f && !m_reverting;
+    const float speed3 = m_vel.len();
+    const bool wantPowerslide = in.powerslideHeld && curHorizSpd > 3.0f && !m_reverting;
     if (wantPowerslide && !m_powersliding) {
         emitAudio(AUD_POWERSLIDE_BURST, clampf(curHorizSpd / 12.0f, 0.4f, 1.0f));
         m_powerslideScoreTimer = 0.0f;
     }
     m_powersliding = wantPowerslide;
 
-    float steer = in.steer;
-    float yawRate = steer * (2.35f - clampf(curHorizSpd * 0.042f, 0.0f, 0.92f));
-    if (m_powersliding) yawRate *= 0.45f;
+    const float steer = in.steer;
+    const float leanRate = lerpf(10.5f, 6.0f, m_truckTightness);
+    m_carveLean = dampf(m_carveLean, clampf(steer * (m_powersliding ? 0.95f : 1.0f), -1.0f, 1.0f), leanRate, dt);
+
+    const float minRadius = lerpf(1.55f, 2.70f, m_truckTightness);
+    const float carveRate = std::min(speed3 / minRadius, MAX_LATERAL_ACC / std::max(speed3, 0.5f));
+    // Too slow to carve: lift the nose and kickturn instead
+    const float slow = 1.0f - smoothstep(0.7f, 2.0f, speed3);
+    float yawRate = m_carveLean * carveRate + steer * 2.5f * slow;
+    m_kickTurn = dampf(m_kickTurn, (sup.normal.y > 0.9f) ? steer * slow : 0.0f, 12.0f, dt);
+    if (m_powersliding) yawRate *= 0.40f;
+    // Loose trucks start to wobble at speed unless the rider tucks
+    if (speed3 > 13.0f && !m_powersliding) {
+        const float wob = (speed3 - 13.0f) * 0.020f * lerpf(1.3f, 0.5f, m_truckTightness) * (1.0f - 0.7f * m_speedTuck);
+        m_balNoise = dampf(m_balNoise, randRange(m_rng, -1.0f, 1.0f), 9.0f, dt);
+        yawRate += m_balNoise * wob * dp.balWobbleMul;
+    }
     if (!m_reverting) m_yaw = wrapAngle(m_yaw + yawRate * dt);
     m_bodyYaw = m_yaw;
+    m_truckSteer = dampf(m_truckSteer, m_carveLean, 16.0f, dt);
+    m_lean = dampf(m_lean, m_carveLean * (m_powersliding ? 0.85f : 0.62f), 12.0f, dt);
+    m_slideYaw = dampf(m_slideYaw, m_powersliding ? (steer >= 0.0f ? 1.32f : -1.32f) : 0.0f, 10.0f, dt);
 
-    m_truckSteer = dampf(m_truckSteer, steer, 12.0f, dt);
-    m_lean = dampf(m_lean, steer * (m_powersliding ? 0.85f : 0.62f), 9.0f, dt);
-    // Centrifugal carve bank increases smoothly with speed & turn rate for authentic bowl/hairpin carving!
-    float centriCarve = clampf(steer * (0.45f + clampf(curHorizSpd / 22.0f, 0.0f, 0.55f)), -1.0f, 1.0f);
-    if (m_powersliding) centriCarve = steer * 0.95f;
-    m_carveLean = dampf(m_carveLean, centriCarve, 8.0f, dt);
-    m_slideYaw = dampf(m_slideYaw, m_powersliding ? (steer >= 0.0f ? 1.32f : -1.32f) : 0.0f, 12.0f, dt);
-
-    // Decompose tangent velocity into board-aligned forward & lateral components
+    // ---- 7. Wheels: free along the board, gripping across it ----
     Vec3 boardFwd = fwdFromYaw(m_yaw).projectOnPlane(sup.normal).normalized();
     if (boardFwd.len2() < 0.01f) boardFwd = fwdFromYaw(m_yaw);
-    Vec3 boardRgt = boardFwd.cross(sup.normal).normalized();
-    float vFwd = m_vel.dot(boardFwd);
-    float vLat = m_vel.dot(boardRgt);
+    const Vec3 boardRgt = boardFwd.cross(sup.normal).normalized();
+    const float vFwd = m_vel.dot(boardFwd);
+    const float vLat = m_vel.dot(boardRgt);
+
+    auto brakeBy = [&](float decel) {
+        const float v = m_vel.len();
+        if (v > 1e-4f) m_vel *= std::max(0.0f, v - decel * dt) / v;
+    };
 
     if (m_powersliding) {
-        // Low lateral grip + strong braking drag + urethane smoke + score!
-        float drag = 3.2f;
-        m_vel -= m_vel * (drag * dt);
+        // Sliding urethane: constant friction, no matter how fast
+        brakeBy(4.6f * sup.normal.y);
         m_powerslideScoreTimer += dt;
-        m_line.addLivePoints(130.0f * dt);
-        if (m_powerslideScoreTimer > 0.35f) {
-            m_line.setNotice("POWERSLIDE", 0.5f);
-        }
+        m_line.addLivePoints(90.0f * dt);
+        if (m_powerslideScoreTimer > 0.35f) m_line.setNotice("POWERSLIDE", 0.5f);
         if (randf(m_rng) < 22.0f * dt) {
             emitDust(m_pos + Vec3(0, 0.05f, 0), 1, 0.45f, -m_vel * 0.15f, PART_SKID_SMOKE);
         }
     } else if (!m_reverting) {
-        // Authentic urethane tire carving: strong lateral grip redirects momentum into forward arc,
-        // without artificially yanking velocity back uphill right at ramp apex reversal!
-        float latGrip = (sup.surf == SURF_GRASS) ? 5.0f : 15.0f;
+        const float latGrip = (sup.surf == SURF_GRASS) ? 5.0f : 17.0f;
         if (onSlope && vFwd < 0.45f) {
-            float apexGrip = clampf(vFwd / 0.45f, 0.0f, 1.0f);
-            float softLat = vLat * std::exp(-(latGrip * (0.15f + 0.85f * apexGrip)) * dt);
+            // Near the turning point of a wall ride the wheels must not drag the rider back up
+            const float apexGrip = clampf(vFwd / 0.45f, 0.0f, 1.0f);
+            const float softLat = vLat * std::exp(-(latGrip * (0.15f + 0.85f * apexGrip)) * dt);
             m_vel = boardFwd * vFwd + boardRgt * softLat;
         } else {
-            float latTransfer = vLat * (1.0f - std::exp(-latGrip * dt));
-            float newLat = vLat - latTransfer;
-            float signF = (vFwd >= 0.0f) ? 1.0f : -1.0f;
-            float speedPreserved = std::hypot(vFwd, vLat) * (1.0f - std::fabs(steer) * 0.055f * dt);
-            float newFwd = lerpf(vFwd, signF * speedPreserved, 1.0f - std::exp(-latGrip * 0.85f * dt));
+            const float k = 1.0f - std::exp(-latGrip * dt);
+            const float newLat = vLat * (1.0f - k);
+            // Carving keeps nearly all speed, scrubbing sideways does not
+            const float slip = std::fabs(vLat) / std::max(m_vel.len(), 0.1f);
+            const float keep = clampf(1.15f - slip, 0.0f, 1.0f);
+            const float full = std::sqrt(std::max(vFwd * vFwd + vLat * vLat - newLat * newLat, 0.0f));
+            const float signF = (vFwd >= 0.0f) ? 1.0f : -1.0f;
+            const float newFwd = signF * lerpf(std::fabs(vFwd), full, keep);
             m_vel = boardFwd * newFwd + boardRgt * newLat;
         }
+        brakeBy(std::fabs(yawRate) * speed3 * 0.030f);
     }
 
-    // Emit persistent black urethane skid marks (kind=0) during powerslides & reverts!
+    // Skid marks
     if ((m_powersliding || m_reverting) && curHorizSpd > 2.2f && sup.surf != SURF_GRASS) {
         m_skidDecalAcc += curHorizSpd * dt;
         if (m_skidDecalAcc >= 0.38f) {
@@ -2337,56 +2513,97 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
         m_skidDecalAcc = 0.0f;
     }
 
-    // Surface rolling resistance, speed-tuck aero drag reduction & foot brake
-    float rollFric = 0.21f;
-    if (sup.surf == SURF_ASPHALT) rollFric = goingDownhill ? 0.11f : 0.28f;
-    else if (sup.surf == SURF_WOOD) rollFric = 0.13f; // fast Skatelite mega-ramp!
-    else if (sup.surf == SURF_GRASS) rollFric = 2.60f;
-    rollFric *= lerpf(1.0f, 0.36f, m_speedTuck); // aerodynamic speed tuck cuts drag sharply!
-    if (in.brakeHeld && !m_powersliding) rollFric += 3.2f;
-    m_vel -= m_vel * (rollFric * dt);
+    // ---- 8. Rolling resistance (constant) + wind (quadratic) + foot brake ----
+    float roll = 0.20f;
+    if (sup.surf == SURF_ASPHALT)    roll = 0.30f;
+    else if (sup.surf == SURF_WOOD)  roll = 0.12f;
+    else if (sup.surf == SURF_GRASS) roll = 5.50f;
+    if (transition) roll *= 0.6f;
+    const float v2 = m_vel.len2();
+    float decel = roll + v2 * AERO_DRAG * lerpf(1.0f, 0.50f, m_speedTuck);
+    if (in.brakeHeld && !m_powersliding) decel += 4.4f;
+    if (!onSlope || m_vel.len() > 0.6f) brakeBy(decel);
 
     float spd = m_vel.len();
     if (spd > MAX_SPEED) m_vel *= (MAX_SPEED / spd);
 
-    // Integrate 3D position!
+    // ---- 9. Move ----
     Vec3 nextPos = m_pos + m_vel * dt;
-    WallHit wh = world.collideSphere(nextPos, m_vel, 0.28f);
+    WallHit wh = collideBody(world, nextPos, m_vel, sup.normal, 0.28f);
     if (wh.hit) {
-        float headOn = -m_vel.dot(wh.normal);
+        const float headOn = std::max(0.0f, -(boardFwd * (vFwd >= 0.0f ? spd : -spd)).dot(wh.normal));
         if (headOn > dp.wallBailSpeed) {
             m_pos = nextPos;
-            triggerBail("SKATED INTO A WALL", wh.normal, world);
+            m_vel = boardFwd * spd;
+            triggerBail("INTO THE WALL", wh.normal, world);
             return;
         }
-        // Glancing deflection along wall (protects high-speed guardrail grazes on Observatory Hill)
-        m_vel = m_vel.projectOnPlane(wh.normal) * 0.78f;
+        if (headOn > 1.2f) {
+            m_vel = m_vel.projectOnPlane(wh.normal) * 0.72f + wh.normal * (headOn * 0.18f);
+            m_landingSquatVel += 2.0f;
+            m_camera.addShake(0.12f);
+            emitAudio(AUD_LAND, 0.4f);
+        }
     }
 
-    // Check ground continuity vs Ramp / Bowl / Vert Lip Launch!
     SupportInfo nextSup = world.supportInfo(nextPos.x, nextPos.z, nextPos.y + World::STEP);
-    float drop = nextPos.y - nextSup.y;
+    const float drop = nextPos.y - nextSup.y;
 
-    bool steepTransitionLaunch = (sup.onRamp || sup.onBowl) && sup.normal.y < 0.62f && m_vel.y > 2.2f && drop > 0.14f;
-    bool normalDropOff = (drop > 0.26f) || (m_vel.y > 1.8f && drop > 0.14f);
-
-    if (steepTransitionLaunch || normalDropOff) {
-        m_pos = nextPos;
-        if (steepTransitionLaunch) {
-            float launchSpd = m_vel.len();
-            float pumpLift = in.pumpHeld ? 1.12f : 1.0f;
-            Vec3 inward = Vec3(sup.normal.x, 0.0f, sup.normal.z).normalized();
-            m_vel = inward * (launchSpd * 0.14f) + Vec3(0.0f, std::max(m_vel.y, launchSpd * 0.92f) * pumpLift, 0.0f);
+    // Curbs, stairs from below and other steps: wheels only roll over small ones
+    const float rise = nextSup.y - m_pos.y;
+    if (!transition && !nextSup.onRamp && !nextSup.onBowl && nextSup.normal.y > 0.97f &&
+        sup.normal.y > 0.97f && rise > 0.055f) {
+        const float into = m_vel.len();
+        const bool hangsUp = rise > dp.curbBump || (m_curbTimer > 0.0f && rise > 0.09f);
+        if (hangsUp) {
+            if (into > dp.wallBailSpeed * 0.80f) {
+                triggerBail("HUNG UP", -m_vel.normalized(), world);
+                return;
+            }
+            m_vel = m_vel * -0.18f;
+            m_landingSquatVel += 2.4f;
+            emitAudio(AUD_LAND, 0.55f);
+            return;
         }
-        if (!steepTransitionLaunch) {
+        // Bump over it: costs speed, more the higher the edge
+        m_vel *= 1.0f - clampf(rise * 1.4f, 0.0f, 0.35f);
+        m_curbTimer = 0.40f;
+        m_landingSquatVel += clampf(rise * 14.0f, 0.8f, 3.0f);
+        m_boardFlexVel -= 5.0f;
+        m_camera.addShake(0.10f);
+        emitAudio(AUD_LAND, 0.35f);
+    }
+
+    // Leaving the ground: at a steep lip, over an edge, or whenever the surface falls away
+    // faster than gravity can pull the rider down
+    const bool pastLip = drop > 0.035f || !(nextSup.onRamp || nextSup.onBowl);
+    const bool steepLip = transition && sup.normal.y < 0.62f && m_vel.y > 1.2f && pastLip;
+    const float ballistic = m_pos.y + m_vel.y * dt - 0.5f * g * dt * dt;
+    const bool offEdge = !steepLip && (ballistic - nextSup.y) > 0.045f;
+
+    if (steepLip || offEdge) {
+        m_pos = nextPos;
+        beginAir(false);
+        if (steepLip) {
+            // Vert launch: keep the line along the coping, straighten the rest upwards. Holding
+            // forward carries the rider onto the deck, otherwise they come back into the ramp.
+            const Vec3 inward = Vec3(sup.normal.x, 0.0f, sup.normal.z).normalized();
+            const Vec3 along = inward.cross(Vec3(0.0f, 1.0f, 0.0f)).normalized();
+            const float alongSpd = m_vel.dot(along);
+            const float rest = std::sqrt(std::max(m_vel.len2() - alongSpd * alongSpd, 0.0f));
+            const float steep = clampf((0.62f - sup.normal.y) / 0.45f, 0.0f, 1.0f);
+            const float up = lerpf(m_vel.y, rest * 0.985f, steep);
+            const bool toDeck = in.moveY > 0.5f;
+            const float hang = 2.0f * up / g;
+            const float in0 = toDeck ? -std::max(1.0f, rest * 0.22f) : 0.42f / std::max(hang, 0.25f);
+            m_vel = along * alongSpd + inward * in0 + Vec3(0.0f, up, 0.0f);
+            m_landNormal = toDeck ? Vec3(0, 1, 0) : sup.normal;
+            m_fromLip = !toDeck;
+        } else {
             // Rolling off a lip without popping must not snap into a grind on that same lip
             m_grindLockoutEdge = world.findNearestGrind(m_pos, dp.grindSnapDist * 1.5f, -1);
             m_grindLockoutTimer = 0.35f;
         }
-        m_state = S_AIR;
-        m_airTime = 0.0f;
-        m_fallStartY = m_pos.y;
-        m_totalAirSpin = 0.0f;
         m_activeFlip = FLIP_NONE;
         m_flipCaught = true;
         m_flipScored = false;
@@ -2394,7 +2611,6 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
         m_grab = GRAB_NONE;
         m_scoredGrab = GRAB_NONE;
         m_powersliding = false;
-        m_slideYaw = 0.0f;
         m_wallriding = false;
         std::fill(m_gapVisited.begin(), m_gapVisited.end(), false);
     } else {
@@ -2405,8 +2621,58 @@ void Game::updateGround(float dt, const World& world, LivingWorld* living) {
         m_onTransition = nextSup.onRamp || nextSup.onBowl || nextSup.normal.y < 0.985f;
     }
 
-    // Living traffic collision check on streets
     checkTrafficCollision(world, living);
+}
+
+WallHit Game::collideBody(const World& world, Vec3& pos, Vec3& vel, const Vec3& up, float radius) {
+    // The rider stands off the surface along its normal. On a steep transition the body is well
+    // in front of the wall, so the platform behind the coping must not stop it below the lip.
+    const Vec3 off(up.x * radius, 0.0f, up.z * radius);
+    Vec3 p = pos + off;
+    WallHit wh = world.collideSphere(p, vel, radius);
+    pos = p - off;
+    return wh;
+}
+
+void Game::updatePump(float dt, const SupportInfo& sup, bool onSlope) {
+    // Pumping is real work: standing up against the press of a curve adds speed, letting the
+    // curve compress you takes it away. Holding pump (Shift / LMB / trigger) times it for you,
+    // doing it by hand with the crouch (pull back, ease off in the curve) works as well.
+    const InputState& in = m_input.state();
+    const DifficultyParams dp = diffParams();
+    const bool curve = sup.onRamp || sup.onBowl;
+    float wantExt = 1.0f - m_crouch;
+    if (in.pumpHeld && curve) wantExt = (m_centripetal > 1.6f) ? 1.0f : 0.0f;
+    else if (in.pumpHeld && onSlope) wantExt = 0.5f;
+
+    const float prev = m_legExt;
+    m_legExt = dampf(m_legExt, wantExt, (wantExt > m_legExt) ? 9.0f : 11.0f, dt);
+    const float speed = m_vel.len();
+    if (curve && m_centripetal > 0.8f && speed > 1.2f && speed < 17.0f) {
+        const float ext = (m_legExt - prev) / std::max(dt, 1e-4f) * 0.44f; // leg travel in m/s
+        float power = (m_centripetal + dp.gravity * sup.normal.y * 0.5f) * ext * dp.pumpMul;
+        if (power < 0.0f) power *= 0.25f; // being pressed down by accident should not punish
+        m_vel += m_vel * (clampf(power / (speed * speed), -0.5f, 2.2f) * dt);
+    }
+    const float squat = (in.pumpHeld && curve) ? (1.0f - m_legExt) * 0.75f : 0.0f;
+    m_pumpSquat = dampf(m_pumpSquat, squat, 14.0f, dt);
+    m_prevNormalY = sup.normal.y;
+}
+
+void Game::updateBalance(float dt, float difficulty, float control) {
+    // Inverted pendulum. "Off" stands still, "Light" only sways visibly, "Full" has to be held.
+    if (m_balanceMode == 0) {
+        m_balance = dampf(m_balance, 0.0f, 6.0f, dt);
+        m_balVel = 0.0f;
+        return;
+    }
+    const bool full = (m_balanceMode == 2);
+    const float w = difficulty * diffParams().balWobbleMul;
+    m_balNoise = dampf(m_balNoise, randRange(m_rng, -1.9f, 1.9f) * w, 4.2f, dt);
+    const float tip = full ? m_balance * 3.1f * w : -m_balance * 5.0f;
+    m_balVel = dampf(m_balVel + (tip + m_balNoise + control * (full ? 1.0f : 0.35f)) * dt, 0.0f, 3.1f, dt);
+    m_balance += m_balVel * dt;
+    if (!full) m_balance = clampf(m_balance, -0.6f, 0.6f);
 }
 
 void Game::updateManual(float dt, const World& world, LivingWorld* living) {
@@ -2425,7 +2691,7 @@ void Game::updateManual(float dt, const World& world, LivingWorld* living) {
     }
 
     // Flick-It out of manual!
-    FlickResult fr = m_flick.update(in, dt, false, false, effectiveGoofy());
+    FlickResult fr = m_flick.take();
     if (fr.triggered) {
         m_line.recordTrick(formatManualCallout(m_noseManual, m_isSwitch, m_isFakie), "MANUAL",
                            120 + (int)(m_manualTime * 160.0f));
@@ -2459,13 +2725,12 @@ void Game::updateManual(float dt, const World& world, LivingWorld* living) {
     m_manualTime += dt;
     m_line.addLivePoints(175.0f * dt);
 
-    // Inverted-pendulum vertical balance (scaled by Easy/Normal/Hardcore difficulty)
-    float wMul = diffParams().balWobbleMul;
-    m_balNoise = dampf(m_balNoise, randRange(m_rng, -1.8f, 1.8f) * wMul, 4.0f, dt);
+    // Balance: W/S, or nudging the stick / mouse within the manual zone
     float balCtrl = in.moveY * 5.8f;
-    float balAcc = m_balance * (3.1f * wMul) + m_balNoise + balCtrl;
-    m_balVel = dampf(m_balVel + balAcc * dt, 0.0f, 3.2f, dt);
-    m_balance += m_balVel * dt;
+    if (m_flick.active() && std::fabs(m_flick.stickPos().y) > 0.15f) {
+        balCtrl += (std::fabs(m_flick.stickPos().y) - 0.38f) * 9.0f;
+    }
+    updateBalance(dt, 0.9f, balCtrl);
     if (std::fabs(m_balance) > 1.0f) {
         triggerBail(m_noseManual ? "NOSE MANUAL SCRAPE" : "LOOPED OUT", -fwdFromYaw(m_yaw), world);
         return;
@@ -2478,10 +2743,11 @@ void Game::updateManual(float dt, const World& world, LivingWorld* living) {
     m_supNormal = sup.normal;
     m_curSurf = sup.surf;
     m_vel = m_vel.projectOnPlane(sup.normal);
-    m_vel += Vec3(0, -GRAV, 0).projectOnPlane(sup.normal) * dt;
+    m_vel += Vec3(0, -gravity(), 0).projectOnPlane(sup.normal) * dt;
 
     float steer = in.steer;
-    m_yaw = wrapAngle(m_yaw + steer * 1.45f * dt);
+    // Two wheels steer less than four
+    m_yaw = wrapAngle(m_yaw + steer * std::min(m_horizSpeed / 4.0f, 6.5f / std::max(m_horizSpeed, 0.5f)) * dt);
     m_bodyYaw = m_yaw;
     m_truckSteer = dampf(m_truckSteer, steer, 10.0f, dt);
     m_lean = dampf(m_lean, steer * 0.45f, 8.0f, dt);
@@ -2490,24 +2756,21 @@ void Game::updateManual(float dt, const World& world, LivingWorld* living) {
     Vec3 fwd = fwdFromYaw(m_yaw).projectOnPlane(sup.normal).normalized();
     float spd = m_vel.len();
     float signF = (m_vel.dot(fwd) >= 0.0f) ? 1.0f : -1.0f;
-    m_vel = fwd * (signF * spd * (1.0f - 0.34f * dt));
+    m_vel = fwd * (signF * std::max(0.0f, spd - (0.34f + spd * spd * AERO_DRAG) * dt));
 
     Vec3 nextPos = m_pos + m_vel * dt;
     WallHit wh = world.collideSphere(nextPos, m_vel, 0.28f);
-    if (wh.hit && -m_vel.dot(wh.normal) > 6.5f) {
+    if (wh.hit && spd * std::fabs(fwd.dot(wh.normal)) > diffParams().wallBailSpeed) {
         m_pos = nextPos;
         triggerBail("SLAMMED MANUAL", wh.normal, world);
         return;
     }
 
     SupportInfo nextSup = world.supportInfo(nextPos.x, nextPos.z, nextPos.y + World::STEP);
-    if (nextPos.y - nextSup.y > 0.25f) {
-        // Rolled off a Manny Pad while manualing!
+    if (nextPos.y - nextSup.y > 0.10f) {
+        // Rolled off the end of the pad
         m_pos = nextPos;
-        m_state = S_AIR;
-        m_airTime = 0.05f;
-        m_fallStartY = m_pos.y;
-        m_totalAirSpin = 0.0f;
+        beginAir(false);
         m_activeFlip = FLIP_NONE;
         m_flipCaught = true;
         m_manualPitch = 0.0f;
@@ -2537,7 +2800,7 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
     // ---- Active Skate 3 Wallride & Wallie Pop-Off ----
     if (m_wallriding) {
         m_wallrideTimer += dt;
-        m_vel.y -= GRAV * 0.35f * dt;
+        m_vel.y -= gravity() * 0.45f * dt;
         Vec3 hVel = Vec3(m_vel.x, 0.0f, m_vel.z).projectOnPlane(m_wallrideNormal);
         hVel *= std::max(0.0f, 1.0f - 0.30f * dt);
         m_vel.x = hVel.x;
@@ -2550,14 +2813,14 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
         m_carveLean = dampf(m_carveLean, m_wallrideSide * 0.65f, 10.0f, dt);
         m_line.addLivePoints(180.0f * dt);
 
-        FlickResult wallFlick = m_flick.update(in, dt, true, false, effectiveGoofy());
+        FlickResult wallFlick = m_flick.take();
         if (!m_dropperActive && (in.popPressed || wallFlick.triggered || in.kbTrickPressed)) {
             // WALLIE POP-OFF! Launches outward & upward cleanly (chains into flip tricks if flicked!)
             m_wallriding = false;
             m_wallrideCooldown = 0.45f;
             m_vel += m_wallrideNormal * 3.8f;
-            m_vel.y = std::max(m_vel.y, 0.0f) + 5.2f * diffParams().popMul;
-            m_popTimer = 0.22f;
+            m_vel.y = std::max(m_vel.y, 0.0f) + 3.9f * diffParams().popMul;
+            m_popTimer = 0.30f;
             m_boardFlexVel += 12.0f;
             m_camera.addPopImpulse(0.85f);
             m_fallStartY = std::max(m_fallStartY, m_pos.y);
@@ -2609,17 +2872,26 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
         return;
     }
 
-    m_vel.y -= GRAV * dt;
+    m_vel.y -= gravity() * dt;
 
-    // 1. Mid-air spins (FS/BS 180..1080) boosted by pre-pop windup!
-    float spinBoost = 1.0f + std::fabs(m_spinWindup) * 0.72f;
-    float spinRate = in.steer * 5.2f * spinBoost;
-    if (std::fabs(in.steer) < 0.08f && std::fabs(m_spinWindup) > 0.1f) {
-        // Carry a touch of pre-windup impulse at start of jump
-        spinRate = m_spinWindup * 2.2f * clampf(1.0f - m_airTime * 3.0f, 0.0f, 1.0f);
+    // A hop off a curb or a stair step still counts as ground for a pop that comes right after
+    if (!m_popped && m_airTime < 0.16f && !m_dropperActive) {
+        FlickResult late = m_flick.take();
+        if (late.triggered || in.popPressed || in.crouchReleased) {
+            doOllie(late.triggered ? late.popPower : 0.72f, late.isNollie || in.nollieMod,
+                    late.triggered ? late.flip : FLIP_NONE, world);
+            m_flipSpeedMul = late.triggered ? lerpf(0.88f, 1.22f, late.flickSpeed) : 1.0f;
+            return;
+        }
     }
-    float dYaw = spinRate * dt;
-    m_yaw = wrapAngle(m_yaw + dYaw);
+
+    // 1. Spin with momentum: wound up before the pop, then steered by the shoulders
+    const float spinBoost = 1.0f + std::fabs(m_spinWindup) * 0.55f;
+    const float wantSpin = in.steer * 5.7f * spinBoost * m_spinScale;
+    m_spinVel = dampf(m_spinVel, wantSpin, (std::fabs(in.steer) > 0.08f) ? 9.0f : 6.0f, dt);
+    float spinRate = m_spinVel;
+    const float dYaw = spinRate * dt;
+    updateAirOrientation(dt, dYaw, world);
     m_totalAirSpin += dYaw;
     m_airSpinFrontside = effectiveGoofy() ? (m_totalAirSpin >= 0.0f) : (m_totalAirSpin <= 0.0f);
     m_lean = dampf(m_lean, in.steer * 0.45f, 8.0f, dt);
@@ -2649,15 +2921,21 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
             m_bodyVarialOffset = 0.0f;
         }
     }
-    m_bodyYaw = wrapAngle(m_yaw + m_bodyVarialOffset);
+    // Shoulders lead the spin a little
+    m_bodyYaw = wrapAngle(m_yaw + m_bodyVarialOffset + clampf(m_spinVel * 0.045f, -0.35f, 0.35f));
 
     // 3. Wall Footplant (F in air near a wall!)
     if (!m_dropperActive && in.footplantPressed) {
         tryFootplant(world);
     }
 
-    // 4. Grabs (15 Skate 3 grabs with float score accumulator!)
-    GrabKind wantGrab = m_dropperActive ? GRAB_NONE : classifyGrab(in.grabLeftHeld, in.grabRightHeld, in.grabDir);
+    // 4. Grabs: two hands (LMB / RMB, triggers, Q / E), the stick or mouse tweaks them
+    Vec2 grabDir = in.grabDir;
+    if (m_flick.active() && m_flick.stickPos().len() > 0.40f) grabDir = m_flick.stickPos();
+    const bool canGrab = m_airTime > 0.10f && !m_dropperActive;
+    // Coming in to land the hands let go by themselves on EASY and NORMAL
+    const bool release = m_difficulty < 2 && m_landTime < 0.10f && m_airTime > 0.20f;
+    GrabKind wantGrab = (canGrab && !release) ? classifyGrab(in.grabLeftHeld, in.grabRightHeld, grabDir) : GRAB_NONE;
     if (!m_hippieJump && (m_activeFlip == FLIP_NONE || m_flipCaught || !getFlipSpec(m_activeFlip).isFlip)) {
         if (wantGrab != GRAB_NONE && m_grab == GRAB_NONE) {
             const GrabSpec& gs = getGrabSpec(wantGrab);
@@ -2679,7 +2957,7 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
     }
 
     // 5. Air Flip / Double Flip / Late Flip / Fingerflip / Darkcatch!
-    FlickResult airFlick = m_flick.update(in, dt, true, m_grab != GRAB_NONE, effectiveGoofy());
+    FlickResult airFlick = m_flick.take();
     if (!m_hippieJump && !m_dropperActive) {
         bool canInitialFlip = (m_activeFlip == FLIP_NONE || !getFlipSpec(m_activeFlip).isFlip);
         bool canLateFlip = (!m_lateFlipDone && m_flipCaught && m_airTime > 0.24f);
@@ -2706,7 +2984,14 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
                 m_lateFlipDone = true;
             }
         } else if (airFlick.triggered) {
-            if (m_grab != GRAB_NONE) {
+            const bool sameWay = !m_flipCaught && m_flipPhase < 0.62f;
+            if (sameWay && m_activeFlip == FLIP_KICKFLIP && airFlick.flip == FLIP_LATE_KICK) {
+                m_activeFlip = FLIP_DOUBLE_KICK;   // second flick the same way: double
+                m_flipPhase *= 0.5f;
+            } else if (sameWay && m_activeFlip == FLIP_HEELFLIP && airFlick.flip == FLIP_LATE_HEEL) {
+                m_activeFlip = FLIP_DOUBLE_HEEL;
+                m_flipPhase *= 0.5f;
+            } else if (m_grab != GRAB_NONE) {
                 m_grab = GRAB_NONE;
                 startFlip(airFlick.flip, false);
                 m_lateFlipDone = true;
@@ -2724,15 +3009,19 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
         const FlipSpec& fs = getFlipSpec(m_activeFlip);
 
         if (!m_flipCaught) {
-            m_flipPhase += dt / std::max(fs.duration, 0.12f);
+            const float over = (m_catchMode == 1) ? 1.16f : 1.0f; // manual catch can over-rotate
+            m_flipPhase += dt * m_flipScale * m_flipSpeedMul / std::max(fs.duration, 0.12f);
+            const bool caughtByHand = (m_catchMode == 1) && m_flipPhase > 0.80f &&
+                                      (m_flick.manualIntent() != 0 || airFlick.triggered || in.crouchHeld);
             if (in.darkcatchHeld && m_flipPhase >= 0.48f && std::fabs(fs.rollTurns) >= 0.9f) {
                 m_flipPhase = 0.50f;
                 m_darkcatch = true;
                 m_flipCaught = true;
                 emitAudio(AUD_CATCH, 0.85f);
-            } else if (m_flipPhase >= 1.0f) {
-                m_flipPhase = 1.0f;
-                m_flipCaught = true;
+            } else if (caughtByHand || m_flipPhase >= over) {
+                if (m_catchMode == 0 || caughtByHand) m_flipPhase = 1.0f;
+                m_flipCaught = (m_catchMode == 0) || caughtByHand;
+                if (!m_flipCaught) m_flipPhase = over;
                 emitAudio(AUD_CATCH, 0.85f);
             }
         } else if (m_darkcatch && !in.darkcatchHeld) {
@@ -2742,7 +3031,8 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
         }
 
         float ph = m_flipPhase;
-        float ease = ph * (1.35f - 0.35f * ph);
+        // Snaps off the foot fast, then slows into the catch
+        float ease = (ph <= 1.0f) ? ph * (1.30f - 0.30f * ph) : ph;
         float stanceSign = effectiveGoofy() ? -1.0f : 1.0f;
         m_boardRoll  = ease * fs.rollTurns  * TAU * stanceSign;
         m_boardSpin  = ease * fs.yawTurns   * TAU * stanceSign;
@@ -2779,17 +3069,19 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
     }
 
     // 7. Integrate air motion, Wallride detection & wall collisions
+    const Vec3 airVel = m_vel;
     Vec3 nextPos = m_pos + m_vel * dt;
-    WallHit wh = world.collideSphere(nextPos, m_vel, 0.30f);
+    WallHit wh = collideBody(world, nextPos, m_vel, m_airUp, 0.30f);
     m_pos = nextPos;
     if (wh.hit) {
         if (!m_dropperActive && tryStartWallride(world, &wh)) return;
-        float wallImpact = -m_vel.dot(wh.normal);
-        if (!m_dropperActive && wallImpact > diffParams().wallBailSpeed * 0.92f) {
+        const float wallImpact = -airVel.dot(wh.normal);
+        if (!m_dropperActive && wallImpact > diffParams().wallBailSpeed) {
             triggerBail("SLAMMED INTO A WALL", wh.normal, world);
             return;
         }
-        m_vel = m_vel.projectOnPlane(wh.normal) * 0.70f;
+        const Vec3 along = m_vel.projectOnPlane(wh.normal);
+        m_vel = Vec3(along.x * 0.75f, along.y, along.z * 0.75f) + wh.normal * (std::max(wallImpact, 0.0f) * 0.15f);
     } else if (!m_dropperActive && tryStartWallride(world, nullptr)) {
         return;
     }
@@ -2804,7 +3096,7 @@ void Game::updateAir(float dt, const World& world, LivingWorld* living) {
     m_groundY = sup.y;
 
     // 8. Check Grind / Lip lock when descending or near apex!
-    if (m_vel.y <= 1.1f && !m_hippieJump && !m_dropperActive) {
+    if (m_vel.y <= 0.6f && !m_hippieJump && !m_dropperActive && m_grindMagnet > 0.01f) {
         if (tryLockGrindOrLip(world)) return;
     }
 
@@ -2829,7 +3121,7 @@ void Game::updateGrind(float dt, const World& world) {
     Vec3 edgeDir = ab * (1.0f / abLen);
 
     // Flick-It pop-out (allows kicking straight into Kickflip / 360 Flip out of any grind!)
-    FlickResult fr = m_flick.update(in, dt, false, false, effectiveGoofy());
+    FlickResult fr = m_flick.take();
     if (fr.triggered) {
         exitGrind(true, in.steer);
         if (fr.flip != FLIP_NONE && fr.flip != FLIP_OLLIE && fr.flip != FLIP_NOLLIE) {
@@ -2843,13 +3135,35 @@ void Game::updateGrind(float dt, const World& world) {
     }
 
     // Downhill slope gravity acceleration along sloped handrails & hubbas!
-    float slopeAccel = Vec3(0.0f, -GRAV, 0.0f).dot(edgeDir);
+    const float g = gravity();
+    float slopeAccel = Vec3(0.0f, -g, 0.0f).dot(edgeDir);
     m_grindSpeed += slopeAccel * dt;
 
-    // Surface-specific grind friction (chrome rails slick, concrete ledges slightly rougher)
-    float fric = (e.type == EDGE_RAIL || e.type == EDGE_COPING) ? 0.22f : 0.44f;
-    fric *= gs.frictionScale;
-    m_grindSpeed -= m_grindSpeed * fric * dt;
+    // Dry friction: metal on metal is slick, metal or wood on concrete drags noticeably
+    float mu = (e.type == EDGE_RAIL) ? 0.045f : (e.type == EDGE_COPING ? 0.060f : 0.095f);
+    mu *= gs.frictionScale * (gs.isSlide ? 1.25f : 1.0f);
+    const float press = g * std::sqrt(std::max(0.0f, 1.0f - edgeDir.y * edgeDir.y));
+    const float loss = mu * press * dt;
+    m_grindSpeed = (m_grindSpeed > 0.0f) ? std::max(0.0f, m_grindSpeed - loss) : std::min(0.0f, m_grindSpeed + loss);
+
+    m_grindBlend = dampf(m_grindBlend, 1.0f, 13.0f, dt);
+    m_grindSnapOff = m_grindSnapOff * std::exp(-16.0f * dt);
+
+    // Shift the weight mid-grind with a held stick: 50-50 <-> 5-0 <-> nosegrind, crooked, smith ...
+    if (!gs.isSlide && m_flick.active()) {
+        const Vec2 st = m_flick.stickPos();
+        const GrindKind want = classifyGrind(1.0f, m_grindFrontside, st, false, false);
+        const bool wantsShift = want != m_grindKind && (st.len() > 0.28f || m_grindKind != GRIND_5050);
+        m_grindShiftTimer = wantsShift ? (m_grindShiftTimer + dt) : 0.0f;
+        if (m_grindShiftTimer > 0.20f) {
+            m_grindShiftTimer = 0.0f;
+            m_grindKind = want;
+            m_grindBlend = 0.25f;
+            const GrindSpec& ns = getGrindSpec(want);
+            const std::string nm = formatGrindCallout(want, m_isSwitch, m_grindFrontside);
+            if (m_line.recordTrick(nm, ns.name, ns.lockBonus / 2)) emitAudio(AUD_MULT_UP, 0.8f);
+        }
+    }
 
     // Maintain smooth minimum speed unless climbing steeply uphill
     if (std::fabs(m_grindSpeed) < 0.75f && slopeAccel * (m_grindSpeed >= 0 ? 1.0f : -1.0f) <= 0.0f) {
@@ -2907,13 +3221,7 @@ void Game::updateGrind(float dt, const World& world) {
         }
     }
 
-    // Inverted-pendulum balance physics (scaled by Easy/Normal/Hardcore difficulty)!
-    DifficultyParams dp = diffParams();
-    float wMul = gs.balanceDiff * dp.balWobbleMul;
-    m_balNoise = dampf(m_balNoise, randRange(m_rng, -2.0f, 2.0f) * wMul, 4.5f, dt);
-    float balAcc = m_balance * (3.1f * wMul) + m_balNoise + in.steer * 6.8f;
-    m_balVel = dampf(m_balVel + balAcc * dt, 0.0f, 3.0f, dt);
-    m_balance += m_balVel * dt;
+    updateBalance(dt, gs.balanceDiff, in.steer * 6.8f);
     if (std::fabs(m_balance) > 1.0f) {
         Vec3 slipDir = rightFromYaw(m_yaw) * (m_balance >= 0.0f ? 1.0f : -1.0f);
         m_vel += slipDir * 2.5f;
@@ -2931,7 +3239,7 @@ void Game::updateGrind(float dt, const World& world) {
     Vec3 curDir = curAB.normalized();
     Vec3 travelDir = (m_grindSpeed >= 0.0f) ? curDir : -curDir;
     Vec3 c = curE.a + curAB * clampf(m_grindT, 0.0f, 1.0f);
-    m_pos = {c.x, c.y + 0.025f, c.z};
+    m_pos = Vec3(c.x, c.y + 0.025f, c.z) + m_grindSnapOff;
     m_vel = curDir * m_grindSpeed;
     m_yaw = yawFromDir({travelDir.x, 0.0f, travelDir.z});
     m_bodyYaw = m_yaw;
@@ -2982,8 +3290,10 @@ void Game::updateLip(float dt, const World& world) {
     m_groundY = m_lipPos.y;
 
     // Pop or lean back in to drop cleanly back into bowl/quarterpipe
-    if (in.popPressed || (m_lipTimer > 0.25f && (in.pushTap || in.moveY > 0.65f))) {
-        exitLip(in.popPressed, world);
+    FlickResult lipFlick = m_flick.take();
+    const bool lipPop = in.popPressed || lipFlick.triggered;
+    if (lipPop || (m_lipTimer > 0.25f && (in.pushTap || in.moveY > 0.65f))) {
+        exitLip(lipPop, world);
         return;
     }
     if (m_lipKind == LIP_HANDPLANT && !in.grabLeftHeld && !in.grabRightHeld && m_lipTimer > 0.25f) {
@@ -2991,12 +3301,7 @@ void Game::updateLip(float dt, const World& world) {
         return;
     }
 
-    // Inverted-pendulum stall balance (scaled by difficulty)
-    float wMul = ls.balanceDiff * diffParams().balWobbleMul;
-    m_balNoise = dampf(m_balNoise, randRange(m_rng, -1.9f, 1.9f) * wMul, 4.0f, dt);
-    float balAcc = m_balance * (3.0f * wMul) + m_balNoise + in.steer * 6.4f;
-    m_balVel = dampf(m_balVel + balAcc * dt, 0.0f, 3.0f, dt);
-    m_balance += m_balVel * dt;
+    updateBalance(dt, ls.balanceDiff, in.steer * 6.4f);
     if (std::fabs(m_balance) > 1.0f) {
         triggerBail("HUNG UP ON COPING", m_lipInward, world);
         return;
@@ -3050,7 +3355,7 @@ void Game::updateWalk(float dt, const World& world, LivingWorld* living) {
             emitAudio(AUD_PUSH_FOOT, 0.85f);
         }
     } else {
-        m_vel.y -= GRAV * dt;
+        m_vel.y -= 14.0f * m_gravityScale * dt;
         m_airTime += dt;
         if (m_pos.y > m_fallStartY) m_fallStartY = m_pos.y;
     }
@@ -3212,10 +3517,10 @@ Mat4 Game::computeBoardMatrix(const World& world) const {
         Vec3 center = m_pos + up * (gs.isSlide ? 0.045f : BOARD_RIDE_H);
         Mat4 basis = Mat4::fromBasis(edgeDir, up, rgt, center);
         Mat4 m = basis
-               * Mat4::yawMatrix(gs.yawOffset * fsSign)
-               * Mat4::rotateZ(gs.pitchOffset)
-               * Mat4::rotateX(gs.rollOffset * fsSign + m_balance * 0.16f)
-               * Mat4::translation({-gs.alongOffset, 0.0f, 0.0f});
+               * Mat4::yawMatrix(gs.yawOffset * fsSign * m_grindBlend)
+               * Mat4::rotateZ(gs.pitchOffset * m_grindBlend)
+               * Mat4::rotateX((gs.rollOffset * fsSign + m_balance * 0.16f) * m_grindBlend)
+               * Mat4::translation({-gs.alongOffset * m_grindBlend, 0.0f, 0.0f});
         return m;
     }
 
@@ -3229,8 +3534,9 @@ Mat4 Game::computeBoardMatrix(const World& world) const {
     }
 
     // Ground, Manual, Air
-    Vec3 up = (m_state == S_AIR) ? Vec3(0, 1, 0) : m_supNormal;
-    Vec3 fwd = fwdFromYaw(m_yaw).projectOnPlane(up).normalized();
+    const bool freeAir = (m_state == S_AIR) && !m_wallriding;
+    Vec3 up = freeAir ? m_airUp : ((m_state == S_AIR) ? Vec3(0, 1, 0) : m_supNormal);
+    Vec3 fwd = (freeAir ? m_airFwd : fwdFromYaw(m_yaw)).projectOnPlane(up).normalized();
     if (fwd.len2() < 0.01f) fwd = fwdFromYaw(m_yaw);
     Vec3 rgt = fwd.cross(up).normalized();
     up = rgt.cross(fwd).normalized();
@@ -3246,6 +3552,11 @@ Mat4 Game::computeBoardMatrix(const World& world) const {
         m = m * Mat4::rotateZ(m_manualPitch * 0.30f);
     }
     if (m_state == S_GROUND) {
+        // Kickturns ride on the back wheels
+        if (std::fabs(m_kickTurn) > 0.02f) {
+            m = m * Mat4::translation({-0.19f, 0.0f, 0.0f}) * Mat4::rotateZ(std::fabs(m_kickTurn) * 0.20f)
+                  * Mat4::translation({0.19f, 0.0f, 0.0f});
+        }
         m = m * Mat4::rotateX(m_truckSteer * 0.13f);
     }
     if (m_state == S_AIR) {
@@ -3256,7 +3567,18 @@ Mat4 Game::computeBoardMatrix(const World& world) const {
             m = m * Mat4::rotateZ(wallPitch)
                   * Mat4::rotateX(wallTilt);
         } else {
-            float popAngle = (m_popTimer > 0.0f) ? (std::sin((m_popTimer / 0.22f) * PI) * (m_flipWasNollie ? -0.34f : 0.34f)) : 0.0f;
+            // Ollie: the tail snaps, the nose shoots up, the front foot levels it out and the board
+            // tips slightly forward for the landing
+            float popAngle = 0.0f;
+            if (m_popped && !m_hippieJump && m_popTimer > 0.0f) {
+                const float u = clampf(1.0f - m_popTimer / 0.30f, 0.0f, 1.0f);
+                const float rise = smoothstep(0.0f, 0.22f, u) * (1.0f - smoothstep(0.30f, 1.0f, u));
+                const bool flips = m_activeFlip != FLIP_NONE && getFlipSpec(m_activeFlip).isFlip;
+                popAngle = rise * (flips ? 0.30f : 0.62f);
+            } else if (m_popped && m_grab == GRAB_NONE) {
+                popAngle = -0.07f * clampf(-m_vel.y / 4.0f, 0.0f, 1.0f);
+            }
+            if (m_flipWasNollie) popAngle = -popAngle;
             m = m * Mat4::yawMatrix(m_boardSpin)
                   * Mat4::rotateZ(m_boardPitch + popAngle)
                   * Mat4::rotateX(m_boardRoll);
@@ -3283,6 +3605,7 @@ void Game::stepSubstep(float dt, World& world, LivingWorld* living) {
     }
     m_landingImpact = dampf(m_landingImpact, 0.0f, 8.0f, dt);
     m_popTimer = std::max(0.0f, m_popTimer - dt);
+    m_curbTimer = std::max(0.0f, m_curbTimer - dt);
     m_revertSaveWindow = std::max(0.0f, m_revertSaveWindow - dt);
     m_grindLockoutTimer = std::max(0.0f, m_grindLockoutTimer - dt);
     m_footplantCooldown = std::max(0.0f, m_footplantCooldown - dt);
@@ -3422,7 +3745,14 @@ void Game::update(float dt, World& world, LivingWorld* living, const MaterialLib
     }
 
     // Poll frame inputs ONCE before substeps
-    m_input.pollFrame(rawDt, m_camera.mode() == CAM_ORBIT);
+    const bool onFootOrDown = (m_state == S_WALK || m_state == S_BAIL);
+    const MouseMode mouseMode = (m_camera.mode() == CAM_ORBIT || onFootOrDown || m_dropperActive) ? MOUSE_LOOK
+                              : (m_state == S_AIR ? MOUSE_AIR : MOUSE_BOARD);
+    if (!m_input.synthetic()) {
+        if (m_input.consumeFocusLost() && !m_paused) m_pendingMenuToggle = true;
+        m_input.setPointerLock(m_mouseCapture && !m_paused && !m_pendingMenuToggle);
+    }
+    m_input.pollFrame(rawDt, mouseMode);
 
     const InputState& in = m_input.state();
     if (in.quitPressed) m_wantsQuit = true;
@@ -3445,6 +3775,18 @@ void Game::update(float dt, World& world, LivingWorld* living, const MaterialLib
     updateActiveMode(rawDt, world);
     if (living) {
         living->setActiveRaceGate((m_activeMode == 2) ? m_raceGate : -1);
+    }
+
+    // Gestures are read once per frame in real time
+    if (m_state == S_WALK || m_state == S_BAIL || m_dropperActive) {
+        m_flick.reset();
+    } else {
+        FlickContext fc;
+        fc.airborne  = (m_state == S_AIR) && (m_popped || m_airTime > 0.16f);
+        fc.grabbing  = fc.airborne && (m_grab != GRAB_NONE || in.grabLeftHeld || in.grabRightHeld);
+        fc.mirrored  = m_mirrorFlicks && effectiveGoofy();
+        fc.canManual = (m_state == S_MANUAL || m_state == S_GRIND || (m_state == S_GROUND && m_horizSpeed > 1.8f && m_supNormal.y > 0.965f));
+        m_flick.update(in, rawDt, fc);
     }
 
     // Instant Cinematic Slow-Mo (C key -> 0.35x) & Hall of Meat slam slow-mo
@@ -3492,7 +3834,7 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
 
     m_render.pos = m_pos;
     m_render.vel = m_vel;
-    m_render.supportNormal = m_supNormal;
+    m_render.supportNormal = (m_state == S_AIR && !m_wallriding) ? m_airUp : m_supNormal;
     m_render.yaw = m_yaw;
     m_render.bodyYaw = m_bodyYaw;
     m_render.speed = (m_state == S_GRIND) ? std::fabs(m_grindSpeed) : m_horizSpeed;
@@ -3512,8 +3854,8 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     m_render.pushPhase = m_render.pushing ? clampf(1.0f - m_pushTimer / m_pushDur, 0.0f, 1.0f) : 0.0f;
     m_render.mongoPush = m_mongoPush;
     m_render.landingImpact = m_landingImpact;
-    m_render.popPhase = clampf(m_popTimer / 0.22f, 0.0f, 1.0f);
-    m_render.airTime = m_airTime;
+    m_render.popPhase = clampf(m_popTimer / 0.30f, 0.0f, 1.0f);
+    m_render.airTime = (m_state == S_AIR && !m_popped) ? std::max(0.0f, m_airTime - 0.12f) : m_airTime;
 
     // Fluid Skate 3 animation channels
     m_render.landingSquat = m_landingSquat;
@@ -3583,11 +3925,16 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     m_hud.airHeight = (m_state == S_AIR) ? std::max(0.0f, m_pos.y - m_groundY) : 0.0f;
 
     m_hud.balance = m_balance;
-    m_hud.showHorizontalBalance = (m_state == S_GRIND);
-    m_hud.showVerticalBalance = (m_state == S_MANUAL || m_state == S_LIP);
+    m_hud.showHorizontalBalance = (m_state == S_GRIND) && m_balanceMode == 2;
+    m_hud.showVerticalBalance = (m_state == S_MANUAL || m_state == S_LIP) && m_balanceMode == 2;
 
     m_hud.currentTrick = m_line.currentTrick();
     m_hud.currentTrickTimer = m_line.currentTrickTimer();
+    m_hud.landingQuality = m_line.landingQuality();
+    m_hud.landingQualityTimer = m_line.landingQualityTimer();
+    m_hud.crouchLoad = m_flick.crouchLoad();
+    m_hud.nollieLoad = m_flick.isNollieLoad();
+    m_hud.hudMode = m_hudMode;
     m_hud.gapBanner = m_line.gapBanner();
     m_hud.gapBannerTimer = m_line.gapBannerTimer();
     m_hud.feed = m_line.feed();

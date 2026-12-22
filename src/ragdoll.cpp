@@ -4,7 +4,7 @@
 #include <cmath>
 #include <algorithm>
 
-static constexpr float RAG_GRAV = 15.2f;
+static constexpr float RAG_GRAV = 11.8f;
 
 const char* RagdollSim::poseName(BailPose pose) {
     switch (pose) {
