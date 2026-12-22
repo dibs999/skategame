@@ -475,7 +475,7 @@ void main() {
             float crack = tr.g * mix(0.42, 1.0, street) * there, spot = tr.b > 0.01 ? (tr.b - 0.5) * 2.0 : 0.0;
             albedo *= (1.0 - 0.26 * patched) * (1.0 - 0.62 * crack) * clamp(1.0 + spot * mix(0.75, 1.05, street) * mix(0.55, 1.0, there), 0.3, 1.2);
             albedo = mix(albedo, vec3(0.0125), tar * 0.86);
-            rough = mix(rough, 0.40, tar);
+            rough = mix(rough, 0.56, tar);
             N = normalize(mix(N, geoN, tar * 0.75));
         }
     }

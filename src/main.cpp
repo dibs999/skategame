@@ -316,6 +316,9 @@ void runScriptFrame(App& app) {
             app.game.setTestState(Vec3{num(c, 0, 0.0f), num(c, 5, 0.0f), num(c, 1, 0.0f)},
                                   Vec3{num(c, 3, 0.0f), 0.0f, num(c, 4, 0.0f)},
                                   num(c, 2, 0.0f), app.world);
+        } else if (c.op == "turn") {        // stand where you are, look elsewhere
+            const SkaterRenderState& r = app.game.renderState();
+            app.game.setTestState(r.pos, Vec3{0, 0, 0}, r.yaw + num(c, 0, 0.0f), app.world);
         } else if (c.op == "mouse" || c.op == "stroke") {
             const int n = (c.op == "stroke") ? std::max(1, (int)num(c, 2, 1.0f)) : 1;
             app.scriptStrokeLeft = n;

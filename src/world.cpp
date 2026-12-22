@@ -1454,8 +1454,8 @@ void World::build(const MaterialLibrary& lib) {
     m_warps.push_back(makeWarp(-290.0f, -286.0f, 44.0f,  PI * 0.5f,"VARNHAVEN DAM SPILLWAY",    "VARNHAVEN DAM"));
     // Warp 8: Industrial Harbor, Cargo Docks & Drydock Shipyard (+0.55m Wharf Entry Promenade facing Cranes & Ship!)
     m_warps.push_back(makeWarp( 206.0f,   88.0f,  1.5f,  0.38f,    "INDUSTRIAL HARBOR",         "HARBOR & DRYDOCK"));
-    // Warp 9: Sunset Hillside Suburbs & Backyard Pools ("The Burbs" +8.5m Overlook Cul-de-sac facing WSW!)
-    m_warps.push_back(makeWarp( 358.0f, -290.0f, 14.0f,  2.82f,    "SUNSET SUBURBS OVERLOOK",   "SUNSET SUBURBS"));
+    // Warp 9: Sunset Hillside Suburbs & Backyard Pools (in the middle of Palm Crest Drive, houses to the right)
+    m_warps.push_back(makeWarp( 296.0f, -206.5f,  2.0f,  PI,       "PALM CREST DRIVE",          "SUNSET SUBURBS"));
     // Warp 10 (Key 0): Coastal Arch Bridge & Pelican Skate Island (Bridge Entry facing SW toward Pelican Island!)
     m_warps.push_back(makeWarp(-192.0f,   99.0f,  2.0f,  2.498f,   "PELICAN ISLAND BRIDGE",     "PELICAN SKATE ISLAND"));
 
