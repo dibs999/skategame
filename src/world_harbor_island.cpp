@@ -708,7 +708,7 @@ void buildDistrict8IndustrialHarbor(WorldBuildContext& ctx) {
     {
         // 1) Recessed Concrete Graving-Dock Basin Floor (y = -0.42m, dry & above -0.65m ocean!)
         addChunkedDeckSlab(ctx, 252.0f, 126.0f, 324.0f, 206.0f, -2.00f, DOCK_FLOOR_Y,
-                           MAT_ARCH_CONCRETE, {0.82f, 0.81f, 0.78f}, 0.20f, SURF_CONCRETE, true, 36.0f);
+                           MAT_QUAY, {0.88f, 0.87f, 0.84f}, 0.20f, SURF_CONCRETE, true, 36.0f);
 
         // Stepped concrete drydock altar ledges (+0.10m intermediate bench around all 4 basin walls, grindable!)
         ctx.addCopingLedge(252.0f, 136.0f, 254.2f, 196.0f, DOCK_FLOOR_Y, 0.10f, MAT_ARCH_CONCRETE, true, EDGE_LEDGE);

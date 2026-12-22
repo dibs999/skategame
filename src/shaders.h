@@ -830,7 +830,7 @@ void main() {
 
     // Distance to the waterline and whether it is sand; outside the map there is only open sea
     vec2 su = vWorld.xz / 960.0 + 0.5;
-    vec3 sm = (uHasShore != 0 && su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0) ? texture(uShore, su).rgb : vec3(1.0, 0.0, 0.0);
+    vec4 sm = (uHasShore != 0 && su.x > 0.0 && su.x < 1.0 && su.y > 0.0 && su.y < 1.0) ? texture(uShore, su) : vec4(1.0, 0.0, 0.0, 0.0);
     float off = sm.x * 32.0, sandy = sm.y;
     float ripple = 0.5, broad = 0.5;
     if (uHasNormal != 0) {
@@ -845,10 +845,10 @@ void main() {
     float sunWrap = max(dot(N, L) * 0.5 + 0.5, 0.0);
     float close = 1.0 - smoothstep(30.0, 170.0, dist);
     vec3 bodyCol = mix(deepWater, shallowTint, clamp((mix(0.30, crest, close * 0.8 + 0.1)) * 0.46 * sunWrap + 0.10, 0.0, 0.72));
-    float bank = sandy * exp(-off * 0.135), film = sandy * exp(-off * 0.95);
+    float bank = sm.a * exp(-off * 0.135), film = sandy * exp(-off * 0.95);
     bodyCol = mix(bodyCol, vec3(0.040, 0.330, 0.335) * (0.75 + 0.5 * sunWrap) * (0.88 + 0.24 * crest), bank * 0.86);
     bodyCol = mix(bodyCol, vec3(0.330, 0.330, 0.235), film * 0.72);
-    bodyCol = mix(bodyCol, vec3(0.012, 0.072, 0.075), (1.0 - sandy) * exp(-off * 0.55) * 0.75);
+    bodyCol = mix(bodyCol, vec3(0.012, 0.072, 0.075), (1.0 - sm.a) * exp(-off * 0.55) * 0.75);
 
     // Sky reflection biased toward rich coastal zenith blue
     vec3 R = reflect(-V, N);
@@ -877,7 +877,7 @@ void main() {
         float roll = off * 0.62 + uTime * 0.72 + along, set = fract(roll / 6.2832);
         float breaker = smoothstep(0.62, 0.93, set) * smoothstep(1.0, 0.95, set) * smoothstep(17.0, 5.0, off) * smoothstep(0.0, 1.2, off);
         float wash = smoothstep(2.6 + 0.9 * sin(uTime * 0.55 + along * 1.3), 0.0, off);
-        float beach = clamp(breaker * (0.45 + 0.75 * lace) + wash * (0.30 + 0.70 * lace), 0.0, 1.0) * sandy;
+        float beach = clamp(breaker * (0.45 + 0.75 * lace) + wash * (0.30 + 0.70 * lace), 0.0, 1.0) * mix(sandy, sm.a, smoothstep(1.0, 4.0, off));
         float wall = smoothstep(0.85 + 0.30 * sin(uTime * 0.9 + along * 2.0), 0.0, off) * (0.25 + 0.75 * lace) * (1.0 - sandy);
         col = mix(col, foamCol, clamp(beach * 0.88 + wall * 0.62, 0.0, 0.92) * (1.0 - smoothstep(160.0, 420.0, dist) * 0.6));
     }
@@ -909,7 +909,7 @@ void main() {
     col = clamp(col, vec3(0.0), vec3(32.0));
     // On sand the last metre is a film that runs up and drains away
     float edge = sm.z > 0.5 ? -off : off;
-    fragColor = vec4(col, mix(1.0, smoothstep(0.75, 2.7, edge + 0.55 * sin(uTime * 0.55 + vWorld.x * 0.11) + 0.8 * (ripple - 0.5)), sandy));
+    fragColor = vec4(col, mix(1.0, smoothstep(0.75, 2.7, edge + 0.55 * sin(uTime * 0.55 + vWorld.x * 0.11) + 0.8 * (ripple - 0.5)), sandy * (1.0 - smoothstep(2.6, 3.6, -edge))));
 }
 )";
 

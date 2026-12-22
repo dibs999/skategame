@@ -17,6 +17,7 @@ Die Skripte erzeugen alles neu; ins Spiel kommen nur die fertigen Dateien in `as
 | Berge am Horizont mit Flusserosion | `hills.py <arbeitsordner> a\|b\|c` |
 | Autos (Kombi, Bus, Pickup) | `cars.py <arbeitsordner> a\|b\|c` |
 | Requisiten von Poly Haven holen und ausdünnen | `props.py <arbeitsordner> [name ...]` |
+| Hafen und Strand | `harbor.py <arbeitsordner> <name> <größe>`: `ship` mit 2048, `house yacht cruiser tug container container_b kiosk forklift` mit 1024, `poller lounger surfboard buoy` mit 512; `preview:<name>` macht ein Bild |
 | Packen | `pack.py <arbeitsordner>/out rider <teile> <textur>=<größe> ...` |
 
 `.kmd`: Positionen in Metern, +X vorn, +Y oben, +Z rechts, Ursprung im Becken, vier Gelenke je Punkt.

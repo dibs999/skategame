@@ -853,6 +853,8 @@ void Game::setTestState(const Vec3& pos, const Vec3& vel, float yaw, const World
     m_pos = pos;
     m_vel = vel;
     m_yaw = wrapAngle(yaw);
+    m_ragdoll.reset();
+    m_inWater = false;
     m_bodyYaw = m_yaw;
     m_state = state;
     SupportInfo sup = world.supportInfo(m_pos.x, m_pos.z, m_pos.y + 1.5f);

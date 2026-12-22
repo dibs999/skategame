@@ -973,6 +973,31 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
         emitBeachSection(26.0f, 95.0f);
         emitBeachSection(95.0f, 156.0f);
 
+        // Both ends run out into the water instead of stopping like a cut cake
+        for (float side : {-1.0f, 1.0f}) {
+            const float xEnd = side < 0.0f ? 26.0f : 156.0f;
+            MeshBuilder& sand = B.get(spatialCell(xEnd, 124.0f), MAT_SAND_BEACH, false, LOD_MACRO);
+            sand.setColor({1.0f, 0.98f, 0.93f}, 1.0f);
+            const float zs[5] = { 115.35f, 118.8f, 122.2f, 132.5f, 144.0f }, ys[5] = { 0.06f, 0.045f, 0.03f, -0.65f, -1.45f };
+            const int n = 6;
+            const unsigned base = (unsigned)sand.v.size();
+            for (int j = 0; j < 5; j++) for (int i = 0; i <= n; i++) {
+                const float t = (float)i / n, dune = (j == 1 || j == 2) ? 0.03f * std::sin(xEnd * 0.09f) * (1.0f - t) : 0.0f;
+                const float x = xEnd + side * (9.0f - 0.9f * j) * t, y = lerpf(ys[j] + dune, -1.7f, t * t * (1.6f - 0.6f * t));
+                const Vec3 nrm = Vec3(side * (0.05f + 0.34f * t), 1.0f, j >= 2 ? 0.06f : 0.0f).normalized();
+                sand.vert({x, y, zs[j]}, nrm, x * 0.09f, zs[j] * 0.09f, 1.0f);
+            }
+            for (int j = 0; j < 4; j++) for (int i = 0; i < n; i++) {
+                const unsigned a0 = base + j * (n + 1) + i, a1 = a0 + 1, b0 = a0 + (n + 1), b1 = b0 + 1;
+                sand.triFacing(a0, b0, b1, {0, 1, 0});
+                sand.triFacing(a0, b1, a1, {0, 1, 0});
+            }
+            // To walk on, down to the waterline
+            const float w = 5.4f;
+            if (side < 0.0f) ctx.addHF(xEnd - w, 115.95f, xEnd, 122.2f, HF_LINEAR_X, -0.72f, 0.04f, 0.0f, SURF_GRASS, false);
+            else ctx.addHF(xEnd, 115.95f, xEnd + w, 122.2f, HF_LINEAR_X, 0.04f, -0.72f, 0.0f, SURF_GRASS, false);
+        }
+
         // Rideable sandy beach heightfields (dry upper beach + gentle surf slope into Pacific)
         ctx.addHF(26.0f, 115.35f, 156.0f, 122.2f, HF_LINEAR_Z, 0.06f,  0.03f, 0.0f, SURF_GRASS, false);
         ctx.addHF(26.0f, 122.2f,  156.0f, 130.5f, HF_LINEAR_Z, 0.03f, -0.52f, 0.0f, SURF_GRASS, false);

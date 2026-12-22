@@ -3,6 +3,7 @@
 // places that keep their lines free.
 #include "world_internal.h"
 #include "prop_models.h"
+#include "trees.h"
 #include "world_props.h"
 #include <algorithm>
 #include <cmath>
@@ -96,6 +97,17 @@ void craneRail(ParkBatcher& B, const Vec3& a, const Vec3& b) {
     dashes(B, a + Vec3(-s.x, s.y, -s.z), b + Vec3(-s.x, s.y, -s.z), 0.10f, 1.0f, 1.0f, kPaintYellow);
 }
 
+// Nothing solid, no ramp, no grind edge and no spot's run-up inside the rectangle
+bool isFree(const WorldBuildContext& ctx, float x0, float z0, float x1, float z1, float y) {
+    for (const SolidBox& s : ctx.world.solids())
+        if (s.mx.y > y + 0.05f && s.mn.y < y + 2.5f && s.mx.x > x0 && s.mn.x < x1 && s.mx.z > z0 && s.mn.z < z1) return false;
+    for (const auto& f : ctx.fields) if (f.x1 > x0 && f.x0 < x1 && f.z1 > z0 && f.z0 < z1) return false;
+    for (const auto& e : ctx.world.edges())
+        if (std::max(e.a.x, e.b.x) > x0 && std::min(e.a.x, e.b.x) < x1 && std::max(e.a.z, e.b.z) > z0 && std::min(e.a.z, e.b.z) < z1) return false;
+    for (const auto& s : ctx.world.streetSpots()) if (s.pos.x > x0 - 9.0f && s.pos.x < x1 + 9.0f && s.pos.z > z0 - 5.0f && s.pos.z < z1 + 5.0f) return false;
+    return true;
+}
+
 // Rope with some slack
 void rope(ParkBatcher& B, const Vec3& a, const Vec3& b, float sag, float r = 0.035f) {
     MeshBuilder& m = B.getAt(a.x, a.z, MAT_TRIM, true, LOD_OBSTACLE);
@@ -167,6 +179,7 @@ void dressHarbor(WorldBuildContext& ctx) {
     stack(ctx, 202.3f, 202.0f, false, 2, 3, 14u, "B2");
     stack(ctx, 234.4f, 113.5f, false, 1, 2, 15u, "C1");
     stack(ctx, 248.6f, 180.0f, false, 1, 2, 16u, "C2");
+    stack(ctx, 263.5f, 212.0f, true, 2, 2, 20u, "C4");
     stack(ctx, 368.0f, 166.0f, true, 2, 3, 17u, "D1");
     stack(ctx, 376.0f, 219.4f, true, 1, 3, 18u, "D2");
     stack(ctx, 362.6f, 219.4f, true, 1, 2, 19u, "D3");
@@ -300,6 +313,32 @@ void dressPromenade(WorldBuildContext& ctx) {
         ctx.addHF(gx0, gz0, gx1, z0 + 0.02f, HF_LINEAR_Z, y0, top, 0.0f, SURF_WOOD, false);
     }
 
+    // ---- Paving: a cycle lane along the water, bands of small pavers across the walk ----
+    {
+        const float y = 0.010f, z0 = 109.95f, z1 = 111.75f;
+        const float runs[2][2] = {{-66.0f, -29.0f}, {13.0f, 186.0f}};
+        for (const auto& r : runs) {
+            strip(B, MAT_ASPHALT, {r[0], y, 0.5f * (z0 + z1)}, {r[1], y, 0.5f * (z0 + z1)}, z1 - z0, {0.62f, 1.02f, 1.00f}, LOD_MACRO);
+            for (float z : {z0 + 0.06f, z1 - 0.06f}) strip(B, MAT_ROAD_PAINT, {r[0], y + 0.004f, z}, {r[1], y + 0.004f, z}, 0.10f, kPaintWhite);
+            dashes(B, {r[0] + 2.0f, y + 0.004f, 0.5f * (z0 + z1)}, {r[1] - 2.0f, y + 0.004f, 0.5f * (z0 + z1)}, 0.08f, 1.2f, 2.4f, kPaintWhite);
+            for (float x = r[0] + 7.0f; x < r[1] - 4.0f; x += 26.0f) { sign(B, '^', {x, y + 0.006f, z0 + 0.48f}, -X, 0.75f); sign(B, '^', {x + 3.0f, y + 0.006f, z1 - 0.48f}, X, 0.75f); }
+        }
+        int k = 0;
+        for (float x = -64.0f; x < 184.0f; x += 9.0f, k++) {
+            if (x > -31.0f && x < 15.0f) continue;                  // stairs and mouth of the pier
+            if (x > 26.0f && x < 73.0f) continue;                   // amphitheatre
+            strip(B, MAT_PAVERS, {x, 0.007f, 95.4f}, {x, 0.007f, z0 - 0.02f}, k % 3 == 0 ? 1.5f : 0.6f, k % 3 == 0 ? Vec3(0.92f, 0.80f, 0.74f) : Vec3(0.66f, 0.66f, 0.68f), LOD_MACRO);
+        }
+        for (float z : {95.2f, 109.75f}) for (const auto& r : runs) {
+            const float a = z < 100.0f ? r[0] : r[0], b = r[1];
+            for (float x = a; x < b - 0.1f; x += 12.0f) {
+                const float e = std::min(x + 12.0f, b);
+                if (z < 100.0f && e > 26.0f && x < 73.0f) continue;
+                strip(B, MAT_PAVERS, {x, 0.0085f, z}, {e, 0.0085f, z}, 0.36f, {0.66f, 0.66f, 0.68f}, LOD_MACRO);
+            }
+        }
+    }
+
     // ---- Kiosks with a few tables ----
     auto kiosk = [&](const Vec3& p, const Vec3& d, const Vec3& tint) {
         props::add(B, spatialCell(p.x, p.z), "own_kiosk", p, turn(Vec3(d.z, 0, -d.x)), {1, 1, 1}, LOD_OBSTACLE, tint);     // the hatch is on its right side
@@ -313,6 +352,28 @@ void dressPromenade(WorldBuildContext& ctx) {
     world_props::addCafeUmbrella(ctx, {-66.6f, 0.0f, 106.4f}, -0.2f, {0.88f, 0.30f, 0.22f});
     world_props::addCafeUmbrella(ctx, {113.0f, 0.0f, 98.6f}, 0.2f, {0.16f, 0.60f, 0.62f});
     world_props::addCafeUmbrella(ctx, {121.8f, 0.0f, 98.8f}, -0.3f, {0.16f, 0.60f, 0.62f});
+
+    // ---- Raised beds of cast concrete, waxed along both sides ----
+    {
+        float last = -1.0e9f;
+        int n = 0;
+        for (float x = -61.0f; x < 176.0f; x += 1.0f) for (float z : {106.4f, 98.6f, 101.4f}) {
+            const float hx = 3.2f, hz = 0.85f, top = 0.46f;
+            if (x - last < 17.0f || !isFree(ctx, x - hx - 5.5f, z - hz - 1.5f, x + hx + 5.5f, z + hz + 1.5f, 0.0f)) continue;
+            ctx.addCopingLedge(x - hx, z - hz, x + hx, z + hz, 0.0f, top, MAT_ARCH_CONCRETE, true, EDGE_LEDGE, LOD_OBSTACLE);
+            const int cell = spatialCell(x, z);
+            MeshBuilder& soil = B.get(cell, MAT_GRASS, false, LOD_OBSTACLE);
+            soil.setColor({0.62f, 0.60f, 0.52f}, 1.0f);
+            soil.quad({x - hx + 0.28f, top + 0.012f, z - hz + 0.28f}, {x + hx - 0.28f, top + 0.012f, z - hz + 0.28f}, {x + hx - 0.28f, top + 0.012f, z + hz - 0.28f}, {x - hx + 0.28f, top + 0.012f, z + hz - 0.28f}, {0, 1, 0});
+            for (int i = 0; i < 7; i++) {
+                const float q = 0.5f + 0.5f * std::sin(x * 1.7f + i * 2.3f);
+                const Vec3 p(x - hx + 0.75f + i * (2.0f * hx - 1.5f) / 6.0f, top - 0.02f, z + 0.10f * std::sin(i * 1.9f));
+                trees::add(B, cell, (i + n) % 3 == 1 ? trees::GRASS : trees::SHRUB, p, i * 1.3f + x, Vec3(1, 1, 1) * (0.42f + 0.20f * q), i % 3 == 2 ? Vec3(1.25f, 1.05f, 0.78f) : Vec3(0.95f, 1.08f, 0.88f));
+            }
+            last = x;
+            n++;
+        }
+    }
 
     // ---- Beach: loungers by the parasols, towels, boards ----
     const Vec3 spots[6] = {{38.0f, 0, 119.5f}, {64.0f, 0, 118.8f}, {79.0f, 0, 120.2f}, {106.5f, 0, 119.2f}, {116.5f, 0, 120.4f}, {146.5f, 0, 119.4f}};

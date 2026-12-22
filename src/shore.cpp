@@ -71,6 +71,21 @@ GLuint shore::buildMap(const ParkBatcher& b, float seaLevel) {
         o[1] = g.sand ? 255 : 0;
         o[2] = g.sand && (worldOf(i) - g.x) * g.dx + (worldOf(j) - g.z) * g.dz > 0.0f ? 255 : 0;       // dry side
     }
+    // Alpha: the sand mask with a wide soft edge, so that shallow and deep water run into each other
+    std::vector<unsigned char> line(SIZE);
+    const int r = 22;
+    for (int pass = 0; pass < 4; pass++) for (int a = 0; a < SIZE; a++) {
+        const int step = (pass & 1) ? SIZE * 4 : 4;
+        unsigned char* p = &px[(pass & 1) ? (size_t)a * 4 + 3 : (size_t)a * SIZE * 4 + 3];
+        for (int i = 0; i < SIZE; i++) line[(size_t)i] = p[(size_t)i * step - (pass == 0 ? 2 : 0)];      // starts from green
+        int sum = 0;
+        for (int i = -r; i <= r; i++) sum += line[(size_t)std::clamp(i, 0, SIZE - 1)];
+        for (int i = 0; i < SIZE; i++) {
+            p[(size_t)i * step] = (unsigned char)(sum / (2 * r + 1));
+            sum += line[(size_t)std::min(i + r + 1, SIZE - 1)] - line[(size_t)std::max(i - r, 0)];
+        }
+    }
+
     GLuint tex = 0;
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);

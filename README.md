@@ -36,6 +36,7 @@ TASTATUR
 
 SPOTS
   Ueber die Stadt verteilt stehen gut hundert Spots, auf Minimap und Karte als kleine Quadrate.
+  Der Steg an der Promenade fuehrt auf die Pontons der Marina. Wer ins Wasser faellt, steht kurz darauf wieder an Land.
   Wer das Hindernis benutzt und dort eine Line ueber die Zielpunktzahl bringt, dem gehoert der Spot. Kegel, Kartons und Muellsaecke lassen sich umfahren.
 ```
 
@@ -72,6 +73,9 @@ Umgebung stumm.
 | `audio` | kompletter Ton, live berechnet |
 | `vehicle_mesh` | Karosserien für Verkehr und Parkplätze |
 | `crowd` | Passanten und andere Skater |
+| `world_harbor_dress` | Ausstattung von Hafen, Marina, Promenade und Strand |
+| `shore` | Uferkarte: Abstand zur Wasserlinie, fuer Flachwasser und Schaum |
+| `boats` | Boote, die in der Bucht fahren |
 | `world_spots` | verteilt die Street-Spots auf freie Flächen |
 | `hud`, `menu`, `ui_kit` | Oberfläche |
 | `renderer`, `shaders` | Licht, Filmlook |
