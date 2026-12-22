@@ -81,7 +81,7 @@ uniform float uRoughness;
 uniform float uMetallic;
 uniform float uEmissive;
 uniform float uNormalStrength;
-uniform int uGrain;            // 0 none, 1 asphalt, 2 concrete
+uniform int uGrain;            // -1 moving things, 0 none, 1 asphalt, 2 concrete, 3 skin
 uniform sampler2D uGrainTex;
 uniform float uAlpha;
 uniform int uHasAlbedo;
@@ -403,7 +403,7 @@ void main() {
 
     // Weathering in world space: breaks up the tiling of big mineral surfaces with patches,
     // stains and streaks (rain runs down walls, dirt collects flat on the ground)
-    if (rough > 0.55 && metal < 0.2 && uAlphaCutout == 0 && uHasAlbedo != 0) {
+    if (uGrain >= 0 && uGrain < 3 && rough > 0.55 && metal < 0.2 && uAlphaCutout == 0 && uHasAlbedo != 0) {
         float up = abs(geoN.y);
         vec2 wp = (up > 0.55) ? vWorld.xz : vec2(vWorld.x + vWorld.z, vWorld.y * 0.32);
         float big = vnoise(wp * 0.11) * 0.60 + vnoise(wp * 0.37 + 11.7) * 0.40;
@@ -416,7 +416,7 @@ void main() {
     }
 
     // Fine surface at true scale, level ground only (mips fade it out with distance)
-    if (uGrain != 0 && geoN.y > 0.55) {
+    if ((uGrain == 1 || uGrain == 2) && geoN.y > 0.55) {
         vec4 g = texture(uGrainTex, vWorld.xz * 0.625);
         if (uGrain == 1) {
             float k = 1.0 - 0.75 * paint;
@@ -439,6 +439,11 @@ void main() {
     vec3 Lo = (sh > 0.001)
             ? (evalDirectLight(N, V, Lsun, uSunColor, albedo, F0, rough, metal) * sh)
             : vec3(0.0);
+
+    if (uGrain == 3) { // light bleeding round the terminator, red first
+        float wrap = clamp((dot(geoN, Lsun) + 0.42) / 1.42, 0.0, 1.0) - max(dot(geoN, Lsun), 0.0);
+        Lo += albedo * uSunColor * vec3(0.30, 0.095, 0.055) * wrap * mix(0.35, 1.0, sh);
+    }
 
     // 2. Dynamic Park Floodlights (skipped completely at Noon/Golden when uLightCount==0)
     if (uLightCount > 0) {

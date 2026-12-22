@@ -26,6 +26,7 @@ set(SKATEGAME_SOURCES
     src/living_world.cpp
     src/crowd.cpp
     src/replay.cpp
+    src/model_asset.cpp
     src/vehicle_mesh.cpp
     src/input.cpp
     src/flick_input.cpp
@@ -75,6 +76,7 @@ if(EMSCRIPTEN)
         -sEXPORTED_FUNCTIONS=_main,_skategame_resize,_skategame_toggle_menu,_skategame_toggle_guide
         -sEXPORTED_RUNTIME_METHODS=ccall
         "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/textures@assets/textures"
+        "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/models@assets/models"
         "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts@assets/fonts"
     )
 elseif(WIN32)
@@ -135,6 +137,9 @@ elseif(WIN32)
         COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts"
             "$<TARGET_FILE_DIR:skategame>/assets/fonts"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/models"
+            "$<TARGET_FILE_DIR:skategame>/assets/models"
     )
 else()
     find_package(SDL2 REQUIRED)

@@ -1109,7 +1109,7 @@ void Renderer::renderFrame(const World& world,
     constexpr float kNear = 0.08f;
     constexpr float kFar  = 1400.0f;
     float aspect = (float)m_width / (float)std::max(1, m_height);
-    float fovy = clampf(cam.fovDeg, 40.0f, 125.0f) * DEG2RAD;
+    float fovy = clampf(cam.fovDeg, 12.0f, 125.0f) * DEG2RAD;
     Mat4 proj = Mat4::perspective(fovy, aspect, kNear, kFar);
     Mat4 view = Mat4::lookAt(cam.pos, cam.target, {0, 1, 0});
     if (std::fabs(cam.roll) > 0.0005f) {

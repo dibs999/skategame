@@ -1,0 +1,16 @@
+# Modelle
+
+Fahrer, Board, Passanten und Requisiten entstehen mit Blender als Python-Modul (`pip install bpy`, Python 3.13).
+Die Skripte erzeugen alles neu; ins Spiel kommen nur die fertigen Dateien in `assets/models`.
+
+| Schritt | Skript |
+| --- | --- |
+| Körper in die Spielpose bringen, Gelenkgewichte | `rider_body.py <bundle.blend> <arbeitsordner>` |
+| Hoodie, Jeans und Kapuze als Stoff simulieren | `rider_cloth.py body.blend <ziel>.blend hoodie\|jeans\|hood` |
+| Schuhe aus der Fußform | `rider_shoes.py body.blend shoes.blend` |
+| Kappe und Mütze | `rider_hat.py body.blend hat.blend` |
+| Leichte Netze, Backen, Bemalen | `rider_build.py <arbeitsordner> skin\|hoodie\|jeans\|shoe\|cap\|beanie 2048` |
+| Packen | `pack.py <arbeitsordner>/out rider <teile> <textur>=<größe> ...` |
+
+`.kmd`: Positionen in Metern, +X vorn, +Y oben, +Z rechts, Ursprung im Becken, vier Gelenke je Punkt.
+Texturen: `_c` Farbe, `_n` Relief, `_o` Verdeckung / Rauheit / Metall.

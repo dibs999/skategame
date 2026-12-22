@@ -54,6 +54,7 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #include "menu.h"
 #include "audio.h"
 #include "replay.h"
+#include "model_asset.h"
 
 namespace {
 
@@ -120,6 +121,7 @@ struct App {
     float titleTime = 0.0f;
     float hudDt = 0.0f;
     bool relCam = false;
+    float relCamHeight = 0.85f, relCamFov = 40.0f;
     int crowdCam = -1;
     Vec3 relCamOff;
 };
@@ -330,9 +332,16 @@ void runScriptFrame(App& app) {
             app.crowdCam = (int)num(c, 0, -1.0f);
             app.relCamOff = Vec3{num(c, 1, 2.0f), num(c, 2, 0.4f), num(c, 3, 2.0f)};
         } else if (c.op == "camrel") {
-            // camrel <dx> <dy> <dz>: look at the skater from a fixed offset (close-ups)
-            app.relCam = !c.args.empty();
-            app.relCamOff = Vec3{num(c, 0, 0.0f), num(c, 1, 0.0f), num(c, 2, 0.0f)};
+            // camrel <dx> <dy> <dz> [height of the target above the ground] [fov]: close-ups
+            app.relCam = true;
+            app.relCamOff = Vec3{num(c, 0, 2.0f), num(c, 1, 0.3f), num(c, 2, 2.0f)};
+            app.relCamHeight = num(c, 3, 0.85f);
+            app.relCamFov = num(c, 4, 40.0f);
+        } else if (c.op == "rider") {
+            // rider <outfit> <deck>
+            app.settings.gameplay.outfitIdx = (int)num(c, 0, 0.0f);
+            app.settings.gameplay.deckIdx = (int)num(c, 1, 0.0f);
+            app.game.applySettings(app.settings);
         } else if (c.op == "replay") {
             // replay <seconds before now> <camera 0..3> [speed]      replay off
             if (a0 == "off") app.replay.stop();
@@ -633,10 +642,10 @@ void tickFrame(void* arg) {
         }
         if (app.relCam) {
             const SkaterRenderState& r = app.game.renderState();
-            const Vec3 f = (r.state == S_BAIL && r.ragdoll.active) ? r.ragdoll.joints[RJ_PELVIS] : r.pos + Vec3(0.0f, 0.85f, 0.0f);
+            const Vec3 f = (r.state == S_BAIL && r.ragdoll.active) ? r.ragdoll.joints[RJ_PELVIS] : r.pos + Vec3(0.0f, app.relCamHeight, 0.0f);
             camState.pos = f + app.relCamOff;
             camState.target = f;
-            camState.fovDeg = 40.0f;
+            camState.fovDeg = app.relCamFov;
             camState.roll = 0.0f;
         }
         if (app.crowdCam >= 0 && app.crowdCam < app.living.crowd().count()) {
@@ -903,6 +912,7 @@ int main(int argc, char** argv) {
 #endif
 
     // Initialize subsystems
+    models::setDirectory(texDir.substr(0, texDir.rfind("textures")) + "models");
     app.mats.init(texDir.c_str());
     app.world.build(app.mats);
     app.living.init(app.world, app.mats);
@@ -955,6 +965,7 @@ int main(int argc, char** argv) {
     app.skaterModel.destroy();
     app.living.destroy();
     app.world.destroy();
+    models::releaseTextures();
     app.mats.destroy();
     SDL_GL_DeleteContext(app.ctx);
     SDL_DestroyWindow(app.win);

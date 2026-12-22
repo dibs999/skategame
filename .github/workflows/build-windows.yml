@@ -49,6 +49,7 @@ jobs:
           }
           Copy-Item -Recurse assets/textures "$pkgDir/assets/textures"
           Copy-Item -Recurse assets/fonts "$pkgDir/assets/fonts"
+          Copy-Item -Recurse assets/models "$pkgDir/assets/models"
           Copy-Item assets/win/README-Windows.txt "$pkgDir/"
           Compress-Archive -Path "$pkgDir" -DestinationPath dist/skategame-windows-x64.zip -Force
           Get-Item dist/skategame-windows-x64.zip
