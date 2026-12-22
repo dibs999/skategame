@@ -2042,7 +2042,7 @@ void buildDistrict6ObservatoryHill(WorldBuildContext& ctx) {
                 auto& conc = B.get(cell, MAT_ARCH_CONCRETE, true, LOD_MACRO);
                 conc.setColor({0.86f, 0.85f, 0.81f}, 1.0f);
                 conc.setUVScale(0.24f);
-                conc.orientedBox(mid - Vec3(0.0f, 0.40f, 0.0f), fS, uS, rS,
+                conc.orientedBox(mid - Vec3(0.0f, 0.50f, 0.0f), fS, uS, rS,   // clear of the asphalt where the slope changes
                                  {segL * 0.52f, 0.38f, 4.15f}, true, 0.76f);
             }
 

@@ -532,6 +532,7 @@ void World::destroy() {
     m_dynamicPropBatches.clear();
     m_dynamicProps.clear();
     m_solids.clear();
+    m_basins.clear();
     m_edges.clear();
     m_gaps.clear();
     m_streetSpots.clear();

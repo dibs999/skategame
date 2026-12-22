@@ -3673,7 +3673,7 @@ void MaterialLibrary::init(const char* assetDir) {
     surface(MAT_CORRUGATED_METAL, "ph_corrugated_iron_02", 2.7f, {168, 168, 164}, {89, 88, 81}, 1.0f);
     surface(MAT_PIER_WOOD, "ph_wood_planks_grey", 1.5f, {136, 118, 96}, {70, 68, 63}, 1.0f);
     surface(MAT_BARK, "ph_bark_brown_02", 1.0f, {96, 84, 70}, {95, 86, 64}, 1.0f);
-    surface(MAT_PAVERS, "ph_square_pavers", 1.6f, {146, 112, 98}, {91, 60, 52}, 1.0f);
+    surface(MAT_PAVERS, "ph_square_pavers", 1.6f, {128, 122, 112}, {91, 60, 52}, 1.0f);
     // Painted by tools/assets/make_surfaces.py
     surface(MAT_CURB_RED, "gen_curb_red", 2.16f, {1, 1, 1}, {1, 1, 1}, 1.0f);
     surface(MAT_CURB_YELLOW, "gen_curb_yellow", 2.16f, {1, 1, 1}, {1, 1, 1}, 1.0f);

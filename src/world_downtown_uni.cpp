@@ -755,7 +755,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         int cFnt = spatialCell(fx, fz);
         auto& marble = batcher.get(cFnt, MAT_MARBLE_PLAZA, true, LOD_OBSTACLE);
         auto& tile   = batcher.get(cFnt, MAT_POOL_TILE, false, LOD_OBSTACLE);
-        auto& glass  = batcher.get(cFnt, MAT_GLASS, false, LOD_OBSTACLE);
+        auto& glass  = batcher.get(cFnt, MAT_GLASS_CLEAR, false, LOD_OBSTACLE);
         auto& chrom  = batcher.get(cFnt, MAT_METAL_CHROME, true, LOD_OBSTACLE);
 
         // Stepped outer granite plinth (X[-41,-25], Z[+5,+19], y = 0.0 -> 0.36m)
@@ -775,6 +775,7 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
         marble.bevelBoxMinMax({-38.5f, 0.36f,  7.5f + wallT}, {-38.5f + wallT, rimY, 16.5f - wallT}, 0.03f, false, 0.82f);
         marble.bevelBoxMinMax({-27.5f - wallT, 0.36f, 7.5f + wallT}, {-27.5f, rimY, 16.5f - wallT}, 0.03f, false, 0.82f);
         ctx.addSolid({{-38.5f, 0.36f, 7.5f}, {-27.5f, rimY, 16.5f}, SURF_CONCRETE});
+        world.addBasin({-39.0f, 7.0f, -27.0f, 17.0f});
 
         // Chained closed-loop chrome coping & EDGE_LEDGE all around the Fountain Basin Rim!
         std::vector<Vec3> fRim = {
@@ -796,26 +797,29 @@ void buildDistrict1Downtown(WorldBuildContext& ctx) {
                   {-28.15f, 0.42f, 15.85f}, {-28.15f, 0.42f, 8.15f}, {0, 1, 0});
         glass.setColor({0.26f, 0.78f, 0.92f}, 1.0f);
         glass.setUVScale(0.45f);
-        glass.quad({-37.85f, 0.76f, 8.15f}, {-37.85f, 0.76f, 15.85f},
-                   {-28.15f, 0.76f, 15.85f}, {-28.15f, 0.76f, 8.15f}, {0, 1, 0});
+        glass.quad({-37.85f, 0.82f, 8.15f}, {-37.85f, 0.82f, 15.85f},
+                   {-28.15f, 0.82f, 15.85f}, {-28.15f, 0.82f, 8.15f}, {0, 1, 0});
 
         // Sleek low 2-tier civic fountain centerpiece sculpture + sparkling foaming water jets
         // (Kept <= 1.55m height so launching across the Fountain Gap sails cleanly overhead!)
         marble.setColor({0.97f, 0.95f, 0.91f}, 1.0f);
         marble.cylinderTaper({fx, 0.42f, fz}, {fx, 1.12f, fz}, 1.45f, 1.25f, 16, false, true);
         marble.cylinderTaper({fx, 1.12f, fz}, {fx, 1.52f, fz}, 0.65f, 0.42f, 14, false, true);
-        auto& foam = batcher.get(cFnt, MAT_MARBLE_PLAZA, false, LOD_DETAIL);
-        foam.setColor({0.96f, 0.99f, 1.0f}, 1.0f);
-        // Central gentle spray column + 4 low arching perimeter water jets
-        foam.cylinderTaper({fx, 1.50f, fz}, {fx, 2.05f, fz}, 0.14f, 0.04f, 8, false, true);
-        for (int j = 0; j < 4; j++) {
-            float ang = j * (PI * 0.5f) + PI * 0.25f;
-            Vec3 baseP(fx + std::cos(ang) * 2.6f, 0.76f, fz + std::sin(ang) * 2.1f);
-            Vec3 midP(fx + std::cos(ang) * 1.4f, 1.52f, fz + std::sin(ang) * 1.2f);
-            Vec3 topP(fx + std::cos(ang) * 0.5f, 1.38f, fz + std::sin(ang) * 0.5f);
-            foam.cylinderTaper(baseP, midP, 0.055f, 0.042f, 6, false, false);
-            foam.cylinderTaper(midP,  topP, 0.042f, 0.032f, 6, false, true);
+        // Jets: thin arcs from the rim to the bowl, breaking up where they land
+        auto& foam = batcher.get(cFnt, MAT_GLASS, false, LOD_DETAIL);
+        foam.setColor({1.0f, 1.0f, 1.0f}, 1.0f);
+        for (int j = 0; j < 12; j++) {
+            const float ang = j * (TAU / 12.0f);
+            const Vec3 a(fx + std::cos(ang) * 3.4f, 0.82f, fz + std::sin(ang) * 3.0f), b(fx + std::cos(ang) * 1.05f, 1.14f, fz + std::sin(ang) * 1.0f);
+            Vec3 last = a;
+            for (int k = 1; k <= 10; k++) {
+                const float t = k / 10.0f;
+                const Vec3 p = a.lerp(b, t) + Vec3(0.0f, 2.6f * t * (1.0f - t), 0.0f);
+                foam.cylinderTaper(last, p, 0.012f + 0.010f * (t - 0.1f), 0.012f + 0.010f * t, 6, false, false);
+                last = p;
+            }
         }
+        for (int k = 0; k < 5; k++) foam.cylinderTaper({fx, 1.50f + k * 0.16f, fz}, {fx, 1.66f + k * 0.16f, fz}, 0.075f - k * 0.012f, 0.063f - k * 0.012f, 8, false, k == 4);
 
         // 4 Opposing Kicker Banks launching over the Fountain Gap (E-W & N-S mega-line!)
         addBankX(ctx, -42.0f, -38.5f,  9.5f, 14.5f, 0.0f, 0.94f, MAT_MARBLE_PLAZA, {0.96f, 0.94f, 0.90f}, true);

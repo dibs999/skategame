@@ -10,7 +10,26 @@
 #include <vector>
 
 void ParkBatcher::flush(World& world, const MaterialLibrary& lib) {
-    // Paving belongs on the ground: the upright sides of ledges, stairs and plinths are cast concrete
+    // Lettering reads the right way round from whichever side it is seen
+    for (auto& kv : buckets) {
+        const MatId m = kv.first.mat;
+        if (m != MAT_BANNER_1 && m != MAT_BANNER_2 && m != MAT_SIGN_SKATESHOP && m != MAT_GRAFFITI_1 && m != MAT_GRAFFITI_2 && m != MAT_GRAFFITI_3 && m != MAT_GRAFFITI_4) continue;
+        MeshBuilder& mb = kv.second;
+        std::vector<char> turned(mb.v.size(), 0);
+        for (size_t t = 0; t + 2 < mb.idx.size(); t += 3) {
+            const unsigned i[3] = {mb.idx[t], mb.idx[t + 1], mb.idx[t + 2]};
+            const Vertex &va = mb.v[i[0]], &vb = mb.v[i[1]], &vc = mb.v[i[2]];
+            if (turned[i[0]] || turned[i[1]] || turned[i[2]]) {      // second half of a quad already dealt with
+                for (unsigned k : i) if (!turned[k]) { mb.v[k].uv.x = 1.0f - mb.v[k].uv.x; turned[k] = 1; }
+                continue;
+            }
+            const float facing = (vb.pos - va.pos).cross(vc.pos - va.pos).dot(va.norm);
+            const float area = (vb.uv.x - va.uv.x) * (vc.uv.y - va.uv.y) - (vc.uv.x - va.uv.x) * (vb.uv.y - va.uv.y);
+            if (facing * area < 0.0f) for (unsigned k : i) { mb.v[k].uv.x = 1.0f - mb.v[k].uv.x; turned[k] = 1; }
+        }
+    }
+
+    // Paving belongs on the ground: ledges, stairs and plinths are cast concrete
     for (auto it = buckets.begin(); it != buckets.end(); ++it) {
         if (it->first.mat != MAT_CONCRETE_PLAZA && it->first.mat != MAT_MARBLE_PLAZA) continue;
         MeshBuilder& from = it->second;
@@ -21,8 +40,10 @@ void ParkBatcher::flush(World& world, const MaterialLibrary& lib) {
         keep.reserve(from.idx.size());
         for (size_t t = 0; t + 2 < from.idx.size(); t += 3) {
             const Vertex &va = from.v[from.idx[t]], &vb = from.v[from.idx[t + 1]], &vc = from.v[from.idx[t + 2]];
-            const Vec3 n = (vb.pos - va.pos).cross(vc.pos - va.pos);
-            if (std::fabs(n.y) > 0.45f * n.len()) {
+            const Vec3 n = va.norm + vb.norm + vc.norm;        // the same for both halves of a quad
+            // Narrow tops and treads are cast in one piece too, a slab joint every 60 cm would look odd there
+            const float shortest = std::min({(vb.pos - va.pos).len(), (vc.pos - vb.pos).len(), (va.pos - vc.pos).len()});
+            if (std::fabs(n.y) > 0.45f * n.len() && shortest > 0.95f) {
                 for (int e = 0; e < 3; e++) keep.push_back(from.idx[t + e]);
                 continue;
             }

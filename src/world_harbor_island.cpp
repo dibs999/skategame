@@ -1402,6 +1402,7 @@ void buildDistrict10PelicanIsland(WorldBuildContext& ctx) {
             skirtMb.setColor({0.88f, 0.84f, 0.77f}, 1.0f);
             skirtMb.setUVScale(0.24f);
             roadMb.splineRibbonMesh(brRib.nodes, 4, false, -3.0f, 0.0f, nullptr, false);
+            for (Vertex& q : roadMb.v) q.pos.y += 0.012f;   // lies on the aprons at both ends
             distributeMeshByCell(roadMb, B, MAT_ASPHALT, true, LOD_MACRO);
 
             // Solid bridge deck girder slab (0.95m thick sandstone deck beam underneath roadway!)

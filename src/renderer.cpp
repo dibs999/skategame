@@ -1235,9 +1235,28 @@ void Renderer::renderFrame(const World& world,
             }
         }
         // 2) Opaque static world + Object Dropper props front-to-back
+        //    Surfaces that lie in the same plane keep a fixed order: paint and paving over slabs, slabs over sand
+        auto layerOf = [](int mat) {
+            switch (mat) {
+            case MAT_SAND_BEACH: case MAT_GLASS: case MAT_GLASS_TOWER: return 4;
+            case MAT_ARCH_CONCRETE: case MAT_CONCRETE_PLAZA: return 3;
+            case MAT_MARBLE_PLAZA: case MAT_CONCRETE_BOWL: case MAT_ASPHALT: case MAT_METAL_STEEL: case MAT_BRICK: return 2;
+            case MAT_PAVERS: case MAT_ROAD_MARKED: case MAT_SKATELITE: case MAT_CURB_YELLOW: case MAT_CURB_RED: case MAT_POOL_TILE: return 1;
+            default: return 0;
+            }
+        };
+        int layer = 0;
         for (const auto& sb : m_opaqueStatic) {
+            const int want = layerOf(sb.batch->matId);
+            if (want != layer) {
+                if (layer == 0) glEnable(GL_POLYGON_OFFSET_FILL);
+                if (want == 0) glDisable(GL_POLYGON_OFFSET_FILL);
+                else glPolygonOffset(0.35f * want, 2.0f * want);
+                layer = want;
+            }
             submitPbr(sb.batch->mesh, sb.batch->model, sb.batch->mat);
         }
+        if (layer != 0) glDisable(GL_POLYGON_OFFSET_FILL);
         // 3) Alpha-cutout foliage/fences AFTER opaque (never disables Early-Z for opaque geometry)
         for (const auto& sb : m_cutoutStatic) {
             submitPbr(sb.batch->mesh, sb.batch->model, sb.batch->mat);

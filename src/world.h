@@ -203,6 +203,9 @@ struct World {
 
     // Construction helpers (used by world.cpp, district builders, and world_props.cpp)
     void addSolid(const SolidBox& s) { m_solids.push_back(s); }
+    // Basins and the like: people walk round them although the ground is level (x0, z0, x1, z1)
+    void addBasin(const Vec4& r) { m_basins.push_back(r); }
+    const std::vector<Vec4>& basins() const { return m_basins; }
     int addEdge(const GrindEdge& e) { m_edges.push_back(e); return (int)m_edges.size() - 1; }
     void addGap(const GapZone& g) { m_gaps.push_back(g); }
     void addFloodlight(const Vec3& p) { m_floodlights.push_back(p); }
@@ -245,6 +248,7 @@ struct World {
 
 private:
     std::vector<SolidBox> m_solids;
+    std::vector<Vec4> m_basins;
     std::vector<GrindEdge> m_edges;
     std::vector<GapZone> m_gaps;
     std::vector<WarpPoint> m_warps;

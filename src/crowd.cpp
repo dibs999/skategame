@@ -98,6 +98,7 @@ void Crowd::destroy() {
 
 bool Crowd::walkable(const World& w, float x, float z, float refY, float& y, bool skater) const {
     if (x < World::WORLD_MIN_X + 6 || x > World::WORLD_MAX_X - 6 || z < World::WORLD_MIN_Z + 6 || z > World::WORLD_MAX_Z - 6) return false;
+    for (const Vec4& b : w.basins()) if (x > b.x && x < b.z && z > b.y && z < b.w) return false;
     const SupportInfo s = w.supportInfo(x, z, refY);
     y = s.y;
     if (s.y < -0.30f || s.onBowl || s.normal.y < 0.982f) return false;
@@ -117,7 +118,8 @@ bool Crowd::clearLine(const World& w, const Vec3& a, const Vec3& b, bool skater)
     const int n = std::max(1, (int)(len / 0.7f));
     float y = a.y;
     for (int i = 1; i <= n; i++) {
-        const float t = (float)i / n;
+        const float t = (float)i / n, px = a.x + d.x * t, pz = a.z + d.z * t;
+        for (const Vec4& r : w.basins()) if (px > r.x && px < r.z && pz > r.y && pz < r.w) return false;
         const SupportInfo s = w.supportInfo(a.x + d.x * t, a.z + d.z * t, y + 0.35f);
         if (std::fabs(s.y - y) > (skater ? 0.05f : 0.17f) || s.onBowl || s.normal.y < 0.94f || s.y < -0.3f) return false;
         y = s.y;
@@ -137,6 +139,13 @@ bool Crowd::place(const World& w, Person& p, const CrowdPlayer& pl, float minDis
         if (p.placed && moving && r < 58.0f && look.x * std::cos(a) + look.z * std::sin(a) > 0.1f) continue;
         float y;
         if (!walkable(w, x, z, pl.pos.y + 5.0f, y, p.skater) || std::fabs(y - pl.pos.y) > 9.0f) continue;
+        // Somewhere one can walk away from: not a fountain, a roof or the slot behind a wall
+        int ways = 0;
+        for (int k = 0; k < 8; k++) {
+            const float b = k * PI * 0.25f;
+            if (clearLine(w, {x, y, z}, {x + std::cos(b) * 7.0f, y, z + std::sin(b) * 7.0f}, false)) ways++;
+        }
+        if (ways < 3) continue;
         p.pos = {x, y, z};
         p.vel = {0, 0, 0};
         p.yaw = randf(m_rng) * TAU;
@@ -166,7 +175,15 @@ void Crowd::chooseTarget(const World& w, Person& p) {
     }
     p.act = (!p.skater && randf(m_rng) < 0.5f) ? PHONE : STAND;
     p.actTime = randRange(m_rng, 1.5f, 5.0f);
-    p.yaw = wrapAngle(p.yaw + randRange(m_rng, -1.5f, 1.5f));
+    // Nobody stops with the nose against a wall
+    const Vec3 eye = p.pos + Vec3(0, 1.2f, 0);
+    float turn = 1.5f;
+    for (int tries = 0; tries < 8; tries++, turn += 0.3f) {
+        const float yaw = wrapAngle(p.yaw + randRange(m_rng, -turn, turn));
+        if (tries < 7 && w.raycast(eye, eye + fwdFromYaw(yaw) * 2.6f).hit) continue;
+        p.yaw = yaw;
+        break;
+    }
 }
 
 // ---------------------------------------------------------------- behaviour
