@@ -518,6 +518,12 @@ void main() {
     float specEnergy = mix(1.0, 0.25, rough * rough);
     vec3 specIBL = envSpec * F_ibl * specEnergy * mix(0.45, 1.0, sh);
 
+    if (uGrain == -1 || uGrain == 3) {
+        // People stay readable against the light: soft fill from the camera side, sun along the outline
+        float facing = clamp(dot(N, V) * 0.6 + 0.4, 0.0, 1.0), against = max(dot(-V, Lsun), 0.0);
+        diffIBL += kD_ibl * albedo * (uSkyHorizon * 0.34 + uSunColor * 0.045) * facing * (0.55 + 0.75 * against);
+        Lo += (albedo * 0.7 + 0.03) * uSunColor * (pow(1.0 - NdotV, 3.0) * smoothstep(0.1, 0.9, against) * 0.42 * mix(0.25, 1.0, sh));
+    }
     vec3 ambient = (diffIBL + specIBL) * ao;
     vec3 col = ambient + Lo + albedo * uEmissive;
 
