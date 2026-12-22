@@ -911,7 +911,7 @@ int main(int argc, char** argv) {
     if (char* basePath = SDL_GetBasePath()) {
         std::string base(basePath);
         SDL_free(basePath);
-        std::string probeTex = base + "assets/textures/concrete_plaza.png";
+        std::string probeTex = base + "assets/textures/ph_clean_asphalt_c.jpg";
         if (FILE* f = std::fopen(probeTex.c_str(), "rb")) {
             std::fclose(f);
             texDir = base + "assets/textures";
