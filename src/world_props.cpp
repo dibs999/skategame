@@ -1172,7 +1172,7 @@ void addCafeUmbrella(WorldBuildContext& ctx, const Vec3& pos, float yaw,
     auto& awn   = b.get(c, MAT_AWNING, true, LOD_DETAIL);
 
     props::add(b, c, "prop_cafe_set", pos, yaw, {1.06f, 1.0f, 1.06f});
-    for (float s : {-1.0f, 1.0f}) w.addSeat(f.pt(s * 0.64f, 0.0f, 0.0f), s > 0.0f ? yaw + PI : yaw);
+    for (float s : {-1.0f, 1.0f}) w.addSeat(f.pt(s * 0.64f, 0.0f, 0.0f), s > 0.0f ? yaw + PI : yaw, true);
     steel.setColor({0.24f, 0.25f, 0.27f}, 1.0f);
     steel.cylinder(pos, pos + Vec3(0.0f, 0.055f, 0.0f), 0.27f, 18, true);
 

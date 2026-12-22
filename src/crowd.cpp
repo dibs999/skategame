@@ -1,5 +1,6 @@
 // People of Varnhaven: simulation and procedural bodies.
 #include "crowd.h"
+#include "geom.h"
 #include "skeleton.h"
 #include <algorithm>
 #include <cmath>
@@ -91,6 +92,27 @@ void Crowd::init(const World& world, unsigned seed) {
     Mat4 bind[BONE_TOTAL];
     computeBindPose(bind);
     for (int b = 0; b < BONE_TOTAL; b++) m_invBind[b] = bind[b].inverse();
+    {
+        MeshBuilder b;      // phone: +X out of the back of the hand like the hand bone, +Y along the fingers
+        b.setColor({0.10f, 0.10f, 0.11f}, 1.0f);
+        b.box({0, 0, 0}, {0.0045f, 0.074f, 0.036f});
+        b.setColor({0.55f, 0.72f, 0.85f}, 1.0f);
+        b.box({-0.0042f, 0, 0}, {0.0008f, 0.068f, 0.032f});
+        m_phone = b.build();
+        MeshBuilder c;      // paper cup with a sleeve and lid, standing on y = 0
+        c.setColor({0.93f, 0.91f, 0.86f}, 1.0f);
+        c.cylinderTaper({0, 0, 0}, {0, 0.098f, 0}, 0.029f, 0.040f, 14, true);
+        c.setColor({0.45f, 0.31f, 0.20f}, 1.0f);
+        c.cylinderTaper({0, 0.030f, 0}, {0, 0.072f, 0}, 0.0338f, 0.0384f, 14, false);
+        c.setColor({0.16f, 0.15f, 0.15f}, 1.0f);
+        c.cylinderTaper({0, 0.096f, 0}, {0, 0.108f, 0}, 0.0425f, 0.038f, 14, true);
+        m_cup = c.build();
+        m_thingMat = Material{};
+        m_thingMat.color = {1, 1, 1};
+        m_thingMat.roughness = 0.42f;
+        m_thingMat.metallic = 0.0f;
+        m_thingMat.grain = -1;
+    }
     models::load("board", parts);
     auto mesh = [&](const char* n, Mesh& m) { if (const ModelPart* p = models::find(parts, n)) models::toMesh(*p, m); };
     mesh("deck", m_deck);
@@ -109,7 +131,7 @@ void Crowd::init(const World& world, unsigned seed) {
 
 void Crowd::destroy() {
     for (Kind& k : m_kinds) k.mesh.destroy();
-    for (Mesh* m : {&m_deck, &m_truck[0], &m_truck[1], &m_truck[2], &m_wheel}) m->destroy();
+    for (Mesh* m : {&m_deck, &m_truck[0], &m_truck[1], &m_truck[2], &m_wheel, &m_phone, &m_cup}) m->destroy();
 }
 
 // ---------------------------------------------------------------- finding ground
@@ -154,16 +176,17 @@ bool Crowd::place(const World& w, Person& p, const CrowdPlayer& pl, float minDis
     if (p.sitter && !w.seats().empty()) {
         for (int tries = 0; tries < 40; tries++) {
             const int k = (int)(randf(m_rng) * w.seats().size()) % (int)w.seats().size();
-            const Vec4& s = w.seats()[(size_t)k];
-            const float dx = s.x - pl.pos.x, dz = s.z - pl.pos.z, r = std::hypot(dx, dz);
+            const World::Seat& s = w.seats()[(size_t)k];
+            const float dx = s.foot.x - pl.pos.x, dz = s.foot.z - pl.pos.z, r = std::hypot(dx, dz);
             if (r < minDist || r > std::max(maxDist, 60.0f)) continue;
             if (p.placed && moving && r < 50.0f && (look.x * dx + look.z * dz) / r > 0.1f) continue;
             bool taken = false;
             for (const Person& q : m_people) taken |= &q != &p && q.placed && q.seat == k;
             if (taken) continue;
-            p.pos = {s.x, s.y, s.z};
+            p.pos = s.foot;
+            p.table = s.table;
             p.vel = {0, 0, 0};
-            p.yaw = s.w;
+            p.yaw = s.yaw;
             p.placed = true;
             p.seat = k;
             p.act = SIT;
@@ -467,7 +490,7 @@ void Crowd::collect(const MaterialLibrary& mats, std::vector<DrawItem>& out) con
         out.push_back(it);
     }
     for (const Person& p : m_people) {
-        if (!p.skater || !p.drawn) continue;
+        if (!p.drawn || (!p.skater && (!p.holds || p.lod == 2))) continue;
         auto put = [&](const Mesh& mesh, const Mat4& m, const Material& mat) {
             if (!mesh.valid()) return;
             DrawItem it;
@@ -480,6 +503,7 @@ void Crowd::collect(const MaterialLibrary& mats, std::vector<DrawItem>& out) con
             it.lodTier = 1;
             out.push_back(it);
         };
+        if (!p.skater) { put(p.holds == 1 ? m_phone : m_cup, p.held, m_thingMat); continue; }
         put(m_deck, p.board, m_deckMat[p.style % 4]);
         if (p.lod == 2) continue;
         for (int t = 0; t < 2; t++) {
@@ -637,11 +661,15 @@ void Crowd::pose(Person& p, Mat4 bones[]) const {
             armFlex[k] = 0.13f + 0.08f * p.swing + (0.10f + std::max(0.0f, sw) * 0.60f) * mv;
             armOut[k] = 0.13f + 0.03f * (1.0f - mv);
             armFree[k] = true;
+            if (k == 1 && (p.kind == 2 || p.kind == 3)) {   // round the bag on that hip
+                armOut[k] += 0.24f;
+                armTurn[k] *= 0.6f;
+            }
         }
         pitch = 0.02f + p.stoop + 0.045f * mv;
         if (p.act == SIT) {
             // Thighs level, feet on the floor, back against the rest or elbows on the knees
-            const float knees = 0.10f + 0.08f * p.splay, fwd = p.style == 0 ? 0.42f : -0.13f;
+            const float knees = 0.10f + 0.08f * p.splay, fwd = p.table ? 0.10f : (p.style == 0 ? 0.42f : -0.13f);
             pelvis = p.pos + up * (0.45f + 0.095f * H) - F * 0.13f;
             pitch = fwd + 0.015f * breath;
             hipTurn = hipDrop = chestTurn = 0.0f;
@@ -653,6 +681,10 @@ void Crowd::pose(Person& p, Mat4 bones[]) const {
                 armFree[k] = false;
                 hand[k] = pelvis + F * (p.style == 0 ? 0.44f : 0.30f) + R * (s * (p.style == 0 ? 0.05f : 0.15f)) + up * (p.style == 0 ? 0.14f : 0.10f);
                 elbowPole[k] = R * (s * 0.8f) - F * 0.5f - up * 0.3f;
+                if (p.table) {      // forearms on the table, one hand round the cup
+                    hand[k] = p.pos + F * (0.31f + 0.05f * k) + R * (s * (k ? 0.17f : 0.13f)) + up * 0.778f;
+                    elbowPole[k] = R * (s * 0.9f) - F * 0.6f - up * 0.2f;
+                }
             }
             kneePole = F + up * 0.8f;
             if (p.style == 1) { hand[1] = pelvis + up * (0.34f * H) + F * 0.29f + R * 0.05f; elbowPole[1] = -up + R * 0.5f; armFree[1] = false; faceF = (faceF - up * 0.55f).normalized(); }
@@ -745,6 +777,17 @@ void Crowd::pose(Person& p, Mat4 bones[]) const {
         else { k.hipR = hipJ; k.kneeR = knee; k.ankR = ank; k.shoeMatR = shoe; k.shoR = sh; k.elbR = el; k.wristR = wr; k.handMatR = palm; k.elbPoleR = elbowPole[1]; }
     }
     build22BoneSkeleton(k, bones);
+    p.holds = 0;
+    if (!p.skater && p.cheer <= 0.0f && (p.act == PHONE || (p.act == SIT && p.style == 1))) {
+        // Lies in the palm, screen to the face
+        const Vec3 g = k.wristR + (k.handMatR * Vec4(0, 1, 0, 0)).xyz() * 0.105f - (k.handMatR * Vec4(1, 0, 0, 0)).xyz() * 0.040f;
+        const Vec3 look = (k.headPos + up * 0.06f - g).normalized(), side = look.cross(up).normalized(), tall = side.cross(look).normalized();
+        p.held = Mat4::fromBasis(-look, tall, (-look).cross(tall).normalized(), g);
+        p.holds = 1;
+    } else if (p.act == SIT && p.table) {
+        p.held = Mat4::translation(p.pos + F * 0.50f + R * 0.14f + up * 0.745f);
+        p.holds = 2;
+    }
 
     if (p.skater) {
         const float roll = (p.flip > 0.5f && p.air > 0.05f) ? clampf(0.5f - p.airVel / 8.0f, 0.0f, 1.0f) * TAU : 0.0f;

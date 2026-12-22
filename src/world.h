@@ -206,9 +206,11 @@ struct World {
     // Basins and the like: people walk round them although the ground is level (x0, z0, x1, z1)
     void addBasin(const Vec4& r) { m_basins.push_back(r); }
     const std::vector<Vec4>& basins() const { return m_basins; }
-    // Places to sit: ground below the seat, w = direction one looks in. All seats are 45 cm high
-    void addSeat(const Vec3& foot, float yaw) { m_seats.push_back({foot.x, foot.y, foot.z, yaw}); }
-    const std::vector<Vec4>& seats() const { return m_seats; }
+    // Places to sit: ground below the seat and the direction one looks in. All seats are 45 cm high,
+    // a table in front is 74 cm
+    struct Seat { Vec3 foot; float yaw; bool table; };
+    void addSeat(const Vec3& foot, float yaw, bool table = false) { m_seats.push_back({foot, yaw, table}); }
+    const std::vector<Seat>& seats() const { return m_seats; }
     int addEdge(const GrindEdge& e) { m_edges.push_back(e); return (int)m_edges.size() - 1; }
     void addGap(const GapZone& g) { m_gaps.push_back(g); }
     void addFloodlight(const Vec3& p) { m_floodlights.push_back(p); }
@@ -252,7 +254,7 @@ struct World {
 private:
     std::vector<SolidBox> m_solids;
     std::vector<Vec4> m_basins;
-    std::vector<Vec4> m_seats;
+    std::vector<Seat> m_seats;
     std::vector<GrindEdge> m_edges;
     std::vector<GapZone> m_gaps;
     std::vector<WarpPoint> m_warps;

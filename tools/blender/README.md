@@ -23,4 +23,6 @@ Die Skripte erzeugen alles neu; ins Spiel kommen nur die fertigen Dateien in `as
 Texturen: `_c` Farbe, `_n` Relief, `_o` Verdeckung / Rauheit / Metall.
 
 Oberflächen liegen in `tools/assets`: `fetch_surfaces.py` holt die Fotomaterialien (`ph_*`), `make_surfaces.py`
-malt Fenster, Glasfassade, Lacke, Metalle und Rampenbelag (`gen_*`). Teilnamen in `.kmd` haben höchstens 24 Zeichen.
+malt Fenster, Glasfassade, Lacke, Metalle, Rampenbelag, Putz, Holzverschalung, Dachziegel, Schindeln und
+Fahrbahnmarkierung (`gen_*`). `gen_wear` ist keine Oberfläche, sondern eine Verschleißkarte (Rot Teer und Flicken, Grün Risse,
+Blau Flecken), die der Shader über Asphalt und Platten legt. Teilnamen in `.kmd` haben höchstens 24 Zeichen.

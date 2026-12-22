@@ -106,7 +106,7 @@ def bag(torso):
     T = BVHTree.FromObject(torso, bpy.context.evaluated_depsgraph_get()); bpy.ops.mesh.primitive_cube_add(size=1, location=(-.235, .03, H + .02)); b = bpy.context.object; b.scale = (.085, .27, .22); b.rotation_euler = (0, .06, 0); bpy.context.view_layer.update(); apply_xform(b); m = b.modifiers.new('b', 'BEVEL'); m.width = .025; m.segments = 4; m = b.modifiers.new('u', 'SUBSURF'); m.levels = 1; apply_mods(b); P, U = [], []
     for i in range(40):
         a = 2 * math.pi * i / 40; c = Vector((.0, .01, H + .28)); d = Vector((math.cos(a) * -.80, 0, math.sin(a) * -.95)) ; p = c + Vector((d.x * .32, (0.0), d.z * .27)); side = -1 if i % 40 < 20 else 1
-        o = Vector((-.20 + .30 * (.5 - .5 * math.cos(a)), .6 * (1 if math.sin(a) > 0 else -1), H + .09 + .40 * (.5 - .5 * math.cos(a)))); h = T.ray_cast(o, Vector((0, -1 if o.y > 0 else 1, 0))); q = h[0] if h[0] else Vector((o.x, .0, o.z)); P.append(q + Vector((0, .006 * (1 if o.y > 0 else -1), 0))); U.append(Vector((0, 1 if o.y > 0 else -1, .15)).normalized())
+        o = Vector((-.20 + .30 * (.5 - .5 * math.cos(a)), .6 * (1 if math.sin(a) > 0 else -1), H + .09 + .40 * (.5 - .5 * math.cos(a)))); h = T.ray_cast(o, Vector((0, -1 if o.y > 0 else 1, 0))); q = h[0] if h[0] else Vector((o.x, .0, o.z)); P.append(q + Vector((0, .013 * (1 if o.y > 0 else -1), 0))); U.append(Vector((0, 1 if o.y > 0 else -1, .15)).normalized())
     for _ in range(3): P = [(P[i - 1] + P[i] * 2 + P[(i + 1) % 40]) / 4 for i in range(40)]
     s = tube('strap', P + [P[0]], .017, 8, .16, U + [U[0]]); return join([b, s], 'bag')
 
@@ -132,9 +132,13 @@ def person(wd, who, size, out):
     for s, sg in (('l', 1), ('r', -1)): u = np.array(A['uarm_' + s][0]); e = np.array(A['farm_' + s][1]); L = np.linalg.norm(e - u); al = (co - u) @ ((e - u) / L); k |= (al > L * se - .10) & (co[:, 0] * sg > .24)
     if w['bottom']['hem'] > .2: k |= (co[:, 2] < w['bottom']['hem'] + .06) & (co[:, 2] > .07) & (np.abs(co[:, 0]) < .3)
     else: k |= (co[:, 2] < .14) & (co[:, 2] > .07) & (np.abs(co[:, 0]) < .3)
+    def inset(o):   # what a sleeve or a trouser leg covers steps back from the cloth
+        c_ = coords(o.data); n = np.empty(len(c_) * 3, np.float32); o.data.vertices.foreach_get('normal', n); n = n.reshape(-1, 3); a_ = np.zeros(len(c_))
+        for s, sg in (('l', 1), ('r', -1)): u = np.array(A['uarm_' + s][0]); e = np.array(A['farm_' + s][1]); L = np.linalg.norm(e - u); al = (c_ - u) @ ((e - u) / L); a_ = np.maximum(a_, ss(L * se - .008, L * se - .030, al) * (c_[:, 0] * sg > .22) * (al > -.05))
+        a_ = np.maximum(a_, ss(w['bottom']['hem'] + .006, w['bottom']['hem'] + .026, c_[:, 2]) * (c_[:, 2] < w['bottom']['hem'] + .12) * (np.abs(c_[:, 0]) < .3)); set_coords(o.data, c_ - n * (.010 * a_)[:, None])
     for v, n in ((b0, 'ref'),): 
         for ax in range(3): v.data.attributes.new('ref%d' % ax, 'FLOAT', 'POINT').data.foreach_set('value', ref[:, ax])
-    skin_hi = copy(body, 'skin_hi'); bm = bmesh.new(); bm.from_mesh(b0.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not k[v.index]], context='VERTS'); bm.to_mesh(b0.data); bm.free(); bpy.data.objects.remove(body); import rider_skin; rider_skin.head_uv(b0, 1.0)
+    skin_hi = copy(body, 'skin_hi'); inset(skin_hi); inset(b0); bm = bmesh.new(); bm.from_mesh(b0.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not k[v.index]], context='VERTS'); bm.to_mesh(b0.data); bm.free(); bpy.data.objects.remove(body); import rider_skin; rider_skin.head_uv(b0, 1.0)
     ey = load(f'{wd}/p{w["sex"]}.blend', ['eye_r'])['eye_r']; e2 = copy(ey, 'el'); q = coords(e2.data); q[:, 0] *= -1; set_coords(e2.data, q); bm = bmesh.new(); bm.from_mesh(e2.data); bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(e2.data); bm.free(); ec = coords(ey.data); ec = (ec.min(0) + ec.max(0)) / 2; ey = join([ey, e2], 'eyes'); q = coords(ey.data); cc = np.where(q[:, :1] < 0, ec, ec * np.array((-1, 1, 1))); set_coords(ey.data, cc + (q - cc) * 1.05); smooth(ey)
     extra = [bag(tp)] if w.get('bag') else []; parts = [(b0, skin_hi, 0, 3300 if not w['bare'] else 3900), (hr, hrh, 5 if w['hair'] == 'beanie' else 1, 1500), (tp, tp, 2, 1100), (bt, bt, 3, 800), (sr, sr, 4, 330), (sl, sl, 4, 330)] + [(x, x, 5, 420) for x in extra] + [(ey, ey, 6, 260)]; lows, highs = [], []
     for lo, hi, t, n in parts:
@@ -160,7 +164,7 @@ def person(wd, who, size, out):
         for s, sg in (('l', 1), ('r', -1)): f = (t == 4) & (c[:, 0] * sg > 0); W[f] = 0; W[f, ID['foot_' + s]] = 1
         if w.get('coat'):  # the skirt of a coat hangs from the hips and only gives way to the thighs
             for s in 'lr': k_ = ((t == 2) * ss(H, H - .12, c[:, 2]) + (t == 3) * ss(w['top']['hem'] - .13, w['top']['hem'] + .01, c[:, 2])) * .55; x = W[:, ID['thigh_' + s]].copy(); W[:, ID['thigh_' + s]] -= x * k_; W[:, ID['pelvis']] += x * k_
-        b = t == 5; W[b] = 0; W[b, ID['pelvis']] = 1 - ss(H + .10, H + .30, c[b, 2]); W[b, ID['chest']] = ss(H + .10, H + .30, c[b, 2]); return W / W.sum(1, keepdims=True)
+        hat = (t == 5) & (c[:, 2] > H + .50); W[hat] = 0; W[hat, ID['head']] = 1; b = (t == 5) & ~hat; W[b] = 0; W[b, ID['pelvis']] = 1 - ss(H + .10, H + .30, c[b, 2]); W[b, ID['chest']] = ss(H + .10, H + .30, c[b, 2]); return W / W.sum(1, keepdims=True)
     nrm = bake('NORMAL', low, high, size, .014, hide=('body',)); ao = bake('AO', low, high, size, .014, 32, hide=('body',))[..., 0]; pt = bake('POINTY', low, high, size, .014, hide=('body',))[..., 0]; n_ = len(low.data.vertices); R = np.zeros((n_, 4), np.float32); R[:, 0] = tags(low)[:, 0]
     for ax in range(3): a = np.empty(n_, np.float32); low.data.attributes['ref%d' % ax].data.foreach_get('value', a); R[:, 1 + ax] = a
     P, N, M, E = raster(low, size, R); t = np.round(E[..., 0]); tx = texel_size(P, M); ridge = np.clip((pt - .5) * 5, -1, 1); h = np.zeros((size, size), np.float32); big = fbm(P, 9, 3, 5); fine = fbm(P, 420, 3, 9); q = E[..., 1:] - HD; X, F_, Z = q[..., 0], -q[..., 1], q[..., 2]; ax = np.abs(X); fem = w['sex'] == 'f'

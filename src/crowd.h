@@ -61,10 +61,12 @@ private:
         int mate = -1;              // walks and talks with this one
         bool sitter = false;        // looks for a bench
         int seat = -1;
+        bool table = false;         // sits at one
         // How this one moves: length of step, spring, arms, hips, shoulders, stoop, feet turned out
         float step = 1.0f, spring = 1.0f, swing = 1.0f, hips = 1.0f, twist = 1.0f, stoop = 0.0f, splay = 0.1f;
         bool woman = false, drawn = false;
-        Mat4 board;
+        Mat4 board, held;           // held: phone in the right hand or cup on the table
+        int holds = 0;              // 0 nothing, 1 phone, 2 cup
     };
 
     bool walkable(const World& w, float x, float z, float refY, float& y, bool skater) const;
@@ -91,6 +93,6 @@ private:
     };
     std::array<Kind, KINDS> m_kinds;
     Mat4 m_invBind[22];
-    Mesh m_deck, m_truck[3], m_wheel;
-    Material m_deckMat[4], m_truckMat, m_wheelMat;
+    Mesh m_deck, m_truck[3], m_wheel, m_phone, m_cup;
+    Material m_deckMat[4], m_truckMat, m_wheelMat, m_thingMat;
 };
