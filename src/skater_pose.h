@@ -169,6 +169,19 @@ struct RagdollPose {
 
 // ---- Full Skater + Board Visual Render State ----
 
+// Secondary motion of the body: spring driven, so every pose change overshoots and settles
+struct BodyMotion {
+    float legTuck = 0.0f;           // airborne only: 0 = legs stretched, 1 = knees at the chest
+    float pitch = 0.0f;             // extra forward bend of the trunk (rad)
+    float roll = 0.0f;              // extra sideways bend towards +right (rad)
+    float twist = 0.0f;             // shoulders turned against the hips (rad, + = right)
+    float hipShift = 0.0f;          // weight towards the nose (+) or tail (-), m
+    float drop = 0.0f;              // extra hip height change, m (+ = lower)
+    float slide = 0.0f;             // front foot dragging up the grip during an ollie, 0..1
+    Vec3 lead{0, 0, 0};             // leading / trailing hand offsets: x outward, y up, z forward (chest)
+    Vec3 trail{0, 0, 0};
+};
+
 struct SkaterRenderState {
     SkaterState state = S_GROUND;
     Stance baseStance = STANCE_REGULAR;
@@ -207,6 +220,7 @@ struct SkaterRenderState {
     float airTime = 0.0f;
 
     // Enhanced motion & dynamic animation parameters
+    BodyMotion body;
     float landingSquat = 0.0f;      // 0..1 elastic shock-absorption knee squat
     float speedTuck = 0.0f;         // 0..1 downhill / mega-ramp aerodynamic speed tuck
     float windmilling = 0.0f;       // -1..+1 reactive balance arm windmilling intensity

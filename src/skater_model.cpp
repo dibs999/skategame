@@ -4607,6 +4607,16 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
             Vec3 bDir = safeNorm(skRight * (chestSign * 0.94f) - skFwd * 0.18f - skUp * (0.26f * detachEnv + 0.24f * popSnap), skRight * chestSign);
             frontShoeM = frameFromFwdUp(fDir, skUp, fP) * Mat4::rotateX(chestSign * activeFlick * 0.65f) * Mat4::rotateZ(-std::fabs(activeFlick) * 0.36f);
             backShoeM  = frameFromFwdUp(bDir, skUp, bP) * Mat4::rotateZ(-0.22f * popSnap);
+        } else if (s.body.slide > 0.02f && gb < 0.05f) {
+            // The front foot rolls over and drags towards the nose, the back foot leaves the tail
+            const float k = s.body.slide;
+            const bool nose = (s.activeFlip == FLIP_NOLLIE);
+            Mat4& drag = nose ? backShoeM : frontShoeM;
+            const float x = nose ? backFootX - 0.085f * k : frontFootX + 0.085f * k;
+            drag = shoeOnDeck(x, 0.0f, (nose ? backAngle : frontAngle) + (nose ? -0.20f : 0.25f) * k, 0.010f * k)
+                 * Mat4::rotateX(chestSign * 0.42f * k);
+            Mat4& pop = nose ? frontShoeM : backShoeM;
+            pop = Mat4::translation(skUp * (0.045f * k)) * pop * Mat4::rotateZ(-0.30f * k);
         } else if (std::fabs(s.flickAnkle) > 0.03f && gb < 0.05f) {
             float fa = clampf(s.flickAnkle, -1.0f, 1.0f);
             frontShoeM = frontShoeM * Mat4::rotateX(chestSign * fa * 0.45f) * Mat4::rotateZ(-std::fabs(fa) * 0.22f);
@@ -4646,14 +4656,20 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
 
     // 4. Pelvis, Spine, Torso & Head Kinematics
     Vec3 feetMid = (ankL + ankR) * 0.5f;
-    float airTuck = (inAir && !caveman) ? (0.14f + 0.12f * smoothstep(0.0f, 0.25f, s.airTime)) : 0.0f;
-    if (flipping && !caveman) airTuck = std::max(airTuck, 0.22f);
+    const bool airBody = inAir && !caveman && !s.hippieJump;
+    float airTuck = (inAir && !airBody) ? 0.24f : 0.0f;
     if (s.grab == GRAB_CHRIST_AIR && gb > 0.01f) airTuck *= (1.0f - gb);
 
     float hipH = 0.845f
-               - ollieCrouch * 0.27f - landSq * 0.28f - slideSquat * 0.28f - extraCrouch * 0.22f
+               - ollieCrouch * 0.37f - landSq * 0.40f - slideSquat * 0.28f - extraCrouch * 0.22f
                - airTuck * 0.44f - grabHipDrop - std::fabs(carve) * 0.075f * (1.0f - tuck * 0.5f)
                - pushBlend * 0.055f - pushImp * 0.020f + std::sin(footShuf * PI) * 0.022f;
+    // Airborne the hips follow their own arc while the board is pulled up to them
+    if (airBody && gb < 0.99f) {
+        const float legs = lerpf(0.875f, 0.545f, s.body.legTuck);
+        hipH = lerpf(std::min(hipH + 0.03f, legs), hipH, gb);
+    }
+    hipH -= s.body.drop;
     if (tuck > 0.01f)    hipH = lerpf(hipH, 0.43f, tuck);
     if (skitching)       hipH = 0.50f;
     if (standUp > 0.01f) hipH = lerpf(hipH, 0.40f, standUp);
@@ -4668,7 +4684,7 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
         pelvisOrigin = pelvisOrigin.lerp(deckBase + skUp * (0.10f * tdTuck), tdTuck);
     }
 
-    Vec3 pelvisPos = pelvisOrigin + skUp * hipH + skFwd * weightX + skRight * (weightZ + carve * 0.155f);
+    Vec3 pelvisPos = pelvisOrigin + skUp * hipH + skFwd * (weightX + s.body.hipShift) + skRight * (weightZ + carve * 0.155f);
     if (s.powersliding) pelvisPos -= skRight * (chestSign * 0.11f);
 
     // Smooth Fakie / Ramp Rollback torso stance orientation:
@@ -4683,7 +4699,7 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
         stanceSideAngle = lerpf(stanceSideAngle, 1.32f, std::sin(footShuf * PI) * 0.55f);
     }
 
-    float baseSideYaw = chestSign * stanceSideAngle + torsoTwistAdd;
+    float baseSideYaw = chestSign * stanceSideAngle + torsoTwistAdd + s.body.twist * (1.0f - 0.6f * gb);
     if (s.reverting)    baseSideYaw += chestSign * 0.42f;
     if (s.powersliding) baseSideYaw -= chestSign * 0.34f;
     if (toeCarve < -0.15f) baseSideYaw += toeCarve * 0.16f;
@@ -4696,7 +4712,7 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
 
     Vec3 flatChestFwd = safeNorm(skFwd * std::cos(baseSideYaw) + skRight * std::sin(baseSideYaw), skFwd);
 
-    float forwardPitch = 0.075f + ollieCrouch * 0.34f + landSq * 0.36f + slideSquat * 0.24f
+    float forwardPitch = 0.075f + s.body.pitch + ollieCrouch * 0.50f + landSq * 0.46f + slideSquat * 0.24f
                        + extraCrouch * 0.24f + grabPitchAdd + pushBlend * 0.24f
                        + pushImp * 0.10f + std::max(0.0f, toeCarve) * 0.14f;
     if (caveman)         forwardPitch += 0.28f * td + 0.14f * tdStomp;
@@ -4706,7 +4722,7 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
     if (s.grab == GRAB_CHRIST_AIR && gb > 0.01f) forwardPitch = lerpf(forwardPitch, -0.08f, gb);
     forwardPitch = clampf(forwardPitch, -0.25f, 1.18f);
 
-    float sideRoll = carve * 0.24f + (grinding ? s.balance * 0.15f : 0.0f) + wm * 0.14f;
+    float sideRoll = s.body.roll + carve * 0.24f + (grinding ? s.balance * 0.15f : 0.0f) + wm * 0.14f;
     Vec3 torsoUp = safeNorm(skUp * std::cos(forwardPitch * 0.75f) + flatChestFwd * std::sin(forwardPitch)
                           + skRight * sideRoll + skFwd * shoulderDip, skUp);
     Vec3 torsoRgt = safeNorm(flatChestFwd.cross(torsoUp), skRight);
@@ -4773,8 +4789,8 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
     Vec3 baseShoR = chestPos + torsoRgt * 0.195f - torsoUp * 0.065f;
 
     float spread = 0.23f + std::fabs(carve) * 0.22f + landSq * 0.24f + wmAbs * 0.26f
-                 + (grinding || manualing || lipStall ? 0.26f : 0.0f) + (inAir ? 0.18f : 0.0f);
-    float armDrop = 0.34f - (grinding || manualing ? 0.14f : 0.0f) - (inAir ? 0.12f : 0.0f)
+                 + (grinding || manualing || lipStall ? 0.12f : 0.0f) + (inAir ? 0.05f : 0.0f);
+    float armDrop = 0.36f - (grinding || manualing ? 0.05f : 0.0f) - (inAir ? 0.04f : 0.0f)
                   - wmAbs * 0.14f - landSq * 0.06f;
     float balWave = (grinding || manualing || lipStall) ? s.balance * 0.26f : (carve * 0.14f);
 
@@ -4801,6 +4817,15 @@ void SkaterModel::appendAnimatedSkater(const SkaterRenderState& s,
                     + torsoFwd * (0.14f + ollieCrouch * 0.14f + landSq * 0.08f) + skFwd * pSwingL + wmOffL;
     Vec3 freeWristR = baseShoR + torsoRgt * spread - skUp * (armDrop + balWave - pLiftR)
                     + torsoFwd * (0.14f + ollieCrouch * 0.14f + landSq * 0.08f) + skFwd * pSwingR + wmOffR;
+
+    // Spring offsets: x away from the body, y up, z where the chest points
+    if (!skitching && !caveman) {
+        const float w = (1.0f - tuck) * (1.0f - gb) * (1.0f - 0.55f * pushBlend) * (1.0f - standUp);
+        const Vec3& hl = goofy ? s.body.trail : s.body.lead;
+        const Vec3& hr = goofy ? s.body.lead : s.body.trail;
+        freeWristL += (-torsoRgt * hl.x + skUp * hl.y + torsoFwd * hl.z) * w;
+        freeWristR += ( torsoRgt * hr.x + skUp * hr.y + torsoFwd * hr.z) * w;
+    }
 
     if (toeCarve > 0.35f && tuck < 0.2f && !grinding && !manualing && !skitching && !caveman) {
         float tc = smoothstep(0.35f, 1.0f, toeCarve);

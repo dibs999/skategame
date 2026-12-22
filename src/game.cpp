@@ -1254,6 +1254,7 @@ void Game::doOllie(float power, bool nollie, FlipKind immediateFlip, const World
 
 void Game::beginAir(bool popped) {
     m_state = S_AIR;
+    if (popped) m_popAge = 0.0f;
     m_popped = popped;
     m_fromLip = (m_supNormal.y < 0.62f);
     m_airTime = 0.0f;
@@ -1864,6 +1865,17 @@ void Game::landOnGround(const SupportInfo& sup, const World& world) {
     m_bodyVarialOffset = 0.0f;
     m_bodyYaw = m_yaw;
     m_landingImpact = clampf(normImpact / 10.0f, 0.05f, 1.0f);
+    m_landAge = 0.0f;
+    // Hands and trunk keep falling for a moment when the board stops
+    {
+        const float k = clampf(normImpact / 6.0f, 0.0f, 1.6f);
+        m_leadVel.y  -= 2.6f * k;
+        m_trailVel.y -= 3.2f * k;
+        m_leadVel.x  += 0.9f * k;
+        m_trailVel.x += 1.1f * k;
+        m_bodyPitchVel += 2.4f * k;
+        m_bodyRollVel  += (sketch > 0.3f ? 2.6f : 0.5f) * k * ((m_rng & 1u) ? 1.0f : -1.0f);
+    }
     // Elastic shock-absorption knee squat + maple deck flex + crisp vertical camera landing punch!
     m_landingSquatVel += clampf(normImpact / 6.5f, 0.06f, 1.45f) * 8.2f;
     m_boardFlexVel -= clampf(normImpact / 7.5f, 0.10f, 1.45f) * 14.5f;
@@ -3502,6 +3514,122 @@ void Game::updateBail(float dt, const World& world) {
 
 // ---- Board Transform (Right-Handed, det = +1, +X fwd, +Y up, +Z right) ----
 
+void Game::updateBodyMotion(float dt) {
+    // Targets come from what the skater is doing right now, the springs make the way there look
+    // like a body with mass: arms swing up with the pop, hang for a moment and fall behind.
+    m_bodyClock += dt;
+    m_popAge += dt;
+    m_landAge += dt;
+    const float t = m_bodyClock;
+    const InputState& in = m_input.state();
+    const bool air = (m_state == S_AIR) && !m_wallriding;
+    const float speed = clampf(m_horizSpeed / 9.0f, 0.0f, 1.0f);
+
+    // Slow, never repeating sway of someone standing on four small wheels
+    const float n1 = std::sin(t * 1.13f) * 0.6f + std::sin(t * 2.71f + 1.7f) * 0.4f;
+    const float n2 = std::sin(t * 0.83f + 0.4f) * 0.55f + std::sin(t * 1.97f + 2.2f) * 0.45f;
+
+    float pitch = 0.02f * n2, roll = 0.018f * n1, twist = 0.03f * n2, drop = 0.010f * n1, hip = 0.0f;
+    float tuck = 0.0f, slide = 0.0f;
+    // Relaxed riding: leading hand low in front, trailing hand a bit back and higher
+    Vec3 lead(-0.05f + 0.02f * n1, -0.05f + 0.025f * n2, 0.05f + 0.02f * n1);
+    Vec3 trail(-0.02f + 0.02f * n2, 0.03f - 0.025f * n1, -0.10f + 0.02f * n2);
+
+    if (m_state == S_GROUND) {
+        // Rougher ground and speed shake through the knees
+        const float rough = (m_curSurf == SURF_ASPHALT) ? 1.0f : 0.45f;
+        drop += (0.035f + 0.004f * rough * std::sin(t * 41.0f)) * speed;
+        pitch += 0.10f * speed;
+        // Winding up: hands go down and back, shoulders turn against the coming spin
+        const float c = m_crouch;
+        lead  += Vec3(-0.10f, -0.16f, -0.06f) * c;
+        trail += Vec3(-0.04f, -0.12f, -0.20f) * c;
+        twist += -m_spinWindup * 0.65f * c;
+        hip   += -0.045f * c;
+        // Leaning into a carve
+        roll  += m_carveLean * 0.10f;
+        twist += m_carveLean * 0.22f;
+        lead  += Vec3(0.05f, 0.10f, 0.04f) * std::fabs(m_carveLean);
+        if (std::fabs(m_kickTurn) > 0.05f) {
+            hip   -= 0.07f * std::fabs(m_kickTurn);
+            twist += m_kickTurn * 0.5f;
+            lead  += Vec3(0.08f, 0.16f, 0.0f) * std::fabs(m_kickTurn);
+            trail += Vec3(0.08f, 0.10f, 0.0f) * std::fabs(m_kickTurn);
+        }
+        if (in.brakeHeld && m_horizSpeed > 1.5f && !m_powersliding) { hip -= 0.05f; pitch -= 0.10f; }
+    } else if (air) {
+        // Legs: stretched while popping, pulled up around the top, stretched again to meet the
+        // ground. How much is pulled up depends on how long there is time for it.
+        const float left = std::max(m_landTime, 0.0f);
+        const float whole = std::max(m_airTime + left, 0.25f);
+        const float amount = clampf(0.45f + whole * 0.55f, 0.5f, 1.0f);
+        const float up = smoothstep(0.03f, std::min(0.24f, whole * 0.40f), m_airTime);
+        const float out = smoothstep(0.02f, std::min(0.30f, whole * 0.42f), left);
+        tuck = m_popped ? up * out * amount : 0.25f * up * out;
+        const float rising = clampf(m_vel.y / 4.0f, -1.0f, 1.0f);
+        const float early = clampf(1.0f - m_airTime / 0.30f, 0.0f, 1.0f) * (m_popped ? 1.0f : 0.3f);
+        // Arms are thrown up with the pop, spread at the top and sink while falling
+        lead  += Vec3(0.08f, 0.08f + 0.10f * early + 0.05f * rising, 0.10f);
+        trail += Vec3(0.13f, 0.13f + 0.19f * early + 0.07f * rising, -0.12f);
+        pitch += 0.16f * tuck - 0.16f * early + 0.16f * (1.0f - out);
+        drop  += 0.0f;
+        twist += clampf(m_spinVel * 0.085f, -0.75f, 0.75f);
+        roll  += clampf(m_spinVel * 0.022f, -0.20f, 0.20f);
+        slide = m_popped ? smoothstep(0.02f, 0.10f, m_airTime) * (1.0f - smoothstep(0.16f, 0.34f, m_airTime)) : 0.0f;
+        if (m_grab != GRAB_NONE) { lead = trail = Vec3(0, 0, 0); }
+    } else if (m_state == S_GRIND) {
+        const float side = (m_grindFrontside ? 1.0f : -1.0f);
+        const bool sl = getGrindSpec(m_grindKind).isSlide;
+        drop  += 0.07f + 0.006f * std::sin(t * 37.0f);
+        pitch += 0.12f;
+        twist += side * (sl ? 0.18f : 0.10f) + 0.10f * n1;
+        roll  += -0.05f * side + 0.05f * n2;
+        lead  += Vec3(0.02f, 0.10f + 0.07f * n1, 0.10f);
+        trail += Vec3(0.06f, 0.16f - 0.08f * n1, -0.10f);
+    } else if (m_state == S_MANUAL) {
+        const float s = m_noseManual ? 1.0f : -1.0f;
+        hip   += s * 0.03f + 0.03f * m_balance;
+        drop  += 0.05f;
+        pitch += 0.10f + 0.05f * n1;
+        lead  += Vec3(0.06f, 0.14f + 0.10f * n1, 0.08f);
+        trail += Vec3(0.08f, 0.08f - 0.10f * n1, -0.06f);
+    } else if (m_state == S_LIP) {
+        drop += 0.06f;
+        lead  += Vec3(0.05f, 0.12f, 0.05f);
+        trail += Vec3(0.05f, 0.10f, 0.0f);
+    }
+
+    // The trunk drags the arms along: speeding up leaves them behind, stopping throws them forward
+    Vec3 acc = (m_vel - m_prevVel) * (1.0f / std::max(dt, 1e-4f));
+    m_prevVel = m_vel;
+    if (acc.len() > 60.0f) acc = acc.normalized() * 60.0f;
+    const float kickUp = -acc.y * 0.0016f;
+
+    auto spring = [dt](float& x, float& v, float target, float w, float z) {
+        v += ((target - x) * w * w - 2.0f * z * w * v) * dt;
+        x += v * dt;
+    };
+    for (int h = 0; h < 2; h++) {
+        Vec3& p = h ? m_body.trail : m_body.lead;
+        Vec3& v = h ? m_trailVel : m_leadVel;
+        const Vec3 g = h ? trail : lead;
+        const float w = h ? 10.5f : 12.0f; // the two arms never move in step
+        spring(p.x, v.x, g.x, w, 0.62f);
+        spring(p.y, v.y, g.y + kickUp, w, 0.50f);
+        spring(p.z, v.z, g.z, w, 0.60f);
+        p.x = clampf(p.x, -0.30f, 0.40f);
+        p.y = clampf(p.y, -0.40f, 0.62f);
+        p.z = clampf(p.z, -0.45f, 0.45f);
+    }
+    spring(m_body.pitch, m_bodyPitchVel, pitch, 13.0f, 0.70f);
+    spring(m_body.roll, m_bodyRollVel, roll, 11.0f, 0.65f);
+    spring(m_body.twist, m_bodyTwistVel, twist, 12.0f, 0.60f);
+    spring(m_body.drop, m_bodyDropVel, drop, 16.0f, 0.75f);
+    m_body.hipShift = dampf(m_body.hipShift, hip, 11.0f, dt);
+    m_body.legTuck = air ? tuck : dampf(m_body.legTuck, 0.0f, 14.0f, dt);
+    m_body.slide = slide;
+}
+
 Mat4 Game::computeBoardMatrix(const World& world) const {
     if (m_state == S_BAIL) {
         return m_ragdoll.looseBoardMatrix();
@@ -3697,7 +3825,8 @@ void Game::stepSubstep(float dt, World& world, LivingWorld* living) {
         m_carveLean = dampf(m_carveLean, m_lean, 7.0f, dt);
     }
 
-    m_crouchVis = dampf(m_crouchVis, std::max(m_crouch, m_pumpSquat), 16.0f, dt);
+    m_crouchVis = dampf(m_crouchVis, std::max(m_crouch, m_pumpSquat), (m_state == S_AIR) ? 26.0f : 15.0f, dt);
+    updateBodyMotion(dt);
 
     switch (m_state) {
     case S_GROUND: updateGround(dt, world, living); break;
@@ -3889,6 +4018,7 @@ void Game::syncOutputs(const World& world, LivingWorld* living) {
     m_render.airTime = (m_state == S_AIR && !m_popped) ? std::max(0.0f, m_airTime - 0.12f) : m_airTime;
 
     // Fluid animation channels
+    m_render.body = m_body;
     m_render.landingSquat = m_landingSquat;
     m_render.speedTuck    = m_speedTuck;
     m_render.windmilling  = m_windmilling;

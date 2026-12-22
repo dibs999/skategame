@@ -137,6 +137,7 @@ private:
     void updateAirOrientation(float dt, float dYaw, const World& world);
     void predictLanding(const World& world);
     static WallHit collideBody(const World& world, Vec3& pos, Vec3& vel, const Vec3& up, float radius);
+    void updateBodyMotion(float dt);
     void updatePump(float dt, const SupportInfo& sup, bool onSlope);
     void updateBalance(float dt, float difficulty, float control);
     static float yawFromSurfaceDir(const Vec3& dir, const Vec3& normal, float fallback);
@@ -207,6 +208,14 @@ private:
     float m_spinVel = 0.0f;
     bool m_fromLip = false;         // airborne out of a steep transition
     bool m_popped = false;          // left the ground with a pop (not by rolling off)
+
+    // Secondary body motion (springs)
+    BodyMotion m_body;
+    Vec3 m_leadVel{0, 0, 0}, m_trailVel{0, 0, 0};
+    float m_bodyPitchVel = 0.0f, m_bodyRollVel = 0.0f, m_bodyTwistVel = 0.0f, m_bodyDropVel = 0.0f;
+    Vec3 m_prevVel{0, 0, 0};
+    float m_bodyClock = 0.0f;
+    float m_popAge = 10.0f, m_landAge = 10.0f;
 
     // Pumping & curbs
     float m_centripetal = 0.0f;     // smoothed normal acceleration of the surface curve

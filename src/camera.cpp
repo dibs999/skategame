@@ -114,11 +114,16 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
     }
     {
         const bool air = (sk.state == S_AIR);
+        const float height = std::max(0.0f, sk.pos.y - sk.groundHeight);
+        // Small hops leave the frame alone, real airs are followed tightly enough that the
+        // skater never gets out of the picture
+        const float slack = air ? lerpf(0.55f, 0.18f, clampf((height - 1.0f) / 1.5f, 0.0f, 1.0f)) : 0.0f;
+        const float rate = air ? 9.0f + clampf(std::fabs(sk.vel.y) - 3.0f, 0.0f, 9.0f) * 1.6f : 10.0f;
         const float dy = focusPos.y - m_smoothY;
-        const float slack = air ? 0.55f : 0.0f;
         const float excess = (std::fabs(dy) > slack) ? (dy - (dy > 0.0f ? slack : -slack)) : 0.0f;
-        m_smoothY += excess * (1.0f - std::exp(-(air ? 9.0f : 10.0f) * dt));
+        m_smoothY += excess * (1.0f - std::exp(-rate * dt));
         if (!air) m_smoothY = dampf(m_smoothY, focusPos.y, 7.0f, dt);
+        m_smoothY = clampf(m_smoothY, focusPos.y - 0.85f, focusPos.y + 0.60f);
         focusPos.y = m_smoothY;
     }
 
@@ -373,6 +378,11 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
     // Smooth exponential damping (slightly silkier in Slow-Mo highlight reel)
     float posRate = (m_mode == CAM_ORBIT) ? 14.0f : (sk.slowMo ? 6.8f : 8.8f);
     float tgtRate = (m_mode == CAM_ORBIT) ? 16.0f : (sk.slowMo ? 9.5f : 12.5f);
+    if (sk.state == S_AIR && m_mode != CAM_ORBIT) {
+        const float fast = clampf((std::fabs(sk.vel.y) - 3.0f) / 5.0f, 0.0f, 1.0f);
+        posRate += 5.0f * fast;
+        tgtRate += 12.0f * fast;
+    }
     m_pos = dampv(m_pos, desiredPos, posRate, dt);
     clampToWorld(m_pos);
 
