@@ -112,7 +112,8 @@ enum SurfaceType {
     SURF_ASPHALT,
     SURF_WOOD,
     SURF_METAL,
-    SURF_GRASS
+    SURF_GRASS,
+    SURF_WATER      // the sea: nothing to stand on, see Game::updateWater
 };
 
 enum EdgeType {
@@ -487,7 +488,8 @@ enum AudioEventType {
     AUD_PROP_DROP,
     AUD_MILESTONE,
     AUD_WALLRIDE,
-    AUD_KNOCK                       // cone or cardboard box ridden over
+    AUD_KNOCK,                      // cone or cardboard box ridden over
+    AUD_SPLASH                      // fell into the sea
 };
 
 struct AudioEvent {
@@ -542,7 +544,8 @@ enum ParticleKind {
     PART_WAX_CHIP,
     PART_WOOD_CHIP,
     PART_SKID_SMOKE,
-    PART_LEAF
+    PART_LEAF,
+    PART_SPRAY
 };
 
 struct ParticleEmit {

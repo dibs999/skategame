@@ -105,6 +105,8 @@ void CameraController::update(float dt, const SkaterRenderState& sk, const Input
     Vec3 focusPos = sk.pos;
     if (sk.state == S_BAIL && sk.ragdoll.active) {
         focusPos = sk.ragdoll.joints[RJ_PELVIS].lerp(sk.ragdoll.joints[RJ_CHEST], 0.45f);
+        // Whoever sinks is watched from above the surface
+        if (world.supportInfo(focusPos.x, focusPos.z, focusPos.y).surf == SURF_WATER) focusPos.y = std::max(focusPos.y, world.oceanY() + 0.45f);
     }
     // The filmer stays level through an ollie and only follows bigger height changes: the skater
     // visibly leaves the ground instead of being glued to the middle of the picture

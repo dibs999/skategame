@@ -976,6 +976,7 @@ void buildDistrict5Waterfront(WorldBuildContext& ctx) {
         // Rideable sandy beach heightfields (dry upper beach + gentle surf slope into Pacific)
         ctx.addHF(26.0f, 115.35f, 156.0f, 122.2f, HF_LINEAR_Z, 0.06f,  0.03f, 0.0f, SURF_GRASS, false);
         ctx.addHF(26.0f, 122.2f,  156.0f, 130.5f, HF_LINEAR_Z, 0.03f, -0.52f, 0.0f, SURF_GRASS, false);
+        ctx.addHF(26.0f, 130.5f,  156.0f, 134.0f, HF_LINEAR_Z, -0.52f, -0.745f, 0.0f, SURF_GRASS, false);
 
         // Low concrete coastal curb bordering East beach promenade (Z = 104.2..104.8), leaving wide openings
         auto addBeachCurb = [&](float x0, float x1) {

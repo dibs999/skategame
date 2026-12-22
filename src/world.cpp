@@ -622,7 +622,7 @@ SupportInfo World::supportInfo(float x, float z, float refY) const {
     } else if (isOpenOceanRegion(x, z)) {
         // Open Pacific Ocean bays: ocean surface (-0.65m) unless supported above by Pier, Beach, D8 Wharf/Drydock, or D10 Bridge/Island!
         info.y = m_oceanY;
-        info.surf = SURF_CONCRETE;
+        info.surf = SURF_WATER;
     } else if (isAsphaltSurface(x, z)) {
         info.y = 0.012f;
         info.surf = SURF_ASPHALT;

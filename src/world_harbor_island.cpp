@@ -2202,6 +2202,7 @@ void buildDistrict10PelicanIsland(WorldBuildContext& ctx) {
             // Rideable sandy beach heightfields (avoiding Sea-Cave solid concrete floor X[-292,-256], Z[253,279])
             ctx.addHF(-346.0f, 256.0f, -292.0f, 279.0f, HF_LINEAR_Z, 0.55f,  0.34f, 0.0f, SURF_GRASS, false);
             ctx.addHF(-346.0f, 279.0f, -242.0f, 286.0f, HF_LINEAR_Z, 0.34f, -0.35f, 0.0f, SURF_GRASS, false);
+            ctx.addHF(-346.0f, 286.0f, -242.0f, 289.0f, HF_LINEAR_Z, -0.35f, -0.68f, 0.0f, SURF_GRASS, false);
             ctx.addHF(-256.0f, 256.0f, -242.0f, 279.0f, HF_LINEAR_Z, 0.55f,  0.34f, 0.0f, SURF_GRASS, false);
 
             // Broad Coastal Boardwalk Ramp connecting South Fort Deck (+2.00m) down to Sandy Beach Cove (+0.54m)

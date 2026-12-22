@@ -258,6 +258,7 @@ void dressPromenade(WorldBuildContext& ctx) {
             deck(fx - 0.45f, z1, fx + 0.45f, 134.6f, false);
             MeshBuilder& pile = B.getAt(fx, 134.0f, MAT_METAL_STEEL, true, LOD_OBSTACLE);
             for (const Vec3& p : {Vec3(fx, 0, 134.9f), Vec3(fx + 4.7f, 0, z0 - 0.22f)}) {
+                if (p.x > -92.5f && p.x < -85.5f && p.z < z1) continue;      // the gangway lands here
                 pile.setColor({0.62f, 0.60f, 0.56f}, 1.0f);
                 pile.cylinder({p.x, sea - 1.5f, p.z}, {p.x, 1.55f, p.z}, 0.16f, 10, false);
                 pile.setColor({1.7f, 1.7f, 1.65f}, 1.0f);

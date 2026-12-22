@@ -1027,6 +1027,14 @@ struct OneShotVoice {
                 addHit(0.49f + 0.04f * white(), 0.14f);
                 break;
             }
+            case AUD_SPLASH:
+                // Slap on the surface, the hole closing over it, drops coming down again
+                duration = 1.7f;
+                f1.setCoeffs(310.0f, 0.8f, sr);
+                f2.setCoeffs(1250.0f, 0.6f, sr);
+                f3.setCoeffs(4200.0f, 0.7f, sr);
+                pan = 0.0f;
+                break;
             case AUD_WALLRIDE:
                 duration = 0.26f;
                 f1.setCoeffs(surf == SURF_WOOD ? 320.0f : 720.0f,
@@ -1077,6 +1085,12 @@ struct OneShotVoice {
             }
             case AUD_KNOCK: {
                 mono = strike(t, w) * 0.42f * (0.35f + 0.65f * intensity);
+                break;
+            }
+            case AUD_SPLASH: {
+                const float slap = std::exp(-t * 34.0f), plunge = smoothstep(0.03f, 0.16f, t) * std::exp(-std::max(0.0f, t - 0.16f) * 5.2f);
+                const float rain = smoothstep(0.22f, 0.55f, t) * std::exp(-std::max(0.0f, t - 0.55f) * 3.6f) * (0.55f + 0.45f * std::sin(t * 61.0f) * std::sin(t * 23.0f));
+                mono = (f1.tickBP(w) * (slap * 1.1f + plunge * 1.25f) + f2.tickBP(w) * (slap * 0.8f + plunge * 0.42f) + f3.tickBP(w) * (slap * 0.35f + rain * 0.30f)) * 0.85f * (0.4f + 0.6f * std::min(1.4f, intensity));
                 break;
             }
             case AUD_GRIND_LOCK: {
@@ -1586,6 +1600,7 @@ struct AudioEngine::Impl {
                 rollBpQ  = 4.0f;
                 grainHz  = 1900.0f + spNorm * 1400.0f;
                 break;
+            case SURF_WATER:
             case SURF_GRASS:
                 rollLpHz = 190.0f + spNorm * 140.0f;
                 rollBpHz = 140.0f + spNorm * 110.0f;

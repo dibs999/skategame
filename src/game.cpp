@@ -1043,6 +1043,13 @@ void Game::emitDust(const Vec3& p, int n, float spread, const Vec3& baseVel, Par
             size = randRange(m_rng, 0.12f, 0.22f);
             life = randRange(m_rng, 0.30f, 0.55f);
         }
+        else if (kind == PART_SPRAY) {
+            const float h = randf(m_rng);       // a crown outside, a jet in the middle
+            v = Vec3(std::cos(a) * r * (1.2f - 0.8f * h), 1.6f + 4.4f * h * h, std::sin(a) * r * (1.2f - 0.8f * h));
+            col = Vec3(0.80f, 0.89f, 0.93f) * randRange(m_rng, 0.9f, 1.1f);
+            size = randRange(m_rng, 0.07f, 0.30f) * (1.2f - 0.5f * h);
+            life = randRange(m_rng, 0.55f, 1.15f);
+        }
         m_particles.push_back({p, v + baseVel * 0.35f, col, life, life, size, kind, false});
     }
 }
@@ -1072,8 +1079,8 @@ void Game::updateParticles(float dt) {
             m_particles.pop_back();
             continue;
         }
-        float g = (p.kind == PART_SPARK || p.kind == PART_WAX_CHIP) ? 11.5f : 2.2f;
-        float drag = (p.kind == PART_SPARK) ? 0.35f : 1.8f;
+        float g = (p.kind == PART_SPARK || p.kind == PART_WAX_CHIP) ? 11.5f : (p.kind == PART_SPRAY ? 9.8f : 2.2f);
+        float drag = (p.kind == PART_SPARK) ? 0.35f : (p.kind == PART_SPRAY ? 0.5f : 1.8f);
         p.vel.y -= g * dt;
         p.vel *= std::max(0.0f, 1.0f - drag * dt);
         p.pos += p.vel * dt;
@@ -1087,7 +1094,7 @@ void Game::updateParticles(float dt) {
 void Game::drainParticles(SpriteBatch& batch) {
     for (const auto& p : m_particles) {
         float t = clampf(p.life / std::max(p.maxLife, 1e-4f), 0.0f, 1.0f);
-        float alpha = p.additive ? (t * 0.95f) : (t * 0.50f);
+        float alpha = p.additive ? (t * 0.95f) : (t * (p.kind == PART_SPRAY ? 0.85f : 0.50f));
         batch.sprite(p.pos, p.size, p.col, alpha, p.additive);
     }
 }
@@ -2038,6 +2045,8 @@ void Game::triggerBail(const char* reason, const Vec3& impactDir, const World& w
     m_speedTuck = 0.0f;
     m_balance = m_balVel = 0.0f;
 
+    if (m_inWater) return;      // no hard ground, updateWater makes the splash
+
     float slamPower = clampf(m_vel.len() / 14.0f, 0.45f, 1.2f);
     m_camera.addShake(0.65f + slamPower * 0.45f);
     emitDust(m_pos, 14, 2.4f, m_vel * 0.25f);
@@ -2078,6 +2087,64 @@ void Game::standUpFromBail(const World& world) {
     m_timeScale = m_manualSlowMo ? 0.35f : 1.0f;
     m_bodyYaw = m_yaw;
     m_standUpBlend = 1.0f; // smooth procedural get-up recovery blend!
+}
+
+void Game::updateWater(float dt, const World& world) {
+    const float sea = world.oceanY();
+    m_splash.z += dt;
+    const bool bail = m_state == S_BAIL;
+    const Vec3 at = bail ? m_ragdoll.pelvisPos() : m_pos;
+    const SupportInfo sup = world.supportInfo(at.x, at.z, at.y + (bail ? 0.1f : 0.4f));
+    const bool wet = sup.surf == SURF_WATER && at.y < sea + (bail ? 0.12f : 0.06f) && (bail || m_state == S_GROUND || m_state == S_MANUAL || m_state == S_WALK);
+
+    if (!m_inWater) {
+        if (wet) {
+            const Vec3 v = bail ? m_ragdoll.pelvisVel() : m_vel;
+            m_inWater = true;
+            m_waterTime = 0.0f;
+            if (!bail) {
+                if (m_state == S_WALK) m_render.holdingBoardInHand = false;
+                m_vel.y = std::min(m_vel.y, -2.2f);
+                triggerBail("SPLASH", {0, 0, 0}, world);
+            }
+            const float power = clampf(0.35f + v.len() / 12.0f, 0.4f, 1.3f);
+            const Vec3 p(at.x, sea + 0.05f, at.z);
+            m_splash = {at.x, at.z, 0.0f, power};
+            emitDust(p, (int)(120 * power), 2.0f + power, Vec3(v.x, 0, v.z) * 0.9f, PART_SPRAY);
+            emitAudio(AUD_SPLASH, power);
+            m_camera.addShake(0.25f * power);
+            m_slowMoTimer = 0.0f;
+            return;
+        }
+        // Remember where it was dry, with some room around it
+        m_dryCheck -= dt;
+        if (m_dryCheck <= 0.0f && (m_state == S_GROUND || m_state == S_WALK) && sup.surf != SURF_WATER && sup.normal.y > 0.985f && std::fabs(sup.y - m_pos.y) < 0.12f) {
+            bool room = true;
+            for (int i = 0; i < 8 && room; i++) {
+                const float a = i * PI * 0.25f;
+                const SupportInfo q = world.supportInfo(m_pos.x + std::cos(a) * 1.15f, m_pos.z + std::sin(a) * 1.15f, m_pos.y + 0.4f);
+                room = q.surf != SURF_WATER && std::fabs(q.y - m_pos.y) < 0.35f;
+            }
+            if (room) { m_dryPos = m_pos; m_dryYaw = m_yaw; m_dryKnown = true; m_dryCheck = 0.25f; }
+        }
+        return;
+    }
+
+    m_waterTime += dt;
+    if (bail) m_pos.y = std::max(m_pos.y, sea + 0.15f);      // the camera stays above the surface
+    if (!bail) { m_inWater = false; return; }      // warped away
+    if (m_waterTime > 2.4f || (m_waterTime > 0.6f && m_input.state().popPressed)) {
+        standUpFromBail(world);
+        m_inWater = false;
+        m_pos = m_dryKnown ? m_dryPos : world.spawnPos();
+        m_yaw = m_bodyYaw = m_dryKnown ? m_dryYaw : world.spawnYaw();
+        const SupportInfo dry = world.supportInfo(m_pos.x, m_pos.z, m_pos.y + 0.5f);
+        m_pos.y = m_groundY = dry.y;
+        m_supNormal = dry.normal;
+        m_curSurf = dry.surf;
+        m_standUpBlend = 0.0f;
+        m_camera.snapBehind(m_pos, m_yaw);
+    }
 }
 
 void Game::toggleOffBoard(const World& world) {
@@ -3611,7 +3678,7 @@ void Game::updateBail(float dt, const World& world) {
     m_groundY = world.supportHeight(m_pos.x, m_pos.z, m_pos.y + 0.6f);
 
     // Instant recovery via Space (after 0.35s) or auto-standup once ragdoll settles
-    if ((in.popPressed && m_ragdoll.elapsed() > 0.35f) || m_ragdoll.settled()) {
+    if (!m_inWater && ((in.popPressed && m_ragdoll.elapsed() > 0.35f) || m_ragdoll.settled())) {
         standUpFromBail(world);
     }
 }
@@ -3941,6 +4008,7 @@ void Game::stepSubstep(float dt, World& world, LivingWorld* living) {
     case S_WALK:   updateWalk(dt, world, living); break;
     case S_BAIL:   updateBail(dt, world); break;
     }
+    updateWater(dt, world);
 
     m_horizSpeed = std::hypot(m_vel.x, m_vel.z);
 

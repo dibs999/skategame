@@ -763,6 +763,7 @@ uniform sampler2D uShore;      // see shore.h: distance to the waterline, sand
 uniform int uHasShore;
 uniform vec4 uWake[6];         // boats under way: x, z, heading, speed
 uniform int uWakes;
+uniform vec4 uSplash;          // somebody fell in: x, z, age, force
 uniform vec3 uCamPos;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
@@ -881,6 +882,11 @@ void main() {
         col = mix(col, foamCol, clamp(beach * 0.88 + wall * 0.62, 0.0, 0.92) * (1.0 - smoothstep(160.0, 420.0, dist) * 0.6));
     }
 
+    if (uSplash.z < 4.0) {      // boiling middle, a ring that runs out
+        float r = length(vWorld.xz - uSplash.xy), age = uSplash.z, lace3 = smoothstep(0.25, 0.70, ripple * 0.75 + crest * 0.25);
+        float ring = smoothstep(0.20 + age * 0.22, 0.0, abs(r - 0.5 - age * 1.9)) * exp(-age * 1.1), boil = smoothstep(0.9 + age * 0.7, 0.2, r) * exp(-age * 0.85);
+        col = mix(col, vec3(0.80, 0.87, 0.90) * (0.30 + 0.085 * length(uSunColor)), clamp((ring * (0.15 + 0.75 * lace3) + boil * (0.45 + 0.75 * lace3)) * uSplash.w, 0.0, 0.92));
+    }
     for (int i = 0; i < uWakes; i++) {      // bow wave spreading to both sides, churned water behind the stern
         vec2 d = vWorld.xz - uWake[i].xy, dir = vec2(cos(uWake[i].z), sin(uWake[i].z));
         float back = 5.0 - dot(d, dir), side = abs(d.x * dir.y - d.y * dir.x), sp = uWake[i].w, reach = 9.0 + sp * 7.0;

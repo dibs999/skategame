@@ -39,6 +39,7 @@ public:
     void toggleObjectDropper();
     void cycleRadioStation(GameSettings& settings);
 
+    const Vec4& splash() const { return m_splash; }
     const SkaterRenderState& renderState() const { return m_render; }
     const CameraRenderState& cameraState() const { return m_camera.state(); }
     const HudTelemetry& hudTelemetry() const { return m_hud; }
@@ -200,6 +201,13 @@ private:
     float m_footShuffle = 0.0f;
     float m_carveLean = 0.0f;
     float m_standUpBlend = 0.0f;
+    // Falling into the sea: how long the skater has been in it, and the last dry place to go back to
+    bool m_inWater = false;
+    float m_waterTime = 0.0f, m_dryCheck = 0.0f, m_dryYaw = 0.0f;
+    Vec3 m_dryPos{0, 0, 0};
+    bool m_dryKnown = false;
+    Vec4 m_splash{0, 0, 99.0f, 0};     // x, z, age, force of the last plunge
+    void updateWater(float dt, const World& world);
 
     // Air orientation: the board keeps its own up / forward instead of always lying flat, so
     // quarterpipe airs stay on the wall plane and come back in on the transition

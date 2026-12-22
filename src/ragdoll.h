@@ -39,6 +39,7 @@ public:
     const Mat4& looseBoardMatrix() const { return m_looseBoardMat; }
     Vec3 looseBoardPos() const { return m_boardPos; }
     Vec3 pelvisPos() const { return m_pose.joints[RJ_PELVIS]; }
+    Vec3 pelvisVel() const { return (m_nodes[RJ_PELVIS].pos - m_nodes[RJ_PELVIS].prev) * (1.0f / std::max(m_prevDt, 1.0e-3f)); }
 
     // Slam Clinic telemetry
     const std::string& reason() const { return m_reason; }

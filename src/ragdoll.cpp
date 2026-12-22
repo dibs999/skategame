@@ -558,6 +558,17 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
         // Ground, ramps, stairs. Dry friction: the slide decelerates at mu * g no matter how fast
         // it is, a hard hit scrubs more because it presses harder.
         SupportInfo sup = world.supportInfo(n.pos.x, n.pos.z, n.pos.y);
+        if (sup.surf == SURF_WATER) {
+            // The sea carries a little more than the body weighs and takes the speed out of everything
+            const float depth = sup.y - (n.pos.y - n.radius);
+            if (depth > 0.0f) {
+                const float under = clampf(depth / 0.42f, 0.0f, 1.0f);
+                Vec3 v = vel * std::exp(-3.4f * under * dt);
+                v.y += RAG_GRAV * 1.32f * under * dt;
+                n.prev = n.pos - v * dt;
+            }
+            continue;
+        }
         const float pen = (sup.y + n.radius - n.pos.y) * std::max(sup.normal.y, 0.25f);
         if (pen > 0.0f) {
             const bool fromAbove = n.prev.y - n.radius > sup.y - 0.03f;
@@ -610,6 +621,7 @@ RagdollImpactOut RagdollSim::step(float dt, const World& world, BailPose pose,
 
             // Heightfield / stair-step support check
             SupportInfo sup = world.supportInfo(p.x, p.z, p.y);
+            if (sup.surf == SURF_WATER) continue;
             float penY = (sup.y + cap.radius) - p.y;
             if (penY > 0.002f) {
                 if (pPrev.y - cap.radius < sup.y - 0.03f) penY = std::min(penY, 0.025f);
